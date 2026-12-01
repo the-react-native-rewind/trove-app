@@ -28,7 +28,7 @@ import { Text } from '@/components/ui/Text';
 import { useTaskMediaForTasks } from '@/data/attachments';
 import { useRoster } from '@/data/members';
 import { useProjects } from '@/data/projects';
-import { useMoveTaskStatus, useTasks, useUpdateTaskRank } from '@/data/tasks';
+import { useMoveTaskStatus, useTasks, useUpdateTask, useUpdateTaskRank } from '@/data/tasks';
 import { useCircleGoals } from '@/data/goals';
 import { useProfile } from '@/data/profile';
 import {
@@ -125,6 +125,7 @@ function SpaceBoard() {
   const collapse = useCollapsingHeader(insets.top, 112);
   const moveStatus = useMoveTaskStatus();
   const updateRank = useUpdateTaskRank();
+  const updateTask = useUpdateTask();
   const { data: todayLinks = {} } = useTodayTaskLinks();
   const toggleToday = useToggleTodayTask();
   const { data: laterDays = {} } = useScheduledTaskDays();
@@ -235,6 +236,43 @@ function SpaceBoard() {
       return;
     }
     router.push(`/task/${id}` as never);
+  }
+
+  /** A People-view drop: reassign, then set the shared rank the drop asked for. */
+  function dropPerson(id: string, assigneeIds: string[] | null, rank: string | null) {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    const setRank = () => {
+      if (rank && canReorderTask(task.space_id)) {
+        updateRank.mutate(
+          { id, rank },
+          {
+            onError: (error) =>
+              Toast.show({
+                type: 'error',
+                text1: 'Couldn’t reorder that action',
+                text2: error instanceof Error ? error.message : 'Try again.',
+              }),
+          },
+        );
+      }
+    };
+    if (assigneeIds === null) {
+      setRank();
+      return;
+    }
+    updateTask.mutate(
+      { id, assignee_ids: assigneeIds },
+      {
+        onSuccess: setRank,
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t reassign that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
   }
 
   function changeStatus(id: string, status: TaskStatus) {
@@ -667,7 +705,9 @@ function SpaceBoard() {
           selectedId={panelTaskId}
           mediaByTask={mediaByTask}
           canWriteTask={canWriteTask}
+          canReorderTask={canReorderTask}
           onOpen={openTask}
+          onDropPerson={dropPerson}
         />
       ) : showingGoals ? (
         <GoalsPane

@@ -2,8 +2,9 @@ import { type CSSProperties, Fragment, useState } from 'react';
 
 import { normalizeStatus } from '@/lib/board';
 import { BOARD_COLUMNS, type BoardColumnKey, type BoardDrop, planBoardDrop, pressingCount } from '@/lib/desk';
-import { colors, fonts, radii } from '@/theme/tokens';
+import { colors, radii } from '@/theme/tokens';
 import type { CircleBoardProps } from './circleBoardTypes';
+import { deskDragStyles, slotAt } from './deskDrag.web';
 import { ColumnEmpty, ColumnHead, CompletedLink } from './CircleBoardParts';
 import { DeskCard } from './DeskCard';
 import { useBoardData } from './useBoardData';
@@ -36,26 +37,13 @@ export function CircleBoard({
   const [over, setOver] = useState<Over | null>(null);
   const dragged = draggingId ? tasks.find((task) => task.id === draggingId) ?? null : null;
 
-  /** Insertion slot among the column's cards (the dragged card excluded) for a pointer at clientY. */
-  function slotAt(columnEl: HTMLElement, clientY: number): number {
-    const cards = [...columnEl.querySelectorAll<HTMLElement>('[data-card-id]')].filter(
-      (el) => el.dataset.cardId !== draggingId,
-    );
-    let slot = 0;
-    for (const el of cards) {
-      const rect = el.getBoundingClientRect();
-      if (clientY > rect.top + rect.height / 2) slot += 1;
-    }
-    return slot;
-  }
-
   function planFor(columnKey: BoardColumnKey, columnEl: HTMLElement, clientY: number): BoardDrop | null {
     if (!dragged) return null;
     const column = BOARD_COLUMNS.find((c) => c.key === columnKey)!;
     return planBoardDrop({
       column: columns[columnKey],
       dragged,
-      rawIndex: slotAt(columnEl, clientY),
+      rawIndex: slotAt(columnEl, clientY, draggingId),
       sameColumn: normalizeStatus(dragged.status) === column.status,
       ordered: columnKey !== 'done',
       canReorder: canReorderTask(dragged.space_id),
@@ -132,13 +120,13 @@ export function CircleBoard({
                 return (
                   <Fragment key={task.id}>
                     {showDivider && index === pressing ? (
-                      <div style={styles.divider}>
-                        <span style={styles.dividerLine} />
-                        <span style={styles.dividerText}>Your order</span>
-                        <span style={styles.dividerLine} />
+                      <div style={deskDragStyles.divider}>
+                        <span style={deskDragStyles.dividerLine} />
+                        <span style={deskDragStyles.dividerText}>Your order</span>
+                        <span style={deskDragStyles.dividerLine} />
                       </div>
                     ) : null}
-                    {lineHere ? <div style={styles.dropLine} /> : null}
+                    {lineHere ? <div style={deskDragStyles.dropLine} /> : null}
                     <div
                       data-card-id={task.id}
                       draggable={canWrite}
@@ -173,7 +161,7 @@ export function CircleBoard({
                 );
               })}
               {overHere && overHere.index >= 0 && overHere.index >= rest.length && rest.length > 0 ? (
-                <div style={styles.dropLine} />
+                <div style={deskDragStyles.dropLine} />
               ) : null}
               {list.length === 0 ? <ColumnEmpty column={column.key} /> : null}
               {column.key === 'done' && onOpenCompleted ? (
@@ -219,21 +207,5 @@ const styles: Record<string, CSSProperties> = {
     flex: 1,
     minHeight: 0,
     paddingBottom: 72,
-  },
-  dropLine: {
-    height: 3,
-    borderRadius: 2,
-    background: colors.brand,
-    margin: '-5.5px 2px',
-    flexShrink: 0,
-  },
-  divider: { display: 'flex', alignItems: 'center', gap: 8, padding: '2px 4px' },
-  dividerLine: { flex: 1, height: 1, background: colors.hairline },
-  dividerText: {
-    fontFamily: fonts.bodySemiBold,
-    fontSize: 10.5,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.inkFaint,
   },
 };
