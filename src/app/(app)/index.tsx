@@ -143,6 +143,7 @@ function SpaceBoard() {
   const [deskView, setDeskView] = useDeskView();
   // Wide screens open a task beside the board instead of on its own page.
   const [panelTaskId, setPanelTaskId] = useState<string | null>(null);
+  const [panelProjectId, setPanelProjectId] = useState<string | null>(null);
   const [filterSpaceId, setFilterSpaceId] = useState(selectedSpaceId);
   if (filterSpaceId !== selectedSpaceId) {
     setFilterSpaceId(selectedSpaceId);
@@ -154,12 +155,14 @@ function SpaceBoard() {
     setProjectFormOpen(false);
     setScheduling(null);
     setPanelTaskId(null);
+    setPanelProjectId(null);
   }
 
   const visibleTasks = useMemo(() => {
     const byCircle =
       isMine && excluded.size ? tasks.filter((t) => !excluded.has(t.space_id)) : tasks;
-    const byAssignee = isMine
+    // Desktop has no assignee filter (the People view covers it), so it shows everyone.
+    const byAssignee = isMine || isWide
       ? byCircle
       : byCircle.filter((task) =>
           taskMatchesAssigneeFilter(
@@ -168,7 +171,7 @@ function SpaceBoard() {
           ),
         );
     return sortTasksByUrgency(byAssignee);
-  }, [tasks, isMine, excluded, assigneeFilter]);
+  }, [tasks, isMine, isWide, excluded, assigneeFilter]);
   const mediaTaskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
   const { data: mediaByTask } = useTaskMediaForTasks(mediaTaskIds);
 
@@ -221,7 +224,10 @@ function SpaceBoard() {
     [roster],
   );
 
-  const closePanel = useCallback(() => setPanelTaskId(null), []);
+  const closePanel = useCallback(() => {
+    setPanelTaskId(null);
+    setPanelProjectId(null);
+  }, []);
 
   function openTask(id: string) {
     if (isWide) {
@@ -235,6 +241,43 @@ function SpaceBoard() {
     moveStatus.mutate(
       { id, status },
       {
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t move that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
+  }
+
+  /** A board drop: change column, then set the shared rank the drop position asked for. */
+  function dropTask(id: string, status: TaskStatus, rank: string | null) {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    const setRank = () => {
+      if (rank && canReorderTask(task.space_id)) {
+        updateRank.mutate(
+          { id, rank },
+          {
+            onError: (error) =>
+              Toast.show({
+                type: 'error',
+                text1: 'Couldn’t reorder that action',
+                text2: error instanceof Error ? error.message : 'Try again.',
+              }),
+          },
+        );
+      }
+    };
+    if (task.status === status) {
+      setRank();
+      return;
+    }
+    moveStatus.mutate(
+      { id, status },
+      {
+        onSuccess: setRank,
         onError: (error) =>
           Toast.show({
             type: 'error',
@@ -451,7 +494,11 @@ function SpaceBoard() {
               <DeskViewToggle value={deskView} onChange={setDeskView} />
             </View>
           ) : null}
-          {showingProjects || view === 'people' ? null : (
+          {deskMode ? (
+            // Desktop has no filter button; this keeps the toggle's right margin.
+            <View style={styles.filterSpacer} />
+          ) : null}
+          {showingProjects || isWide || view === 'people' ? null : (
             <Pressable
               onPress={() => {
                 hapticLight();
@@ -601,10 +648,13 @@ function SpaceBoard() {
           tasks={visibleTasks}
           agentIds={agentIds}
           selectedId={panelTaskId}
+          mediaByTask={mediaByTask}
           showSpaceTag={isMine}
           canWriteTask={canWriteTask}
           onOpen={openTask}
           onChangeStatus={changeStatus}
+          canReorderTask={canReorderTask}
+          onDropTask={dropTask}
           onAdd={writable ? openCreate : undefined}
           onOpenCompleted={() =>
             router.push((isMine ? '/mine/completed' : `/space/${selectedSpaceId}/completed`) as never)
@@ -615,9 +665,9 @@ function SpaceBoard() {
           tasks={tasks}
           members={deskMembers}
           selectedId={panelTaskId}
+          mediaByTask={mediaByTask}
           canWriteTask={canWriteTask}
           onOpen={openTask}
-          onChangeStatus={changeStatus}
         />
       ) : showingGoals ? (
         <GoalsPane
@@ -633,7 +683,12 @@ function SpaceBoard() {
           isError={projectsError}
           refreshing={projectsRefetching}
           onRefresh={() => void refetchProjects()}
-          onOpen={(project) => router.push(`/space/${selectedSpaceId}/project/${project.id}` as never)}
+          onOpen={(project) =>
+            // Desktop opens the project in the side panel; phones keep the full page.
+            isWide
+              ? setPanelProjectId(project.id)
+              : router.push(`/space/${selectedSpaceId}/project/${project.id}` as never)
+          }
           onScroll={collapse.onScroll}
           contentContainerStyle={listContentStyle}
         />
@@ -667,7 +722,15 @@ function SpaceBoard() {
       </View>
       </View>
 
-      <TaskPanelOverlay taskId={isWide ? panelTaskId : null} onClose={closePanel} />
+      <TaskPanelOverlay
+        taskId={isWide ? panelTaskId : null}
+        project={
+          isWide && panelProjectId && selectedSpaceId
+            ? { id: panelProjectId, spaceId: selectedSpaceId }
+            : null
+        }
+        onClose={closePanel}
+      />
 
       <SelectionActionBar tasks={tasks} projects={isMine || showingProjects ? [] : projects} />
 
@@ -780,6 +843,7 @@ const styles = StyleSheet.create({
   listFlex: { flex: 1 },
   workArea: { flex: 1, flexDirection: 'row', minHeight: 0 },
   deskToggle: { paddingLeft: spacing.md },
+  filterSpacer: { width: spacing.xl },
   listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 120, flexGrow: 1 },
   reorderContent: { paddingHorizontal: 0 },
   fab: {

@@ -7,10 +7,12 @@ import { plainTextFromMarkdown } from '@/lib/markdown';
 import type { TaskWithRefs } from '@/lib/types';
 import { dueBand, isDuePressing } from '@/lib/board';
 import { formatDueDate, isOverdue } from '@/lib/format';
+import { isUntouched, untouchedLabel } from '@/lib/desk';
 import { backInLabel, describeRepeat, repeatRuleFromTask } from '@/lib/recurrence';
 import { useSelection } from '@/providers/SelectionProvider';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { HandoffNoteLine } from './TaskHandoff';
+import { UntouchedTag } from './ui/UntouchedTag';
 import { fullBleedMediaCorners, TaskMediaStrip } from './TaskMediaStrip';
 import { AvatarStack } from './ui/Avatar';
 import { InProgressTag, SpaceTag } from './ui/Indicators';
@@ -75,6 +77,7 @@ export function TaskCard({
   const showTag = Boolean(showSpaceTag && task.space);
   const showProgress = showProgressTag && inProgress;
   const repeats = describeRepeat(repeatRuleFromTask(task));
+  const untouched = isUntouched(task);
   const repeatLabel = (done ? backInLabel(task.next_occurrence_at) : null) ?? 'Repeats';
   const notes = plainTextFromMarkdown(task.description ?? '');
   const handoffNote = visibleHandoffNote(task);
@@ -209,6 +212,7 @@ export function TaskCard({
           (task.substep_count ?? 0) > 0 ||
           showProgress ||
           task.project ||
+          untouched ||
           showTodayChip ||
           showDone) && (
           <View style={styles.meta}>
@@ -263,6 +267,7 @@ export function TaskCard({
                   </Text>
                 </View>
               ) : null}
+              {untouched ? <UntouchedTag label={untouchedLabel(task)} size="regular" /> : null}
               {due ? (
                 <View style={styles.dueWrap}>
                   <Ionicons

@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import {
   addChecklistItem,
   boardColumns,
+  cardNotes,
+  notesWithoutChecklist,
   daysSinceActivity,
   deskViewFor,
   doneThisWeek,
@@ -11,13 +13,19 @@ import {
   formatActivityAge,
   importancePlaces,
   isStale,
+  isUntouched,
   lastActivityAt,
   loadState,
   parseChecklist,
   parseDeskView,
+  planBoardDrop,
+  pressingCount,
+  rankBetweenNeighbours,
   peopleLoad,
   STALE_DAYS,
   staleLabel,
+  UNTOUCHED_DAYS,
+  untouchedLabel,
   toggleChecklistItem,
   type DeskMember,
 } from './desk';
@@ -144,6 +152,7 @@ test('people view: one row per member, agents last, unassigned at the end', () =
   const lukeRow = rows[0];
   assert.deepEqual(lukeRow.inProgress.map((t) => t.id), ['shared']);
   assert.deepEqual(lukeRow.next.map((t) => t.id), ['lukeNext']);
+  assert.deepEqual(lukeRow.queue.map((t) => t.id), ['shared', 'lukeNext']);
   assert.equal(lukeRow.state, 'steady');
   assert.equal(rows[1].state, 'idle');
   assert.equal(rows[2].counts.doneThisWeek, 1);
@@ -222,4 +231,157 @@ test('My Actions offers Board and List, and a saved People view opens the board'
   assert.equal(deskViewFor('people', true), 'board');
   assert.equal(deskViewFor('list', true), 'list');
   assert.equal(deskViewFor('people', false), 'people');
+});
+
+test('card notes keep the words and drop checklist lines', () => {
+  assert.equal(
+    cardNotes('Tighten the **opener**.\n\n- [x] Rewrite the hook\n- [ ] Trim\nCheck [links](https://x.dev).'),
+    'Tighten the opener. Check links.',
+  );
+  assert.equal(cardNotes('- [ ] Only steps\n* [x] Here'), '');
+  assert.equal(cardNotes(null), '');
+});
+
+// Board drops. Display order: due-pressing first, then rank (higher first).
+function column(): TaskWithRefs[] {
+  return [
+    task({ id: 'late', due_date: '2026-11-28', rank: 'a1' }),
+    task({ id: 'soon', due_date: '2026-12-03', rank: 'a0' }),
+    task({ id: 'top', rank: 'a8' }),
+    task({ id: 'mid', rank: 'a5' }),
+    task({ id: 'low', rank: 'a2' }),
+  ];
+}
+const byId = (list: TaskWithRefs[], id: string) => list.find((t) => t.id === id)!;
+
+test('two due-pressing cards lead the column', () => {
+  assert.equal(pressingCount(column(), NOW), 2);
+});
+
+test('moving a card down a column ranks it between its new neighbours', () => {
+  const col = column();
+  // Drag "top" to sit between "mid" and "low": rest is late, soon, mid, low; slot 3.
+  const drop = planBoardDrop({ column: col, dragged: byId(col, 'top'), rawIndex: 3, sameColumn: true, ordered: true, canReorder: true, now: NOW });
+  assert.equal(drop.allowed, true);
+  assert.equal(drop.index, 3);
+  assert.ok(drop.rank! < 'a5' && drop.rank! > 'a2', drop.rank!);
+});
+
+test('a drop aimed into the due-date group snaps to the top of your order', () => {
+  const col = column();
+  const drop = planBoardDrop({ column: col, dragged: byId(col, 'low'), rawIndex: 0, sameColumn: true, ordered: true, canReorder: true, now: NOW });
+  assert.equal(drop.index, 2);
+  assert.ok(drop.rank! > 'a8', drop.rank!);
+});
+
+test('a due-soon card cannot be reordered, but can still change column', () => {
+  const col = column();
+  const same = planBoardDrop({ column: col, dragged: byId(col, 'soon'), rawIndex: 4, sameColumn: true, ordered: true, canReorder: true, now: NOW });
+  assert.deepEqual(same, { allowed: false, index: -1, rank: null });
+  const other = planBoardDrop({ column: [], dragged: byId(col, 'soon'), rawIndex: 0, sameColumn: false, ordered: true, canReorder: true, now: NOW });
+  assert.deepEqual(other, { allowed: true, index: -1, rank: null });
+});
+
+test('dropping a card where it already is does nothing', () => {
+  const col = column();
+  const drop = planBoardDrop({ column: col, dragged: byId(col, 'mid'), rawIndex: 3, sameColumn: true, ordered: true, canReorder: true, now: NOW });
+  assert.equal(drop.allowed, false);
+});
+
+test('without reorder rights a drop only changes status', () => {
+  const col = column();
+  assert.equal(planBoardDrop({ column: col, dragged: byId(col, 'top'), rawIndex: 4, sameColumn: true, ordered: true, canReorder: false, now: NOW }).allowed, false);
+  assert.deepEqual(
+    planBoardDrop({ column: col, dragged: task({ id: 'x', rank: 'a3' }), rawIndex: 3, sameColumn: false, ordered: true, canReorder: false, now: NOW }),
+    { allowed: true, index: -1, rank: null },
+  );
+});
+
+test('moving across columns sets status and a rank from the drop position', () => {
+  const col = column();
+  const drop = planBoardDrop({ column: col, dragged: task({ id: 'x', status: 'in_progress', rank: 'a0V' }), rawIndex: 3, sameColumn: false, ordered: true, canReorder: true, now: NOW });
+  assert.equal(drop.allowed, true);
+  assert.ok(drop.rank! < 'a8' && drop.rank! > 'a5', drop.rank!);
+});
+
+test('Done keeps finish order, so a drop there only changes status', () => {
+  const drop = planBoardDrop({ column: [], dragged: task({ id: 'x' }), rawIndex: 0, sameColumn: false, ordered: false, canReorder: true, now: NOW });
+  assert.deepEqual(drop, { allowed: true, index: -1, rank: null });
+});
+
+test('tied neighbours never produce an impossible key or a leap', () => {
+  const manual = [task({ id: 'hi', rank: 'a5' }), task({ id: 'tieA', rank: 'a1' }), task({ id: 'tieB', rank: 'a1' })];
+  const rank = rankBetweenNeighbours(manual, 2, 'space')!;
+  assert.ok(rank > 'a1' && rank < 'a5', rank);
+});
+
+test('only same-circle neighbours count (My Actions mixes circles)', () => {
+  const manual = [
+    task({ id: 'a', rank: 'a5', space_id: 'one' }),
+    task({ id: 'b', rank: 'a9', space_id: 'two' }),
+    task({ id: 'c', rank: 'a2', space_id: 'one' }),
+  ];
+  const rank = rankBetweenNeighbours(manual, 2, 'one')!;
+  assert.ok(rank > 'a2' && rank < 'a5', rank);
+  assert.equal(rankBetweenNeighbours(manual, 1, 'three'), null);
+});
+
+test('a new rank never collides with a due-soon card or the other column', () => {
+  // Top of the manual part is "ar"; a due-today card elsewhere already holds "as".
+  const manual = [task({ id: 'kit', rank: 'ar' }), task({ id: 'x', rank: 'aq' })];
+  const rank = rankBetweenNeighbours(manual, 0, 'space', ['as', 'ar', 'aq'])!;
+  assert.ok(rank > 'ar' && rank < 'as', rank);
+  const bottom = rankBetweenNeighbours(manual, 2, 'space', ['ap', 'ar', 'aq'])!;
+  assert.ok(bottom > 'ap' && bottom < 'aq', bottom);
+});
+
+test('planBoardDrop passes the whole board as peers', () => {
+  const col = [task({ id: 'kit', rank: 'ar' }), task({ id: 'audit', rank: 'an' })];
+  const peers = [...col, task({ id: 'today', rank: 'as', due_date: '2026-12-02' }), task({ id: 'gone', rank: 'ar5', status: 'done' })];
+  const drop = planBoardDrop({ column: col, dragged: col[1], rawIndex: 0, sameColumn: true, ordered: true, canReorder: true, peers, now: NOW });
+  assert.ok(drop.rank! > 'ar' && drop.rank! < 'as', drop.rank!);
+});
+
+test('notesWithoutChecklist keeps the prose markdown and drops checklist lines', () => {
+  assert.equal(
+    notesWithoutChecklist('Tighten the **opener**.\n\n- [x] Rewrite\n- [ ] Trim\n\n\nSee [links](https://x.dev).'),
+    'Tighten the **opener**.\n\nSee [links](https://x.dev).',
+  );
+  assert.equal(notesWithoutChecklist('- [ ] One\n- [x] Two'), '');
+  assert.equal(notesWithoutChecklist(null), '');
+});
+
+test('isUntouched flags not-started actions untouched for UNTOUCHED_DAYS or more', () => {
+  assert.equal(UNTOUCHED_DAYS, 30);
+  const old = task({ id: 'old', created_at: '2026-10-01T09:00:00', updated_at: '2026-10-20T09:00:00' });
+  assert.equal(isUntouched(old, NOW), true);
+  assert.equal(untouchedLabel(old, NOW), 'Stale 43d');
+  // 29 days is not yet stale; exactly 30 is.
+  const almost = task({ id: 'a', created_at: '2026-10-01T00:00:00', updated_at: '2026-11-03T13:00:00' });
+  assert.equal(isUntouched(almost, NOW), false);
+  const exactly = task({ id: 'b', created_at: '2026-10-01T00:00:00', updated_at: '2026-11-02T12:00:00' });
+  assert.equal(isUntouched(exactly, NOW), true);
+});
+
+test('isUntouched uses the newest of updated_at, created_at and a handoff', () => {
+  const handedOver = task({
+    id: 'h',
+    created_at: '2026-09-01T09:00:00',
+    updated_at: '2026-09-01T09:00:00',
+    latest_handoff: { created_at: '2026-11-25T09:00:00' } as TaskWithRefs['latest_handoff'],
+  });
+  assert.equal(isUntouched(handedOver, NOW), false);
+  assert.equal(isUntouched(task({ id: 'n', created_at: '2026-11-20T09:00:00', updated_at: '' }), NOW), false);
+  assert.equal(isUntouched(task({ id: 'o', created_at: '2026-09-20T09:00:00', updated_at: '' }), NOW), true);
+});
+
+test('isUntouched skips started, finished, future-dated and waiting repeats', () => {
+  const stamps = { created_at: '2026-08-01T09:00:00', updated_at: '2026-08-01T09:00:00' };
+  assert.equal(isUntouched(task({ id: 'p', status: 'in_progress', ...stamps }), NOW), false);
+  assert.equal(isUntouched(task({ id: 'd', status: 'done', ...stamps }), NOW), false);
+  assert.equal(isUntouched(task({ id: 'f', due_date: '2026-12-20', ...stamps }), NOW), false);
+  // Overdue still counts: it has sat past its date.
+  assert.equal(isUntouched(task({ id: 'o', due_date: '2026-11-01', ...stamps }), NOW), true);
+  const waiting = { ...task({ id: 'w', ...stamps }), next_occurrence_at: '2026-12-05T09:00:00' };
+  assert.equal(isUntouched(waiting, NOW), false);
 });
