@@ -15,6 +15,7 @@ import Toast from 'react-native-toast-message';
 
 import { AssigneePicker, DueDatePicker, FieldLabel, OptionChips, RepeatPicker } from '../form';
 import { MarkdownNotes } from '../MarkdownNotes';
+import { SubstepsSection } from '../Substeps';
 import { AgentLogSection, TaskHandoffBlock } from '../TaskHandoff';
 import { TaskMedia } from '../TaskMedia';
 import { SpaceTag } from '../ui/Indicators';
@@ -22,15 +23,7 @@ import { Text } from '../ui/Text';
 import { useSpaces } from '@/data/spaces';
 import { useTask, useTaskHandoffs, useUpdateTask, type TaskPatch } from '@/data/tasks';
 import { normalizeStatus } from '@/lib/board';
-import {
-  addChecklistItem,
-  daysSinceActivity,
-  formatActivityAge,
-  isStale,
-  lastActivityAt,
-  parseChecklist,
-  toggleChecklistItem,
-} from '@/lib/desk';
+import { daysSinceActivity, formatActivityAge, isStale, lastActivityAt } from '@/lib/desk';
 import { canManage, canWrite, type TaskStatus } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { colors, fonts, radii, spacing } from '@/theme/tokens';
@@ -95,7 +88,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [editingNotes, setEditingNotes] = useState(false);
-  const [newStep, setNewStep] = useState('');
   const loadedId = useRef<string | null>(null);
   const saved = useRef({ title: '', notes: '' });
   const latest = useRef({ id: '', title: '', notes: '' });
@@ -151,8 +143,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
   }, [title, notes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => flush(), [taskId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const steps = useMemo(() => parseChecklist(notes), [notes]);
-
   const activity = useMemo(() => {
     if (!task) return [];
     const lines: { key: string; at: string; icon: keyof typeof Ionicons.glyphMap; text: string }[] = [];
@@ -193,12 +183,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
   const quietDays = daysSinceActivity(task);
   const lastActivity = lastActivityAt(task);
   const saveState = updateTask.isPending ? 'Saving…' : updateTask.isError ? 'Couldn’t save' : null;
-
-  function updateNotes(next: string) {
-    setNotes(next);
-    saved.current.notes = next;
-    save({ description: next });
-  }
 
   return (
     <View style={styles.panel}>
@@ -272,56 +256,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
         <TaskHandoffBlock taskId={task.id} userId={userId} fallback={task.latest_handoff} />
 
         <View style={styles.section}>
-          <FieldLabel>Sub-steps</FieldLabel>
-          {steps.length === 0 && !writable ? (
-            <Text variant="meta" color={colors.inkFaint}>
-              No sub-steps.
-            </Text>
-          ) : null}
-          {steps.map((step) => (
-            <Pressable
-              key={`${step.line}-${step.text}`}
-              onPress={() => writable && updateNotes(toggleChecklistItem(notes, step.index))}
-              disabled={!writable}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: step.done }}
-              style={styles.step}
-            >
-              <Ionicons
-                name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
-                size={19}
-                color={step.done ? colors.brand : colors.inkFaint}
-              />
-              <Text
-                variant="body"
-                color={step.done ? colors.inkFaint : colors.ink}
-                style={[styles.flex, step.done && styles.stepDone]}
-              >
-                {step.text}
-              </Text>
-            </Pressable>
-          ))}
-          {writable ? (
-            <View style={styles.step}>
-              <Ionicons name="add" size={19} color={colors.inkFaint} />
-              <TextInput
-                value={newStep}
-                onChangeText={setNewStep}
-                onSubmitEditing={() => {
-                  if (!newStep.trim()) return;
-                  updateNotes(addChecklistItem(notes, newStep));
-                  setNewStep('');
-                }}
-                placeholder="Add a sub-step"
-                placeholderTextColor={colors.inkFaint}
-                returnKeyType="done"
-                style={styles.stepInput}
-              />
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.section}>
           <View style={styles.sectionHead}>
             <FieldLabel>Notes</FieldLabel>
             {writable ? (
@@ -345,7 +279,7 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
               onBlur={flush}
               multiline
               autoFocus
-              placeholder="Details, links, a checklist with - [ ]"
+              placeholder="Details and links"
               placeholderTextColor={colors.inkFaint}
               style={styles.notesInput}
             />
@@ -359,6 +293,8 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
             </Text>
           )}
         </View>
+
+        <SubstepsSection taskId={task.id} spaceId={task.space_id} writable={writable} />
 
         <AgentLogSection taskId={task.id} userId={userId} canModerate={canManage(role)} />
 
@@ -478,15 +414,6 @@ const styles = StyleSheet.create({
   },
   section: { gap: spacing.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
-  stepDone: { textDecorationLine: 'line-through' },
-  stepInput: {
-    flex: 1,
-    fontFamily: fonts.bodyRegular,
-    fontSize: 15,
-    color: colors.ink,
-    paddingVertical: spacing.xs,
-  },
   notesInput: {
     minHeight: 140,
     fontFamily: fonts.bodyRegular,

@@ -89,6 +89,8 @@ export const MCP_TOOL_NAMES = [
   'add_agent_log_entry',
   'list_agent_log',
   'get_task',
+  'list_substeps',
+  'check_substep',
   'move_task',
   'add_task_attachment',
   'list_members',
@@ -143,7 +145,11 @@ export const toolDescriptions: Record<McpToolName, string> = {
   list_agent_log:
     'Read a task\'s agent log, newest first. Anyone who can see the task can read it. limit defaults to 20 and cannot exceed 100.',
   get_task:
-    'Get one task by id, including latest_handoff, agent_log_count, and the last 5 agent log entries, newest first.',
+    'Get one task by id, including latest_handoff, agent_log_count, the last 5 agent log entries (newest first), and its sub-steps in order.',
+  list_substeps:
+    'List the sub-steps of one task, in order. A sub-step is one item of the task\'s checklist: title, done, an optional instruction (how to do it), and optional photos or videos (media, each with a signed url valid for one hour). Anyone who can see the task can read them. substep_count and substep_done_count on every task say how many there are and how many are ticked. When a repeating task comes back, its sub-steps come back unticked. Sub-steps are not the same as Today routines.',
+  check_substep:
+    'Tick or untick one sub-step. Pass substep_id (from list_substeps or get_task) and done (true to tick, false to untick; defaults to true). The caller must be able to edit the task (owner, admin, or member). Ticking every sub-step does not complete the task; use complete_task for that. Returns the sub-step and the task\'s new substep_done_count.',
   move_task:
     'Move a task from one circle to another, including from the personal circle into a shared circle. The caller must be able to edit the task where it is now, and must be a member of the destination (a viewer of the destination may still receive it). People who are not members of the destination are unassigned. People who are stay assigned. Tags from the old circle are removed. Photos and videos stay in the original circle and are not moved. Pass circle_id, circle_name, or personal: true.',
   add_task_attachment:
@@ -283,8 +289,29 @@ export type TaskRecord = {
   agent_log_count: number;
   /** Null when the action is in the circle list and not in a project. */
   project_id: string | null;
+  /** How many sub-steps the task has, and how many are ticked. */
+  substep_count?: number;
+  substep_done_count?: number;
   created_at: string;
   updated_at: string;
+};
+
+export type SubstepMediaRecord = {
+  id: string;
+  media_type: 'image' | 'video';
+  /** Signed URL, valid for one hour, or null when it could not be signed. */
+  url: string | null;
+};
+
+export type SubstepRecord = {
+  id: string;
+  task_id: string;
+  title: string;
+  instruction: string | null;
+  done: boolean;
+  done_at: string | null;
+  position: number;
+  media: SubstepMediaRecord[];
 };
 
 export type TaskFilter = {
@@ -505,6 +532,12 @@ export interface TroveStore {
   addAgentLogEntry(taskId: string, body: string): Promise<AgentLogEntry>;
   /** Newest first. */
   listAgentLog(taskId: string, limit: number): Promise<AgentLogEntry[]>;
+  /** Sub-steps of one task, in order. */
+  listSubsteps(taskId: string): Promise<SubstepRecord[]>;
+  /** One sub-step by id, or null when the caller cannot see it. */
+  getSubstep(substepId: string): Promise<SubstepRecord | null>;
+  /** Tick or untick. Returns the updated row, or null when RLS refused it. */
+  setSubstepDone(substepId: string, done: boolean): Promise<SubstepRecord | null>;
   findByExternalId(externalId: string): Promise<TaskRecord | null>;
   insertTask(input: TaskWrite): Promise<TaskRecord>;
   updateTask(id: string, patch: TaskPatch): Promise<TaskRecord | null>;
@@ -1089,12 +1122,58 @@ export async function listAgentLog(
 export async function getTask(
   store: TroveStore,
   input: { task_id: string },
-): Promise<ToolResult<{ task: TaskRecord & { agent_log: AgentLogEntry[] } }>> {
+): Promise<ToolResult<{ task: TaskRecord & { agent_log: AgentLogEntry[]; substeps: SubstepRecord[] } }>> {
   try {
     const task = await store.getTask(input.task_id);
     if (!task) return { ok: false, error: 'Task not found' };
-    const agent_log = await store.listAgentLog(task.id, 5);
-    return { ok: true, data: { task: { ...task, agent_log } } };
+    const [agent_log, substeps] = await Promise.all([
+      store.listAgentLog(task.id, 5),
+      store.listSubsteps(task.id),
+    ]);
+    return { ok: true, data: { task: { ...task, agent_log, substeps } } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function listSubsteps(
+  store: TroveStore,
+  input: { task_id: string },
+): Promise<ToolResult<{ substeps: SubstepRecord[] }>> {
+  try {
+    const task = await store.getTask(input.task_id);
+    if (!task) return { ok: false, error: 'Task not found' };
+    const substeps = await store.listSubsteps(task.id);
+    return { ok: true, data: { substeps } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function checkSubstep(
+  store: TroveStore,
+  input: { substep_id: string; done?: boolean },
+): Promise<ToolResult<{ substep: SubstepRecord; substep_count: number; substep_done_count: number }>> {
+  try {
+    const step = await store.getSubstep(input.substep_id);
+    if (!step) return { ok: false, error: 'Sub-step not found' };
+    const task = await store.getTask(step.task_id);
+    if (!task) return { ok: false, error: 'Sub-step not found' };
+    const circles = await store.listCircles();
+    const circle = circles.find((item) => item.id === task.circle_id);
+    if (!canWrite(circle?.role)) return { ok: false, error: "You can't edit this task" };
+    const done = input.done ?? true;
+    const updated = step.done === done ? step : await store.setSubstepDone(step.id, done);
+    if (!updated) return { ok: false, error: "You can't edit this task" };
+    const steps = await store.listSubsteps(task.id);
+    return {
+      ok: true,
+      data: {
+        substep: updated,
+        substep_count: steps.length,
+        substep_done_count: steps.filter((item) => item.done).length,
+      },
+    };
   } catch (error) {
     return fail(error);
   }

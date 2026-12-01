@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  checkSubstep,
+  listSubsteps,
   MCP_TOOL_NAMES,
   TASK_MEDIA_MAX_BYTES,
   OPEN_PAST_LIMIT,
@@ -14,6 +16,7 @@ import {
   type MoveResult,
   type Role,
   type TaskPatch,
+  type SubstepRecord,
   type TaskRecord,
   type TaskWrite,
   type TroveStore,
@@ -92,6 +95,8 @@ test('the tool catalog matches the handlers we ship', () => {
     'add_agent_log_entry',
     'list_agent_log',
     'get_task',
+    'list_substeps',
+    'check_substep',
     'move_task',
     'add_task_attachment',
     'list_members',
@@ -1400,6 +1405,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
   markTodayChecked: (itemId: string) => void;
   markAgent: (circleId: string, userId: string) => void;
   addMember: (circleId: string, member: Member) => void;
+  addSubstep: (step: SubstepRecord) => void;
 } {
   const circles: Circle[] = [
     {
@@ -1451,6 +1457,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
   }[] = [];
   const projectMembers: { project_id: string; user_id: string }[] = [];
   const goals: GoalRecord[] = [];
+  const substeps: SubstepRecord[] = [];
   const agentLogs: {
     id: string;
     task_id: string;
@@ -1559,10 +1566,35 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     markTodayChecked: (itemId: string) => void;
     markAgent: (circleId: string, userId: string) => void;
     addMember: (circleId: string, member: Member) => void;
+    addSubstep: (step: SubstepRecord) => void;
   } = {
     userId: ME,
     tasks,
     attachments,
+    addSubstep(step) {
+      substeps.push(step);
+    },
+    async listSubsteps(taskId) {
+      return substeps
+        .filter((step) => step.task_id === taskId)
+        .sort((a, b) => a.position - b.position)
+        .map((step) => ({ ...step }));
+    },
+    async getSubstep(substepId) {
+      const step = substeps.find((item) => item.id === substepId);
+      if (!step) return null;
+      // Only steps on tasks the caller can see.
+      return tasks.some((task) => task.id === step.task_id) ? { ...step } : null;
+    },
+    async setSubstepDone(substepId, done) {
+      const step = substeps.find((item) => item.id === substepId);
+      if (!step) return null;
+      step.done = done;
+      step.done_at = done ? '2026-12-01T10:00:00.000Z' : null;
+      const task = tasks.find((item) => item.id === step.task_id);
+      if (task) task.substep_done_count = substeps.filter((item) => item.task_id === task.id && item.done).length;
+      return { ...step };
+    },
     calls,
     membersOf(circleId) {
       return (members[circleId] ?? []).map((member) => ({ ...member }));
@@ -2308,4 +2340,96 @@ test('viewers read a circle\'s goals but cannot set or change them', async () =>
     const edit = await updateGoal(store, { goal_id: goal.data.goal.id, title: 'Changed' });
     assert.equal(edit.ok, false);
   }
+});
+
+test('agents read and tick sub-steps', async () => {
+  const store = memoryStore();
+  const created = await createTask(store, { title: 'Clean dishwasher', circle_id: HOUSE });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const taskId = created.data.task.id;
+  const step = (id: string, title: string, position: number, extra: Partial<SubstepRecord> = {}): SubstepRecord => ({
+    id,
+    task_id: taskId,
+    title,
+    instruction: null,
+    done: false,
+    done_at: null,
+    position,
+    media: [],
+    ...extra,
+  });
+  store.addSubstep(step('s2', 'Clean the filter', 2));
+  store.addSubstep(
+    step('s1', 'Replace the salt', 1, {
+      instruction: 'Under the bottom basket',
+      media: [{ id: 'm1', media_type: 'image', url: 'https://example.test/salt.jpg' }],
+    }),
+  );
+  store.addSubstep(step('s3', 'Run it on intensivo', 3));
+
+  const listed = await listSubsteps(store, { task_id: taskId });
+  assert.equal(listed.ok, true);
+  if (!listed.ok) return;
+  assert.deepEqual(
+    listed.data.substeps.map((item) => item.title),
+    ['Replace the salt', 'Clean the filter', 'Run it on intensivo'],
+  );
+  assert.equal(listed.data.substeps[0]?.instruction, 'Under the bottom basket');
+  assert.equal(listed.data.substeps[0]?.media[0]?.media_type, 'image');
+
+  const fetched = await getTask(store, { task_id: taskId });
+  assert.equal(fetched.ok, true);
+  if (fetched.ok) assert.equal(fetched.data.task.substeps.length, 3);
+
+  const ticked = await checkSubstep(store, { substep_id: 's1' });
+  assert.equal(ticked.ok, true);
+  if (!ticked.ok) return;
+  assert.equal(ticked.data.substep.done, true);
+  assert.equal(ticked.data.substep_count, 3);
+  assert.equal(ticked.data.substep_done_count, 1);
+
+  // Ticking again is a no-op; done: false unticks.
+  const again = await checkSubstep(store, { substep_id: 's1', done: true });
+  assert.equal(again.ok && again.data.substep_done_count, 1);
+  const unticked = await checkSubstep(store, { substep_id: 's1', done: false });
+  assert.equal(unticked.ok && unticked.data.substep.done, false);
+
+  // Ticking every step does not finish the task.
+  for (const id of ['s1', 's2', 's3']) await checkSubstep(store, { substep_id: id });
+  const after = await getTask(store, { task_id: taskId });
+  assert.equal(after.ok && after.data.task.status, 'todo');
+
+  const missing = await checkSubstep(store, { substep_id: 'nope' });
+  assert.deepEqual(missing, { ok: false, error: 'Sub-step not found' });
+  const noTask = await listSubsteps(store, { task_id: 'nope' });
+  assert.deepEqual(noTask, { ok: false, error: 'Task not found' });
+});
+
+test('viewers can read sub-steps but not tick them', async () => {
+  const store = memoryStore();
+  const created = await createTask(store, { title: 'Clean bathroom', circle_id: HOUSE });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  store.addSubstep({
+    id: 'v1',
+    task_id: created.data.task.id,
+    title: 'Light incense',
+    instruction: null,
+    done: false,
+    done_at: null,
+    position: 1,
+    media: [],
+  });
+  store.setRole(HOUSE, 'viewer');
+  const listed = await listSubsteps(store, { task_id: created.data.task.id });
+  assert.equal(listed.ok && listed.data.substeps.length, 1);
+  const blocked = await checkSubstep(store, { substep_id: 'v1' });
+  assert.deepEqual(blocked, { ok: false, error: "You can't edit this task" });
+});
+
+test('sub-step tool descriptions say sub-steps, not routines', () => {
+  assert.equal(/sub-steps/.test(toolDescriptions.list_substeps), true);
+  assert.equal(/sub-step/.test(toolDescriptions.check_substep), true);
+  assert.equal(/sub-steps/.test(toolDescriptions.get_task), true);
 });

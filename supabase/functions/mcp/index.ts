@@ -40,6 +40,8 @@ import {
   getTask,
   handoffTask,
   listAgentLog,
+  listSubsteps,
+  checkSubstep,
   inviteToCircle,
   listProjects,
   createProject,
@@ -475,6 +477,27 @@ function buildServer(store: TroveStore, siteUrl: string): McpServer {
       inputSchema: z.object({ task_id: z.string().uuid() }),
     },
     async (args) => asTool(await getTask(store, args)),
+  );
+
+  server.registerTool(
+    'list_substeps',
+    {
+      ...described('list_substeps'),
+      inputSchema: z.object({ task_id: z.string().uuid() }),
+    },
+    async (args) => asTool(await listSubsteps(store, args)),
+  );
+
+  server.registerTool(
+    'check_substep',
+    {
+      ...described('check_substep'),
+      inputSchema: z.object({
+        substep_id: z.string().uuid(),
+        done: z.boolean().optional().describe('true ticks the sub-step, false unticks it. Defaults to true.'),
+      }),
+    },
+    async (args) => asTool(await checkSubstep(store, args)),
   );
 
   server.registerTool(

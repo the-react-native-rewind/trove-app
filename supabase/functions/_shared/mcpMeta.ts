@@ -117,6 +117,20 @@ export const toolMetadata: Record<McpToolName, ToolMetadata> = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  list_substeps: {
+    title: 'List sub-steps',
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  check_substep: {
+    title: 'Tick a sub-step',
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   move_task: {
     title: 'Move a task',
     readOnlyHint: false,

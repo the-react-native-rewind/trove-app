@@ -47,6 +47,9 @@ function stubStore(): TroveStore {
     handoffTask: unused,
     addAgentLogEntry: unused,
     listAgentLog: unused,
+    listSubsteps: unused,
+    getSubstep: unused,
+    setSubstepDone: unused,
     findByExternalId: unused,
     insertTask: unused,
     updateTask: unused,
@@ -153,8 +156,8 @@ Deno.test('tools/list advertises a title and hints, and a personal token still a
   const { json } = await readBody(response);
   const result = json.result as { tools?: Array<Record<string, unknown>> };
   const tools = result.tools ?? [];
-  assertEquals(tools.length, 36);
-  for (const name of ['handoff_task', 'add_agent_log_entry', 'list_agent_log', 'get_task', 'list_goals', 'create_goal', 'update_goal']) {
+  assertEquals(tools.length, 38);
+  for (const name of ['handoff_task', 'add_agent_log_entry', 'list_agent_log', 'get_task', 'list_goals', 'create_goal', 'update_goal', 'list_substeps', 'check_substep']) {
     assert(tools.some((tool) => tool.name === name), `${name} missing`);
   }
   const handoff = tools.find((tool) => tool.name === 'handoff_task');
