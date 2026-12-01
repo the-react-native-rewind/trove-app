@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  addChecklistItem,
+  boardColumns,
+  daysSinceActivity,
+  doneThisWeek,
+  formatActivityAge,
+  importancePlaces,
+  isStale,
+  lastActivityAt,
+  loadState,
+  parseChecklist,
+  parseDeskView,
+  peopleLoad,
+  STALE_DAYS,
+  staleLabel,
+  toggleChecklistItem,
+  type DeskMember,
+} from './desk';
+import type { TaskWithRefs } from './types';
+
+// A Wednesday, so "this week" started on Monday 30 Nov.
+const NOW = new Date('2026-12-02T12:00:00');
+
+function task(overrides: Partial<TaskWithRefs> & { id: string }): TaskWithRefs {
+  return {
+    space_id: 'space',
+    title: overrides.id,
+    description: null,
+    status: 'todo',
+    assignees: [],
+    priority: null,
+    rank: 'a0',
+    due_date: null,
+    position: 1,
+    created_by: null,
+    created_at: '2026-11-01T00:00:00.000Z',
+    updated_at: '2026-12-02T09:00:00',
+    space: null,
+    project: null,
+    latest_handoff: null,
+    agent_log_count: 0,
+    ...overrides,
+  } as TaskWithRefs;
+}
+
+const luke: DeskMember = { userId: 'luke', name: 'Luke', avatarUrl: null, isAgent: false };
+const fran: DeskMember = { userId: 'fran', name: 'Fran', avatarUrl: null, isAgent: false };
+const bot: DeskMember = { userId: 'bot', name: 'RNRW Bot', avatarUrl: null, isAgent: true };
+const person = (m: DeskMember) => ({ id: m.userId, display_name: m.name, avatar_url: null });
+
+test('in progress with no change for five days is stale', () => {
+  const quiet = task({ id: 'q', status: 'in_progress', updated_at: '2026-11-27T11:00:00' });
+  assert.equal(daysSinceActivity(quiet, NOW), 5);
+  assert.equal(isStale(quiet, NOW), true);
+  assert.equal(staleLabel(quiet, NOW), 'Quiet 5d');
+});
+
+test('four quiet days is not stale yet', () => {
+  const recent = task({ id: 'r', status: 'in_progress', updated_at: '2026-11-28T13:00:00' });
+  assert.equal(isStale(recent, NOW), false);
+  assert.equal(STALE_DAYS, 5);
+});
+
+test('to do and done work is never stale however old', () => {
+  const old = '2026-01-01T00:00:00';
+  assert.equal(isStale(task({ id: 't', status: 'todo', updated_at: old }), NOW), false);
+  assert.equal(isStale(task({ id: 'd', status: 'done', updated_at: old }), NOW), false);
+});
+
+test('a recent handoff counts as activity', () => {
+  const handedOver = task({
+    id: 'h',
+    status: 'in_progress',
+    updated_at: '2026-11-01T00:00:00',
+    latest_handoff: { created_at: '2026-12-01T10:00:00' } as TaskWithRefs['latest_handoff'],
+  });
+  assert.equal(lastActivityAt(handedOver)?.toISOString(), new Date('2026-12-01T10:00:00').toISOString());
+  assert.equal(isStale(handedOver, NOW), false);
+});
+
+test('a missing timestamp is never stale', () => {
+  assert.equal(isStale(task({ id: 'x', status: 'in_progress', updated_at: '' }), NOW), false);
+});
+
+test('done this week starts on Monday', () => {
+  assert.equal(doneThisWeek(task({ id: 'a', status: 'done', updated_at: '2026-11-30T08:00:00' }), NOW), true);
+  assert.equal(doneThisWeek(task({ id: 'b', status: 'done', updated_at: '2026-11-29T23:00:00' }), NOW), false);
+  assert.equal(doneThisWeek(task({ id: 'c', status: 'todo', updated_at: '2026-12-02T08:00:00' }), NOW), false);
+});
+
+test('board columns split by status and drop older finished work', () => {
+  const columns = boardColumns(
+    [
+      task({ id: 'todo1', rank: 'a1' }),
+      task({ id: 'todo2', rank: 'a2' }),
+      task({ id: 'wip', status: 'in_progress' }),
+      task({ id: 'odd', status: 'blocked' }),
+      task({ id: 'doneOld', status: 'done', updated_at: '2026-11-20T10:00:00' }),
+      task({ id: 'doneMon', status: 'done', updated_at: '2026-11-30T10:00:00' }),
+      task({ id: 'doneTue', status: 'done', updated_at: '2026-12-01T10:00:00' }),
+    ],
+    NOW,
+  );
+  assert.deepEqual(
+    columns.todo.map((t) => t.id).sort(),
+    ['odd', 'todo1', 'todo2'],
+  );
+  assert.deepEqual(columns.in_progress.map((t) => t.id), ['wip']);
+  assert.deepEqual(columns.done.map((t) => t.id), ['doneTue', 'doneMon']);
+});
+
+test('importance places follow manual rank and skip done work', () => {
+  const { places, total } = importancePlaces([
+    task({ id: 'low', rank: 'a0' }),
+    task({ id: 'high', rank: 'a5' }),
+    task({ id: 'gone', rank: 'a9', status: 'done' }),
+  ]);
+  assert.equal(total, 2);
+  assert.equal(places.high, 0);
+  assert.equal(places.low, 1);
+  assert.equal(places.gone, undefined);
+});
+
+test('people view: one row per member, agents last, unassigned at the end', () => {
+  const rows = peopleLoad(
+    [
+      task({ id: 'shared', status: 'in_progress', assignees: [person(luke), person(bot)] }),
+      task({ id: 'lukeNext', assignees: [person(luke)] }),
+      task({ id: 'orphan' }),
+      task({ id: 'botDone', status: 'done', assignees: [person(bot)], updated_at: '2026-12-01T10:00:00' }),
+    ],
+    [bot, fran, luke],
+    NOW,
+  );
+  assert.deepEqual(
+    rows.map((row) => row.member?.userId ?? 'unassigned'),
+    ['luke', 'fran', 'bot', 'unassigned'],
+  );
+  const lukeRow = rows[0];
+  assert.deepEqual(lukeRow.inProgress.map((t) => t.id), ['shared']);
+  assert.deepEqual(lukeRow.next.map((t) => t.id), ['lukeNext']);
+  assert.equal(lukeRow.state, 'steady');
+  assert.equal(rows[1].state, 'idle');
+  assert.equal(rows[2].counts.doneThisWeek, 1);
+  assert.deepEqual(rows[3].next.map((t) => t.id), ['orphan']);
+});
+
+test('people view counts overdue and stale work', () => {
+  const rows = peopleLoad(
+    [
+      task({ id: 'late', due_date: '2026-11-15', assignees: [person(fran)] }),
+      task({
+        id: 'stuck',
+        status: 'in_progress',
+        updated_at: '2026-11-20T10:00:00',
+        assignees: [person(fran)],
+      }),
+    ],
+    [fran],
+    NOW,
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].counts.overdue, 1);
+  assert.equal(rows[0].counts.stale, 1);
+  assert.equal(rows[0].state, 'stalled');
+});
+
+test('load state reads overloaded, waiting and idle', () => {
+  const base = { inProgress: 0, todo: 0, overdue: 0, stale: 0, doneThisWeek: 0 };
+  assert.equal(loadState({ ...base, inProgress: 4 }), 'overloaded');
+  assert.equal(loadState({ ...base, inProgress: 3 }), 'steady');
+  assert.equal(loadState({ ...base, todo: 2 }), 'waiting');
+  assert.equal(loadState(base), 'idle');
+  assert.equal(loadState({ ...base, inProgress: 6, stale: 1 }), 'stalled');
+});
+
+test('a saved view falls back to the board', () => {
+  assert.equal(parseDeskView('people'), 'people');
+  assert.equal(parseDeskView('list'), 'list');
+  assert.equal(parseDeskView(null), 'board');
+  assert.equal(parseDeskView('kanban'), 'board');
+});
+
+test('sub-steps are read from markdown task lists and toggled in place', () => {
+  const notes = 'Intro line\n- [ ] Buy stones\n- [x] Measure path\n* [ ] Rake\nnot - [ ] a step';
+  const items = parseChecklist(notes);
+  assert.deepEqual(
+    items.map((item) => [item.text, item.done]),
+    [
+      ['Buy stones', false],
+      ['Measure path', true],
+      ['Rake', false],
+    ],
+  );
+  const toggled = toggleChecklistItem(notes, 0);
+  assert.equal(toggled, notes.replace('- [ ] Buy stones', '- [x] Buy stones'));
+  assert.equal(toggleChecklistItem(toggled, 0), notes);
+  assert.equal(toggleChecklistItem(notes, 9), notes);
+});
+
+test('adding a sub-step appends a new unticked line', () => {
+  assert.equal(addChecklistItem(null, 'First'), '- [ ] First');
+  assert.equal(addChecklistItem('Notes', ' Next '), 'Notes\n- [ ] Next');
+  assert.equal(addChecklistItem('Notes\n', 'Next'), 'Notes\n- [ ] Next');
+  assert.equal(addChecklistItem('Notes', '  '), 'Notes');
+});
+
+test('activity ages read as today, yesterday, days, then a date', () => {
+  assert.equal(formatActivityAge('2026-12-02T08:00:00', NOW), 'Today');
+  assert.equal(formatActivityAge('2026-12-01T23:00:00', NOW), 'Yesterday');
+  assert.equal(formatActivityAge('2026-11-27T08:00:00', NOW), '5d ago');
+  assert.equal(formatActivityAge('2026-10-03T08:00:00', NOW), '3 Oct');
+});
