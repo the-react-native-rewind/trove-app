@@ -17,6 +17,10 @@ import {
   type TaskRecord,
   type TaskWrite,
   type TroveStore,
+  type GoalRecord,
+  createGoal,
+  listGoals,
+  updateGoal,
   addAgentLogEntry,
   addTaskAttachment,
   assignTask,
@@ -107,6 +111,9 @@ test('the tool catalog matches the handlers we ship', () => {
     'dismiss_today_suggestion',
     'convert_today_item_to_task',
     'add_inbox_item',
+    'list_goals',
+    'create_goal',
+    'update_goal',
   ]);
   assert.deepEqual(TASK_STATUSES, ['todo', 'in_progress', 'done']);
   assert.equal(/use handoff_task/.test(toolDescriptions.assign_task), true);
@@ -1443,6 +1450,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     member_ids: string[];
   }[] = [];
   const projectMembers: { project_id: string; user_id: string }[] = [];
+  const goals: GoalRecord[] = [];
   const agentLogs: {
     id: string;
     task_id: string;
@@ -2110,6 +2118,54 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       resolveSuggestion(item.day, task.id);
       return { task, item: todayEntry(item) };
     },
+    async listGoals(filter) {
+      const visible = new Set(circles.map((circle) => circle.id));
+      return goals
+        .filter((goal) => goal.circle_id !== null && visible.has(goal.circle_id))
+        .filter((goal) => (filter?.circleId ? goal.circle_id === filter.circleId : true))
+        .map((goal) => ({ ...goal, project_ids: [...goal.project_ids] }));
+    },
+    async insertGoal(input) {
+      counter += 1;
+      const goal: GoalRecord = {
+        id: `00000000-0000-4000-9000-${String(counter).padStart(12, '0')}`,
+        circle_id: input.circleId,
+        title: input.title,
+        description: input.description,
+        result_kind: input.resultKind,
+        outcome: input.outcome,
+        target_value: input.targetValue,
+        current_value: input.currentValue,
+        unit: input.unit,
+        number_format: input.numberFormat,
+        achieved_at: null,
+        created_by: ME,
+        created_at: `2026-12-01T00:00:${String(counter % 60).padStart(2, '0')}.000Z`,
+        updated_at: '2026-12-01T00:00:00.000Z',
+        project_ids: [],
+      };
+      goals.push(goal);
+      return { ...goal };
+    },
+    async updateGoal(id, patch) {
+      const goal = goals.find((item) => item.id === id);
+      if (!goal) return null;
+      if (patch.circleId !== undefined) goal.circle_id = patch.circleId;
+      if (patch.title !== undefined) goal.title = patch.title;
+      if (patch.description !== undefined) goal.description = patch.description;
+      if (patch.outcome !== undefined) goal.outcome = patch.outcome;
+      if (patch.targetValue !== undefined) goal.target_value = patch.targetValue;
+      if (patch.currentValue !== undefined) goal.current_value = patch.currentValue;
+      if (patch.unit !== undefined) goal.unit = patch.unit;
+      if (patch.numberFormat !== undefined) goal.number_format = patch.numberFormat;
+      if (patch.achieved !== undefined) goal.achieved_at = patch.achieved ? '2026-12-01T12:00:00.000Z' : null;
+      return { ...goal, project_ids: [...goal.project_ids] };
+    },
+    async setGoalProjects(goalId, projectIds) {
+      const goal = goals.find((item) => item.id === goalId);
+      if (!goal) throw new TroveError('Goal not found');
+      goal.project_ids = [...projectIds];
+    },
     async addInboxItem(input) {
       const text = input.text.trim();
       if (!text) throw new TroveError('Write the line before adding it');
@@ -2155,3 +2211,101 @@ function mp4Bytes(): Uint8Array {
   bytes.set([0x69, 0x73, 0x6f, 0x6d], 8); // isom
   return bytes;
 }
+
+test('goals live in a circle: create, list, link projects and reach them', async () => {
+  const store = memoryStore();
+  const project = await createProject(store, { circle_id: HOUSE, name: 'GetYourGuide Engagement' });
+  assert.equal(project.ok, true);
+  const projectId = project.ok ? project.data.project.id : '';
+  const other = await createProject(store, { personal: true, name: 'Elsewhere' });
+  const otherId = other.ok ? other.data.project.id : '';
+
+  const money = await createGoal(store, {
+    circle_id: HOUSE,
+    title: 'Earn €12k before the end of February 2027',
+    target_value: 12000,
+    unit: '€',
+    number_format: 'currency',
+  });
+  assert.equal(money.ok, true);
+  if (!money.ok) return;
+  assert.equal(money.data.goal.circle_id, HOUSE);
+  assert.equal(money.data.goal.result_kind, 'number');
+  assert.equal(money.data.goal.target_value, 12000);
+  assert.equal(money.data.goal.current_value, 0);
+
+  const written = await createGoal(store, {
+    circle_id: HOUSE,
+    title: 'Get the contract extended',
+    outcome: 'The extension is signed',
+    project_ids: [projectId],
+  });
+  assert.equal(written.ok, true);
+  if (!written.ok) return;
+  assert.deepEqual(written.data.goal.project_ids, [projectId]);
+
+  const crossCircle = await createGoal(store, {
+    circle_id: HOUSE,
+    title: 'Wrong project',
+    outcome: 'x',
+    project_ids: [otherId],
+  });
+  assert.equal(crossCircle.ok, false);
+
+  const both = await createGoal(store, { circle_id: HOUSE, title: 'Both', outcome: 'x', target_value: 3 });
+  assert.equal(both.ok, false);
+  const neither = await createGoal(store, { circle_id: HOUSE, title: 'Neither' });
+  assert.equal(neither.ok, false);
+  const zero = await createGoal(store, { circle_id: HOUSE, title: 'Zero', target_value: 0 });
+  assert.equal(zero.ok, false);
+
+  await createGoal(store, { personal: true, title: 'Personal one', outcome: 'Done' });
+
+  const listed = await listGoals(store, { circle_id: HOUSE });
+  assert.equal(listed.ok, true);
+  if (!listed.ok) return;
+  assert.deepEqual(
+    listed.data.goals.map((goal) => goal.title),
+    ['Get the contract extended', 'Earn €12k before the end of February 2027'],
+  );
+
+  const moved = await updateGoal(store, { goal_id: money.data.goal.id, current_value: 2500 });
+  assert.equal(moved.ok, true);
+  if (moved.ok) assert.equal(moved.data.goal.current_value, 2500);
+
+  const wrongField = await updateGoal(store, { goal_id: money.data.goal.id, outcome: 'nope' });
+  assert.equal(wrongField.ok, false);
+
+  const reached = await updateGoal(store, { goal_id: written.data.goal.id, reached: true });
+  assert.equal(reached.ok, true);
+  const after = await listGoals(store, { circle_id: HOUSE });
+  if (after.ok) {
+    assert.deepEqual(
+      after.data.goals.map((goal) => goal.title),
+      ['Earn €12k before the end of February 2027', 'Get the contract extended'],
+    );
+  }
+
+  // Moving to another circle drops links to projects that stay behind.
+  const relocated = await updateGoal(store, { goal_id: written.data.goal.id, circle_id: PERSONAL });
+  assert.equal(relocated.ok, true);
+  if (relocated.ok) {
+    assert.equal(relocated.data.goal.circle_id, PERSONAL);
+    assert.deepEqual(relocated.data.goal.project_ids, []);
+  }
+});
+
+test('viewers read a circle\'s goals but cannot set or change them', async () => {
+  const store = memoryStore();
+  const goal = await createGoal(store, { circle_id: HOUSE, title: 'House goal', outcome: 'Done' });
+  assert.equal(goal.ok, true);
+  store.setRole(HOUSE, 'viewer');
+  const listed = await listGoals(store, { circle_id: HOUSE });
+  assert.equal(listed.ok && listed.data.goals.length, 1);
+  const refused = await createGoal(store, { circle_id: HOUSE, title: 'Nope', outcome: 'x' });
+  assert.equal(refused.ok, false);
+  if (goal.ok) {
+    const edit = await updateGoal(store, { goal_id: goal.data.goal.id, title: 'Changed' });
+    assert.equal(edit.ok, false);
+  }
+});

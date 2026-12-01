@@ -25,6 +25,9 @@ import {
   type HandoffRecord,
   type TaskRecord,
   type TaskWrite,
+  type GoalPatch,
+  type GoalRecord,
+  type GoalWrite,
   type ProjectPatch,
   type ProjectRecord,
   type ProjectWrite,
@@ -127,7 +130,129 @@ export async function supabaseStore(userId: string, accessToken: string): Promis
     dismissTodaySuggestion: (input) => dismissTodaySuggestion(db, input),
     convertTodayItem: (input) => convertTodayItem(db, input),
     addInboxItem: (input) => addInboxItem(db, input),
+    listGoals: (filter) => listGoals(db, filter),
+    insertGoal: (input) => insertGoal(db, userId, input),
+    updateGoal: (id, patch) => updateGoal(db, id, patch),
+    setGoalProjects: (goalId, projectIds) => setGoalProjects(db, goalId, projectIds),
   };
+}
+
+const GOAL_SELECT =
+  'id, space_id, user_id, title, description, result_kind, outcome, target_value, current_value, unit, number_format, achieved_at, created_at, updated_at, goal_projects(project_id)';
+
+type GoalRow = {
+  id: string;
+  space_id: string | null;
+  user_id: string;
+  title: string;
+  description: string | null;
+  result_kind: string;
+  outcome: string | null;
+  target_value: number | string | null;
+  current_value: number | string;
+  unit: string | null;
+  number_format: string;
+  achieved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  goal_projects: { project_id: string }[] | null;
+};
+
+function goalRecord(row: GoalRow): GoalRecord {
+  const format =
+    row.number_format === 'currency' || row.number_format === 'percent' ? row.number_format : 'plain';
+  return {
+    id: row.id,
+    circle_id: row.space_id,
+    title: row.title,
+    description: row.description,
+    result_kind: row.result_kind === 'number' ? 'number' : 'outcome',
+    outcome: row.outcome,
+    target_value: row.target_value === null ? null : Number(row.target_value),
+    current_value: Number(row.current_value),
+    unit: row.unit,
+    number_format: format,
+    achieved_at: row.achieved_at,
+    created_by: row.user_id,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    project_ids: (row.goal_projects ?? []).map((link) => link.project_id),
+  };
+}
+
+async function listGoals(db: SupabaseClient, filter?: { circleId?: string }): Promise<GoalRecord[]> {
+  let query = db.from('goals').select(GOAL_SELECT).order('created_at', { ascending: false });
+  if (filter?.circleId) query = query.eq('space_id', filter.circleId);
+  const { data, error } = await query;
+  throwIf(error);
+  return ((data ?? []) as unknown as GoalRow[]).map(goalRecord);
+}
+
+async function getGoal(db: SupabaseClient, id: string): Promise<GoalRecord | null> {
+  const { data, error } = await db.from('goals').select(GOAL_SELECT).eq('id', id).maybeSingle();
+  throwIf(error);
+  return data ? goalRecord(data as unknown as GoalRow) : null;
+}
+
+async function insertGoal(db: SupabaseClient, userId: string, input: GoalWrite): Promise<GoalRecord> {
+  const id = crypto.randomUUID();
+  const { error } = await db.from('goals').insert({
+    id,
+    user_id: userId,
+    space_id: input.circleId,
+    title: input.title,
+    description: input.description,
+    result_kind: input.resultKind,
+    outcome: input.outcome,
+    target_value: input.targetValue,
+    current_value: input.currentValue,
+    unit: input.unit,
+    number_format: input.numberFormat,
+  });
+  throwIf(error);
+  const goal = await getGoal(db, id);
+  if (!goal) throw new TroveError('Goal not found');
+  return goal;
+}
+
+async function updateGoal(db: SupabaseClient, id: string, patch: GoalPatch): Promise<GoalRecord | null> {
+  const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.circleId !== undefined) row.space_id = patch.circleId;
+  if (patch.title !== undefined) row.title = patch.title;
+  if (patch.description !== undefined) row.description = patch.description;
+  if (patch.outcome !== undefined) row.outcome = patch.outcome;
+  if (patch.targetValue !== undefined) row.target_value = patch.targetValue;
+  if (patch.currentValue !== undefined) row.current_value = patch.currentValue;
+  if (patch.unit !== undefined) row.unit = patch.unit;
+  if (patch.numberFormat !== undefined) row.number_format = patch.numberFormat;
+  if (patch.achieved === true) row.achieved_at = new Date().toISOString();
+  if (patch.achieved === false) row.achieved_at = null;
+  const { error } = await db.from('goals').update(row).eq('id', id);
+  throwIf(error);
+  return getGoal(db, id);
+}
+
+async function setGoalProjects(db: SupabaseClient, goalId: string, projectIds: string[]): Promise<void> {
+  const { data, error } = await db.from('goal_projects').select('project_id').eq('goal_id', goalId);
+  throwIf(error);
+  const existing = new Set((data ?? []).map((row: { project_id: string }) => row.project_id));
+  const wanted = new Set(projectIds);
+  const remove = [...existing].filter((id) => !wanted.has(id));
+  const add = projectIds.filter((id) => !existing.has(id));
+  if (remove.length > 0) {
+    const { error: deleteError } = await db
+      .from('goal_projects')
+      .delete()
+      .eq('goal_id', goalId)
+      .in('project_id', remove);
+    throwIf(deleteError);
+  }
+  if (add.length > 0) {
+    const { error: insertError } = await db
+      .from('goal_projects')
+      .insert(add.map((projectId) => ({ goal_id: goalId, project_id: projectId })));
+    throwIf(insertError);
+  }
 }
 
 async function addInboxItem(

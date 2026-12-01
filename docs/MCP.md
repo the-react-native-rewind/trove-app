@@ -191,6 +191,9 @@ Send the OAuth access token, or `Authorization: Bearer trove_…`. The public ho
 | `list_today_suggestions` | Up to three open Mine actions, in Mine's order, for today or tomorrow. Each day keeps its own frozen set. |
 | `dismiss_today_suggestion` | Hide one of those suggestions for the rest of that day. The action is unchanged. |
 | `convert_today_item_to_task` | Turn a plain Today line into an action in a circle. The line stays where it is. |
+| `list_goals` | Beta. The goals in one circle, open first. Each has `circle_id`, a written `outcome` or a `target_value` and `current_value`, `achieved_at`, and `project_ids`. Every member can read them. |
+| `create_goal` | Beta. Set a goal in a circle you can edit: a title plus exactly one result (an `outcome`, or a `target_value` with optional unit and format). Optional `project_ids` from the same circle. No due date by design. |
+| `update_goal` | Beta. Edit a goal, move its number along, mark it reached (`reached`), move it to another circle (`circle_id`), or replace its linked projects. Viewers cannot. |
 
 Each tool has a human title and explicit `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` values. Reads are not destructive. Completing a task is not destructive, because it can be undone. Updating, assigning, and moving can remove data, so those are marked destructive. Inviting someone and attaching a file from a URL reach outside Trove, so those are marked open-world. `list_today` prepares a day the first time you ask for it, so it is safe to retry but it is not a pure read.
 
