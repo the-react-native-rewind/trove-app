@@ -25,6 +25,7 @@ import {
   goalProgress,
   goalResultLabel,
   isGoalAchieved,
+  linkableProjects,
   parseGoalValue,
   type Goal,
 } from '@/lib/goals';
@@ -48,7 +49,7 @@ export default function GoalScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { data: goal, isLoading } = useGoal(id ?? '');
-  const { data: projects = [] } = useAllProjects();
+  const { data: allProjects = [] } = useAllProjects();
   const setValue = useSetGoalValue();
   const setAchieved = useSetGoalAchieved();
   const updateGoal = useUpdateGoal();
@@ -83,6 +84,8 @@ export default function GoalScreen() {
   const counted = goal.resultKind === 'number';
   const progress = goalProgress(goal);
   const linkedIds = new Set(goal.projects.map((project) => project.id));
+  // A goal is tied to work in its own circle.
+  const projects = linkableProjects(allProjects, goal.spaceId);
 
   function startEditing() {
     if (!goal) return;
@@ -286,7 +289,7 @@ export default function GoalScreen() {
 
           {picking && projects.length === 0 ? (
             <Text variant="meta" color={colors.inkFaint}>
-              No projects yet. Make one inside a circle first.
+              No projects in this circle yet. Make one in its Projects tab first.
             </Text>
           ) : null}
         </View>

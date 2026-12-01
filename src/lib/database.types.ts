@@ -494,6 +494,7 @@ export type Database = {
           outcome: string | null
           rank: string
           result_kind: string
+          space_id: string | null
           target_value: number | null
           title: string
           unit: string | null
@@ -510,6 +511,7 @@ export type Database = {
           outcome?: string | null
           rank?: string
           result_kind?: string
+          space_id?: string | null
           target_value?: number | null
           title: string
           unit?: string | null
@@ -526,6 +528,7 @@ export type Database = {
           outcome?: string | null
           rank?: string
           result_kind?: string
+          space_id?: string | null
           target_value?: number | null
           title?: string
           unit?: string | null

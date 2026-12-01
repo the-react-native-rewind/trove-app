@@ -13,7 +13,7 @@ import { DeskViewToggle } from '@/components/desk/DeskViewToggle';
 import { PeopleView } from '@/components/desk/PeopleView';
 import { TaskPanelOverlay } from '@/components/desk/TaskSidePanel';
 import { MineMenuSheet } from '@/components/MineMenuSheet';
-import { GoalsView } from '@/components/GoalsView';
+import { GoalsPane } from '@/components/GoalsPane';
 import { TodayView } from '@/components/TodayView';
 import { ProjectFormSheet } from '@/components/ProjectFormSheet';
 import { ProjectsPane, type ProjectStat } from '@/components/ProjectsPane';
@@ -29,6 +29,8 @@ import { useTaskMediaForTasks } from '@/data/attachments';
 import { useRoster } from '@/data/members';
 import { useProjects } from '@/data/projects';
 import { useMoveTaskStatus, useTasks, useUpdateTaskRank } from '@/data/tasks';
+import { useCircleGoals } from '@/data/goals';
+import { useProfile } from '@/data/profile';
 import {
   useScheduledTaskDays,
   useScheduleTaskOnDay,
@@ -45,7 +47,6 @@ import { deskViewFor, type DeskMember, MINE_DESK_VIEWS } from '@/lib/desk';
 import { rankAfterStepDown, rankAfterStepUp } from '@/lib/rank';
 import { hapticLight } from '@/lib/haptics';
 import { MINE_VIEW_ID } from '@/lib/mine';
-import { GOALS_VIEW_ID } from '@/lib/goals';
 import { localToday, TODAY_VIEW_ID } from '@/lib/today';
 import {
   canManage,
@@ -61,6 +62,8 @@ import { colors, radii, shadows, spacing } from '@/theme/tokens';
 // A render error on the board shows a retry screen instead of closing the app.
 export { ErrorBoundary } from 'expo-router';
 
+type BoardTab = 'actions' | 'projects' | 'goals';
+
 const EMPTY_COPY: Record<ListStatus, { title: string; body: string }> = {
   todo: { title: 'All clear', body: 'Nothing to do right now. Tap the plus to add the next thing.' },
   done: { title: 'Nothing done yet', body: 'Finished tasks land here. A good place to see what got carried.' },
@@ -70,7 +73,6 @@ export default function Board() {
   const { selectedSpaceId } = useSelectedSpace();
 
   if (selectedSpaceId === TODAY_VIEW_ID) return <TodayView />;
-  if (selectedSpaceId === GOALS_VIEW_ID) return <GoalsView />;
 
   return (
     <SelectionProvider key={selectedSpaceId}>
@@ -131,7 +133,7 @@ function SpaceBoard() {
   // The action whose Today chip was held, while its day sheet is open.
   const [scheduling, setScheduling] = useState<TaskWithRefs | null>(null);
 
-  const [boardTab, setBoardTab] = useState<'actions' | 'projects'>('actions');
+  const [boardTab, setBoardTab] = useState<BoardTab>('actions');
   const [menuOpen, setMenuOpen] = useState(false);
   const [mineMenuOpen, setMineMenuOpen] = useState(false);
   const [projectFormOpen, setProjectFormOpen] = useState(false);
@@ -172,7 +174,13 @@ function SpaceBoard() {
 
   const openActions = visibleTasks.filter((task) => task.status !== 'done');
 
-  const showingProjects = !isMine && boardTab === 'projects';
+  // Goals (beta) is a circle tab after Projects. Neither is a task view, so
+  // "showingProjects" covers both: no desk views, filter or reorder there.
+  const { data: profile } = useProfile();
+  const goalsEnabled = !isMine && profile?.goals_enabled === true;
+  const { data: circleGoals = [] } = useCircleGoals(selectedSpaceId, goalsEnabled);
+  const showingGoals = goalsEnabled && boardTab === 'goals';
+  const showingProjects = !isMine && (boardTab === 'projects' || showingGoals);
   const items = openActions;
   // Reordering by hand is about the order you chose, so the list being dragged
   // shows rank order rather than the urgency order the board reads in. A drop
@@ -243,6 +251,10 @@ function SpaceBoard() {
 
   function openCreate() {
     hapticLight();
+    if (showingGoals) {
+      router.push(`/goal-new?spaceId=${encodeURIComponent(selectedSpaceId)}` as never);
+      return;
+    }
     if (showingProjects) {
       setProjectFormOpen(true);
       return;
@@ -252,7 +264,7 @@ function SpaceBoard() {
     router.push(`/task-new?${params.toString()}` as never);
   }
 
-  function selectBoardTab(next: 'actions' | 'projects') {
+  function selectBoardTab(next: BoardTab) {
     if (next === boardTab) return;
     hapticLight();
     selection.exit();
@@ -426,6 +438,9 @@ function SpaceBoard() {
               options={[
                 { key: 'actions' as const, label: 'Actions', count: openActions.length },
                 { key: 'projects' as const, label: 'Projects', count: projects.length },
+                ...(goalsEnabled
+                  ? [{ key: 'goals' as const, label: 'Goals', count: circleGoals.length }]
+                  : []),
               ]}
               value={boardTab}
               onChange={selectBoardTab}
@@ -604,6 +619,12 @@ function SpaceBoard() {
           onOpen={openTask}
           onChangeStatus={changeStatus}
         />
+      ) : showingGoals ? (
+        <GoalsPane
+          spaceId={selectedSpaceId}
+          onScroll={collapse.onScroll}
+          contentContainerStyle={listContentStyle}
+        />
       ) : showingProjects ? (
         <ProjectsPane
           projects={projects}
@@ -687,7 +708,7 @@ function SpaceBoard() {
         <Pressable
           onPress={openCreate}
           accessibilityRole="button"
-          accessibilityLabel={showingProjects ? 'Add project' : 'Add action'}
+          accessibilityLabel={showingGoals ? 'Set a goal' : showingProjects ? 'Add project' : 'Add action'}
           style={[
             styles.fab,
             styles.fabRight,
