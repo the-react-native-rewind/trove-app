@@ -10,7 +10,7 @@ import {
   type PersonLoadState,
   peopleLoad,
 } from '@/lib/desk';
-import type { TaskStatus, TaskWithRefs } from '@/lib/types';
+import type { TaskWithRefs } from '@/lib/types';
 import { colors, radii, spacing } from '@/theme/tokens';
 import { Avatar } from '../ui/Avatar';
 import { Text } from '../ui/Text';
@@ -35,14 +35,12 @@ export function PeopleView({
   selectedId,
   canWriteTask,
   onOpen,
-  onChangeStatus,
 }: {
   tasks: TaskWithRefs[];
   members: DeskMember[];
   selectedId: string | null;
   canWriteTask: (spaceId: string) => boolean;
   onOpen: (id: string) => void;
-  onChangeStatus: (id: string, status: TaskStatus) => void;
 }) {
   const data = useMemo(() => {
     const now = new Date();
@@ -66,26 +64,17 @@ export function PeopleView({
         }
         agentIds={agentIds}
         selected={task.id === selectedId}
+        showProgressTag
         canWrite={canWriteTask(task.space_id)}
         onPress={() => onOpen(task.id)}
-        onChangeStatus={(status) => onChangeStatus(task.id, status)}
       />
     );
   }
 
   return (
-    <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
-      <View style={styles.headRow}>
-        <View style={styles.personCol} />
-        <Text variant="label" color={colors.inkSoft} style={styles.lane}>
-          In progress
-        </Text>
-        <Text variant="label" color={colors.inkSoft} style={styles.lane}>
-          Up next
-        </Text>
-      </View>
+    <ScrollView horizontal style={styles.flex} contentContainerStyle={styles.board}>
       {data.rows.map((row) => (
-        <PersonRow key={row.member?.userId ?? 'unassigned'} row={row} renderCard={card} />
+        <PersonColumn key={row.member?.userId ?? 'unassigned'} row={row} renderCard={card} />
       ))}
       {data.rows.length === 0 ? (
         <Text variant="body" color={colors.inkFaint}>
@@ -96,7 +85,7 @@ export function PeopleView({
   );
 }
 
-function PersonRow({
+function PersonColumn({
   row,
   renderCard,
 }: {
@@ -105,33 +94,30 @@ function PersonRow({
 }) {
   const tone = STATE_TONE[row.state];
   const name = row.member?.name ?? 'Unassigned';
-  const moreNext = row.counts.todo - row.next.length;
   return (
-    <View style={styles.row}>
-      <View style={styles.personCol}>
-        <View style={styles.personHead}>
-          {row.member ? (
-            <View>
-              <Avatar name={row.member.name} uri={row.member.avatarUrl} size={36} />
-              {row.member.isAgent ? (
-                <View style={styles.agentBadge}>
-                  <Ionicons name="sparkles" size={9} color={colors.onBrand} />
-                </View>
-              ) : null}
-            </View>
-          ) : (
-            <View style={styles.nobody}>
-              <Ionicons name="person-add-outline" size={16} color={colors.inkFaint} />
-            </View>
-          )}
-          <View style={styles.personText}>
-            <Text variant="bodyMedium" numberOfLines={1}>
-              {name}
-            </Text>
-            <Text variant="meta" color={colors.inkFaint}>
-              {row.member?.isAgent ? 'Agent' : row.member ? 'Person' : 'Needs an owner'}
-            </Text>
+    <View style={styles.column}>
+      <View style={styles.personHead}>
+        {row.member ? (
+          <View>
+            <Avatar name={row.member.name} uri={row.member.avatarUrl} size={36} />
+            {row.member.isAgent ? (
+              <View style={styles.agentBadge}>
+                <Ionicons name="sparkles" size={9} color={colors.onBrand} />
+              </View>
+            ) : null}
           </View>
+        ) : (
+          <View style={styles.nobody}>
+            <Ionicons name="person-add-outline" size={16} color={colors.inkFaint} />
+          </View>
+        )}
+        <View style={styles.personText}>
+          <Text variant="bodyMedium" numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="meta" color={colors.inkFaint}>
+            {row.member?.isAgent ? 'Agent' : row.member ? 'Person' : 'Needs an owner'}
+          </Text>
         </View>
         {row.member ? (
           <View style={[styles.state, { backgroundColor: tone.bg }]}>
@@ -140,41 +126,27 @@ function PersonRow({
             </Text>
           </View>
         ) : null}
-        <View style={styles.counts}>
-          <Count icon="play-circle-outline" value={row.counts.inProgress} label="in progress" />
-          <Count icon="ellipse-outline" value={row.counts.todo} label="to do" />
-          {row.counts.overdue ? (
-            <Count icon="alert-circle-outline" value={row.counts.overdue} label="overdue" ink={colors.priorityHigh} />
-          ) : null}
-          {row.counts.stale ? (
-            <Count icon="hourglass-outline" value={row.counts.stale} label="quiet" ink={colors.dueSoonInk} />
-          ) : null}
-          <Count icon="checkmark-circle-outline" value={row.counts.doneThisWeek} label="done this week" ink={colors.brandDeep} />
-        </View>
       </View>
-      <View style={styles.lane}>
-        {row.inProgress.length ? (
-          row.inProgress.map(renderCard)
-        ) : (
-          <Text variant="meta" color={colors.inkFaint} style={styles.none}>
-            Nothing in progress
-          </Text>
-        )}
-      </View>
-      <View style={styles.lane}>
-        {row.next.length ? (
-          row.next.map(renderCard)
-        ) : (
-          <Text variant="meta" color={colors.inkFaint} style={styles.none}>
-            Nothing queued
-          </Text>
-        )}
-        {moreNext > 0 ? (
-          <Text variant="meta" color={colors.inkFaint} style={styles.more}>
-            +{moreNext} more to do
-          </Text>
+      <View style={styles.counts}>
+        <Count icon="play-circle-outline" value={row.counts.inProgress} label="in progress" />
+        <Count icon="ellipse-outline" value={row.counts.todo} label="to do" />
+        {row.counts.overdue ? (
+          <Count icon="alert-circle-outline" value={row.counts.overdue} label="overdue" ink={colors.priorityHigh} />
         ) : null}
+        {row.counts.stale ? (
+          <Count icon="hourglass-outline" value={row.counts.stale} label="quiet" ink={colors.dueSoonInk} />
+        ) : null}
+        <Count icon="checkmark-circle-outline" value={row.counts.doneThisWeek} label="done this week" ink={colors.brandDeep} />
       </View>
+      <ScrollView style={styles.flex} contentContainerStyle={styles.list}>
+        {row.queue.length ? (
+          row.queue.map(renderCard)
+        ) : (
+          <Text variant="meta" color={colors.inkFaint} style={styles.none}>
+            Nothing open
+          </Text>
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -202,20 +174,25 @@ function Count({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: 120, gap: spacing.md },
-  headRow: { flexDirection: 'row', gap: spacing.lg, paddingHorizontal: spacing.lg },
-  row: {
-    flexDirection: 'row',
+  board: {
+    flexGrow: 1,
     gap: spacing.lg,
-    alignItems: 'flex-start',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+  },
+  column: {
+    width: 300,
+    flexShrink: 0,
+    gap: spacing.md,
     backgroundColor: 'rgba(247, 240, 225, 0.65)',
     borderWidth: 1,
     borderColor: colors.hairlineSoft,
     borderRadius: radii.lg,
-    padding: spacing.lg,
+    paddingHorizontal: 10,
+    paddingTop: spacing.md,
   },
-  personCol: { width: 210, gap: spacing.sm },
-  personHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  personHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs },
   personText: { flex: 1, minWidth: 0 },
   agentBadge: {
     position: 'absolute',
@@ -241,14 +218,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   state: {
-    alignSelf: 'flex-start',
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 3,
     borderRadius: radii.pill,
   },
-  counts: { gap: 3 },
+  counts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.md,
+    rowGap: 3,
+    paddingHorizontal: spacing.xs,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
   count: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  lane: { flex: 1, minWidth: 0, gap: spacing.sm },
-  none: { paddingVertical: spacing.sm },
-  more: { paddingLeft: spacing.xs },
+  list: { gap: spacing.sm, paddingBottom: 72 },
+  none: { paddingVertical: spacing.sm, paddingHorizontal: spacing.xs },
 });

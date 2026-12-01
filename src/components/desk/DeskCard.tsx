@@ -1,19 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { dueBand, isDuePressing, normalizeStatus } from '@/lib/board';
-import { isStale, staleLabel } from '@/lib/desk';
+import { cardNotes, isStale, staleLabel } from '@/lib/desk';
 import { formatDueDate } from '@/lib/format';
-import { hapticLight } from '@/lib/haptics';
 import { taskRepeats } from '@/lib/recurrence';
-import type { TaskStatus, TaskWithRefs } from '@/lib/types';
+import type { TaskWithRefs } from '@/lib/types';
 import { colors, fonts, heatColor, radii, spacing } from '@/theme/tokens';
 import { Avatar } from '../ui/Avatar';
-import { SpaceTag } from '../ui/Indicators';
+import { InProgressTag, SpaceTag } from '../ui/Indicators';
 import { Text } from '../ui/Text';
 
-const STATUS_CHOICES: { key: TaskStatus; label: string }[] = [
+const STATUS_LABELS: { key: string; label: string }[] = [
   { key: 'todo', label: 'Not started' },
   { key: 'in_progress', label: 'In progress' },
   { key: 'done', label: 'Done' },
@@ -33,9 +31,11 @@ export type DeskCardProps = {
   agentIds: ReadonlySet<string>;
   selected?: boolean;
   showSpaceTag?: boolean;
+  /** The people view mixes statuses in one list, so it marks in-progress work. */
+  showProgressTag?: boolean;
+  /** Kept for callers; status changes by drag (web) or in the side panel. */
   canWrite: boolean;
   onPress: () => void;
-  onChangeStatus?: (status: TaskStatus) => void;
   now?: Date;
 };
 
@@ -50,12 +50,10 @@ export function DeskCard({
   agentIds,
   selected = false,
   showSpaceTag = false,
-  canWrite,
+  showProgressTag = false,
   onPress,
-  onChangeStatus,
   now,
 }: DeskCardProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const status = normalizeStatus(task.status);
   const done = status === 'done';
   const band = dueBand(task, now);
@@ -65,12 +63,13 @@ export function DeskCard({
   const dueInk = overdue ? colors.priorityHigh : comingUp ? colors.dueSoonInk : colors.inkFaint;
   const stale = isStale(task, now);
   const repeats = taskRepeats(task);
+  const notes = cardNotes(task.description);
   const people = task.assignees.slice(0, 4);
   const extra = task.assignees.length - people.length;
 
   const label = [
     task.title,
-    STATUS_CHOICES.find((choice) => choice.key === status)?.label,
+    STATUS_LABELS.find((choice) => choice.key === status)?.label,
     task.assignees.length
       ? `Assigned to ${task.assignees.map((p) => p.display_name ?? 'Member').join(', ')}`
       : 'Unassigned',
@@ -114,6 +113,12 @@ export function DeskCard({
           </Text>
         </View>
 
+        {notes ? (
+          <Text style={styles.notes} numberOfLines={2} ellipsizeMode="tail">
+            {notes}
+          </Text>
+        ) : null}
+
         {showSpaceTag && task.space ? (
           <View style={styles.row}>
             <SpaceTag name={task.space.name} color={task.space.color} />
@@ -121,6 +126,7 @@ export function DeskCard({
         ) : null}
 
         <View style={styles.meta}>
+          {showProgressTag && status === 'in_progress' ? <InProgressTag /> : null}
           {people.length > 0 ? (
             <View style={styles.avatars}>
               {people.map((person, index) => (
@@ -177,50 +183,9 @@ export function DeskCard({
             </View>
           ) : null}
 
-          <View style={styles.spacer} />
-
-          {canWrite && onChangeStatus ? (
-            <Pressable
-              onPress={() => {
-                hapticLight();
-                setMenuOpen((open) => !open);
-              }}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel="Change status"
-              style={[styles.statusBtn, menuOpen && styles.statusBtnOpen]}
-            >
-              <View style={[styles.statusDot, { backgroundColor: statusColor(task.status) }]} />
-              <Ionicons name="chevron-down" size={11} color={colors.inkSoft} />
-            </Pressable>
-          ) : null}
         </View>
       </Pressable>
 
-      {menuOpen && onChangeStatus ? (
-        <View style={styles.menu}>
-          {STATUS_CHOICES.map((choice) => {
-            const on = choice.key === status;
-            return (
-              <Pressable
-                key={choice.key}
-                onPress={() => {
-                  setMenuOpen(false);
-                  if (!on) onChangeStatus(choice.key);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                style={[styles.menuChip, on && styles.menuChipOn]}
-              >
-                <View style={[styles.statusDot, { backgroundColor: statusColor(choice.key) }]} />
-                <Text style={[styles.small, { color: on ? colors.onBrand : colors.inkSoft }]}>
-                  {choice.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -241,7 +206,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 14.5, lineHeight: 20 },
   titleDone: { textDecorationLine: 'line-through' },
   row: { flexDirection: 'row' },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 22 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, minHeight: 22 },
   avatars: { flexDirection: 'row', alignItems: 'center' },
   avatarRing: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.surface },
   avatarOverlap: { marginLeft: -7 },
@@ -281,34 +246,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.dueSoonSurface,
   },
-  spacer: { flex: 1 },
-  statusBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
+  notes: {
+    fontFamily: fonts.bodyRegular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.inkSoft,
+    marginTop: -4,
   },
-  statusBtnOpen: { backgroundColor: colors.surfaceAlt },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  menu: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm + 2,
-  },
-  menuChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    backgroundColor: colors.surfaceAlt,
-  },
-  menuChipOn: { backgroundColor: colors.brand, borderColor: colors.brand },
 });

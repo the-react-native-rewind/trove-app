@@ -7,7 +7,10 @@
  *
  * Pure functions only, so the rules stay testable away from React.
  */
-import { normalizeStatus, sortTasksByRank, sortTasksByUrgency } from './board';
+import { generateKeyBetween } from 'fractional-indexing';
+
+import { dueBand, isDuePressing, normalizeStatus, sortTasksByRank, sortTasksByUrgency } from './board';
+import { plainTextFromMarkdown } from './markdown';
 import type { TaskStatus, TaskWithRefs } from './types';
 import { getWeekStart } from './week';
 
@@ -146,6 +149,8 @@ export type PersonLoad = {
   member: DeskMember | null;
   inProgress: TaskWithRefs[];
   next: TaskWithRefs[];
+  /** Everything open for them: in progress first, then the rest in the usual order. */
+  queue: TaskWithRefs[];
   counts: {
     inProgress: number;
     todo: number;
@@ -202,6 +207,7 @@ function loadFor(member: DeskMember | null, tasks: TaskWithRefs[], now: Date): P
     member,
     inProgress,
     next: todo.slice(0, NEXT_PER_PERSON),
+    queue: [...inProgress, ...todo],
     counts,
     state: loadState(counts),
   };
@@ -318,4 +324,138 @@ export function formatActivityAge(iso: string, now: Date = new Date()): string {
   if (days < 14) return `${days}d ago`;
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${date.getDate()} ${months[date.getMonth()]}`;
+}
+
+/**
+ * The note preview on a board card: the words of the notes with the
+ * checklist lines left out, since sub-steps live in the side panel.
+ */
+export function cardNotes(markdown: string | null | undefined): string {
+  if (!markdown) return '';
+  const prose = markdown
+    .split('\n')
+    .filter((line) => !CHECKLIST_LINE.test(line))
+    .join('\n');
+  return plainTextFromMarkdown(prose);
+}
+
+export type BoardDrop = {
+  /** False when this drop does nothing useful, so the board refuses it. */
+  allowed: boolean;
+  /** Where the drop line shows in the column without the dragged card, or -1 for none. */
+  index: number;
+  /** The new shared rank, or null to leave the rank alone. */
+  rank: string | null;
+};
+
+function isPressing(task: Pick<TaskWithRefs, 'due_date' | 'status'>, now: Date): boolean {
+  return isDuePressing(dueBand(task, now));
+}
+
+/** How many cards at the top of an open column are there because of their due date. */
+export function pressingCount(column: TaskWithRefs[], now: Date = new Date()): number {
+  let count = 0;
+  while (count < column.length && isPressing(column[count], now)) count += 1;
+  return count;
+}
+
+function safeKeyBetween(lower: string | null, upper: string | null): string | null {
+  try {
+    return generateKeyBetween(lower, upper);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A rank that sorts between the nearest same-circle neighbours of slot
+ * `index` in the manual part of a column (ranks only order inside a circle,
+ * and My Actions mixes circles).
+ *
+ * Ties are guarded against: the bounds are tightened against every other
+ * open rank in the circle (`peerRanks`, which includes cards in the
+ * due-date group and the other column, since the phone list mixes them),
+ * so the new key never equals an existing one and never leaps over one.
+ * Tied neighbours have no key between them, so the card goes just above
+ * the tie.
+ */
+export function rankBetweenNeighbours(
+  manual: TaskWithRefs[],
+  index: number,
+  spaceId: string,
+  peerRanks: readonly string[] = [],
+): string | null {
+  const above = manual
+    .slice(0, index)
+    .filter((task) => task.space_id === spaceId && task.rank)
+    .reverse();
+  const below = manual.slice(index).filter((task) => task.space_id === spaceId && task.rank);
+  const upperNeighbour = above[0]?.rank ?? null;
+  const lowerNeighbour = below[0]?.rank ?? null;
+  if (upperNeighbour === null && lowerNeighbour === null) return null;
+  const ranks = [
+    ...new Set([...peerRanks, ...manual.filter((t) => t.space_id === spaceId).map((t) => t.rank)]),
+  ].filter(Boolean);
+
+  if (lowerNeighbour !== null) {
+    // Just above the card below, and below the next strictly higher key anywhere.
+    const higher = ranks.filter((rank) => rank > lowerNeighbour).sort()[0] ?? null;
+    return safeKeyBetween(lowerNeighbour, higher);
+  }
+  // Dropped at the bottom: just below the card above, above the next lower key anywhere.
+  const lower = ranks.filter((rank) => rank < upperNeighbour!).sort().pop() ?? null;
+  return safeKeyBetween(lower, upperNeighbour);
+}
+
+/**
+ * What dropping a card at `rawIndex` in a board column means.
+ *
+ * Open columns read due-pressing work first (overdue, today, the next few
+ * days), then the shared manual order the phone list uses. A drop can only
+ * set the manual order, so a drop line aimed into the due-date group snaps
+ * to the top of the manual part, and a card that is itself due soon cannot
+ * be reordered (its date places it). Done is ordered by finish time, so a
+ * drop there only changes status. Only people who can reorder (owners and
+ * admins) set a rank; everyone else can still move between columns.
+ */
+export function planBoardDrop(input: {
+  column: TaskWithRefs[];
+  dragged: TaskWithRefs;
+  rawIndex: number;
+  sameColumn: boolean;
+  /** False for Done, which keeps finish-time order. */
+  ordered: boolean;
+  canReorder: boolean;
+  /** Every task on the board, so the new rank can avoid ties anywhere in the circle. */
+  peers?: TaskWithRefs[];
+  now?: Date;
+}): BoardDrop {
+  const { column, dragged, sameColumn, ordered, canReorder } = input;
+  const now = input.now ?? new Date();
+  const rest = column.filter((task) => task.id !== dragged.id);
+  const moveOnly: BoardDrop = { allowed: !sameColumn, index: -1, rank: null };
+  if (!ordered || !canReorder || isPressing(dragged, now)) return moveOnly;
+
+  const pressing = pressingCount(rest, now);
+  const index = Math.min(rest.length, Math.max(input.rawIndex, pressing));
+  if (sameColumn) {
+    const original = column.findIndex((task) => task.id === dragged.id);
+    if (original === index) return { allowed: false, index: -1, rank: null };
+  }
+  const peerRanks = (input.peers ?? [])
+    .filter(
+      (task) =>
+        task.id !== dragged.id &&
+        task.space_id === dragged.space_id &&
+        normalizeStatus(task.status) !== 'done',
+    )
+    .map((task) => task.rank);
+  const rank = rankBetweenNeighbours(
+    rest.slice(pressing),
+    index - pressing,
+    dragged.space_id,
+    peerRanks,
+  );
+  if (rank === null && sameColumn) return { allowed: false, index: -1, rank: null };
+  return { allowed: true, index, rank };
 }

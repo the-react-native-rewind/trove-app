@@ -237,6 +237,43 @@ function SpaceBoard() {
     );
   }
 
+  /** A board drop: change column, then set the shared rank the drop position asked for. */
+  function dropTask(id: string, status: TaskStatus, rank: string | null) {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    const setRank = () => {
+      if (rank && canReorderTask(task.space_id)) {
+        updateRank.mutate(
+          { id, rank },
+          {
+            onError: (error) =>
+              Toast.show({
+                type: 'error',
+                text1: 'Couldn’t reorder that action',
+                text2: error instanceof Error ? error.message : 'Try again.',
+              }),
+          },
+        );
+      }
+    };
+    if (task.status === status) {
+      setRank();
+      return;
+    }
+    moveStatus.mutate(
+      { id, status },
+      {
+        onSuccess: setRank,
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t move that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
+  }
+
   const selectableIds = (isWide && isMine ? visibleTasks : items)
     .filter((task) => canWriteTask(task.space_id))
     .map((task) => task.id);
@@ -436,6 +473,10 @@ function SpaceBoard() {
               <DeskViewToggle value={deskView} onChange={setDeskView} />
             </View>
           ) : null}
+          {deskMode && !isMine && view === 'people' ? (
+            // Holds the filter button's place so the toggle keeps its margin.
+            <View style={styles.filterSpacer} />
+          ) : null}
           {showingProjects || view === 'people' ? null : (
             <Pressable
               onPress={() => {
@@ -590,6 +631,8 @@ function SpaceBoard() {
           canWriteTask={canWriteTask}
           onOpen={openTask}
           onChangeStatus={changeStatus}
+          canReorderTask={canReorderTask}
+          onDropTask={dropTask}
           onAdd={writable ? openCreate : undefined}
           onOpenCompleted={() =>
             router.push((isMine ? '/mine/completed' : `/space/${selectedSpaceId}/completed`) as never)
@@ -602,7 +645,6 @@ function SpaceBoard() {
           selectedId={panelTaskId}
           canWriteTask={canWriteTask}
           onOpen={openTask}
-          onChangeStatus={changeStatus}
         />
       ) : showingProjects ? (
         <ProjectsPane
@@ -759,6 +801,7 @@ const styles = StyleSheet.create({
   listFlex: { flex: 1 },
   workArea: { flex: 1, flexDirection: 'row', minHeight: 0 },
   deskToggle: { paddingLeft: spacing.md },
+  filterSpacer: { width: spacing.lg * 2 + 20 },
   listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 120, flexGrow: 1 },
   reorderContent: { paddingHorizontal: 0 },
   fab: {

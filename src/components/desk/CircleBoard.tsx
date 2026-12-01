@@ -9,8 +9,8 @@ import { useBoardData } from './useBoardData';
 
 /**
  * Desktop circle board on iPad and Mac: Not started, In progress, Done this
- * week. Native has no drag between columns here, so each card's status menu
- * moves it. The web build also drags.
+ * week. Native has no drag between columns here, so status changes in the
+ * side panel. The web build drags cards between columns.
  */
 export function CircleBoard({
   tasks,
@@ -19,7 +19,6 @@ export function CircleBoard({
   showSpaceTag = false,
   canWriteTask,
   onOpen,
-  onChangeStatus,
   onAdd,
   onOpenCompleted,
 }: CircleBoardProps) {
@@ -50,7 +49,6 @@ export function CircleBoard({
                       showSpaceTag={showSpaceTag}
                   canWrite={canWriteTask(task.space_id)}
                   onPress={() => onOpen(task.id)}
-                  onChangeStatus={(status) => onChangeStatus(task.id, status)}
                 />
               ))}
               {list.length === 0 ? <ColumnEmpty column={column.key} /> : null}
