@@ -37,6 +37,8 @@ export const colors = {
   dueSoonSurface: '#F8EAD2',
   dueSoonBorder: '#E7C892',
   dueSoonInk: '#9A6B1E',
+  untouchedSurface: '#E9E7E2', // the not-started 'Stale Nd' marker, cooler than 'Quiet'
+  untouchedInk: '#5E6470',
 
   white: '#FFFFFF',
   transparent: 'transparent',

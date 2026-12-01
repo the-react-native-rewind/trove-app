@@ -4,13 +4,14 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Attachment } from '@/data/attachments';
 import { dueBand, isDuePressing, normalizeStatus } from '@/lib/board';
-import { cardNotes, isStale, staleLabel } from '@/lib/desk';
+import { cardNotes, isStale, isUntouched, staleLabel, untouchedLabel } from '@/lib/desk';
 import { formatDueDate } from '@/lib/format';
 import { taskRepeats } from '@/lib/recurrence';
 import type { TaskWithRefs } from '@/lib/types';
 import { colors, fonts, heatColor, radii, spacing } from '@/theme/tokens';
 import { Avatar } from '../ui/Avatar';
 import { InProgressTag, SpaceTag } from '../ui/Indicators';
+import { UntouchedTag } from '../ui/UntouchedTag';
 import { Text } from '../ui/Text';
 
 const STATUS_LABELS: { key: string; label: string }[] = [
@@ -70,6 +71,7 @@ export function DeskCard({
   const due = formatDueDate(task.due_date);
   const dueInk = overdue ? colors.priorityHigh : comingUp ? colors.dueSoonInk : colors.inkFaint;
   const stale = isStale(task, now);
+  const untouched = isUntouched(task, now);
   const repeats = taskRepeats(task);
   const notes = cardNotes(task.description);
   // Browsers can't draw HEIC (a few old iPhone uploads), so skip those on web.
@@ -91,6 +93,7 @@ export function DeskCard({
     due ? `Due ${due}` : null,
     repeats ? 'Repeats' : null,
     stale ? `No updates for ${staleLabel(task, now).replace('Quiet ', '')}` : null,
+    untouched ? `Not started, ${untouchedLabel(task, now)}` : null,
   ]
     .filter(Boolean)
     .join('. ');
@@ -226,6 +229,8 @@ export function DeskCard({
                 </Text>
               </View>
             ) : null}
+
+          {untouched ? <UntouchedTag label={untouchedLabel(task, now)} /> : null}
           </View>
         </View>
       </Pressable>

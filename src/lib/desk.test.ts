@@ -13,6 +13,7 @@ import {
   formatActivityAge,
   importancePlaces,
   isStale,
+  isUntouched,
   lastActivityAt,
   loadState,
   parseChecklist,
@@ -23,6 +24,8 @@ import {
   peopleLoad,
   STALE_DAYS,
   staleLabel,
+  UNTOUCHED_DAYS,
+  untouchedLabel,
   toggleChecklistItem,
   type DeskMember,
 } from './desk';
@@ -346,4 +349,39 @@ test('notesWithoutChecklist keeps the prose markdown and drops checklist lines',
   );
   assert.equal(notesWithoutChecklist('- [ ] One\n- [x] Two'), '');
   assert.equal(notesWithoutChecklist(null), '');
+});
+
+test('isUntouched flags not-started actions untouched for UNTOUCHED_DAYS or more', () => {
+  assert.equal(UNTOUCHED_DAYS, 30);
+  const old = task({ id: 'old', created_at: '2026-10-01T09:00:00', updated_at: '2026-10-20T09:00:00' });
+  assert.equal(isUntouched(old, NOW), true);
+  assert.equal(untouchedLabel(old, NOW), 'Stale 43d');
+  // 29 days is not yet stale; exactly 30 is.
+  const almost = task({ id: 'a', created_at: '2026-10-01T00:00:00', updated_at: '2026-11-03T13:00:00' });
+  assert.equal(isUntouched(almost, NOW), false);
+  const exactly = task({ id: 'b', created_at: '2026-10-01T00:00:00', updated_at: '2026-11-02T12:00:00' });
+  assert.equal(isUntouched(exactly, NOW), true);
+});
+
+test('isUntouched uses the newest of updated_at, created_at and a handoff', () => {
+  const handedOver = task({
+    id: 'h',
+    created_at: '2026-09-01T09:00:00',
+    updated_at: '2026-09-01T09:00:00',
+    latest_handoff: { created_at: '2026-11-25T09:00:00' } as TaskWithRefs['latest_handoff'],
+  });
+  assert.equal(isUntouched(handedOver, NOW), false);
+  assert.equal(isUntouched(task({ id: 'n', created_at: '2026-11-20T09:00:00', updated_at: '' }), NOW), false);
+  assert.equal(isUntouched(task({ id: 'o', created_at: '2026-09-20T09:00:00', updated_at: '' }), NOW), true);
+});
+
+test('isUntouched skips started, finished, future-dated and waiting repeats', () => {
+  const stamps = { created_at: '2026-08-01T09:00:00', updated_at: '2026-08-01T09:00:00' };
+  assert.equal(isUntouched(task({ id: 'p', status: 'in_progress', ...stamps }), NOW), false);
+  assert.equal(isUntouched(task({ id: 'd', status: 'done', ...stamps }), NOW), false);
+  assert.equal(isUntouched(task({ id: 'f', due_date: '2026-12-20', ...stamps }), NOW), false);
+  // Overdue still counts: it has sat past its date.
+  assert.equal(isUntouched(task({ id: 'o', due_date: '2026-11-01', ...stamps }), NOW), true);
+  const waiting = { ...task({ id: 'w', ...stamps }), next_occurrence_at: '2026-12-05T09:00:00' };
+  assert.equal(isUntouched(waiting, NOW), false);
 });

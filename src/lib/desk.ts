@@ -10,6 +10,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
 import { dueBand, isDuePressing, normalizeStatus, sortTasksByRank, sortTasksByUrgency } from './board';
+import { toDateString } from './format';
 import { plainTextFromMarkdown } from './markdown';
 import type { TaskStatus, TaskWithRefs } from './types';
 import { getWeekStart } from './week';
@@ -67,6 +68,47 @@ export function isStale(
 export function staleLabel(task: ActivityFields, now: Date = new Date()): string {
   const days = daysSinceActivity(task, now) ?? STALE_DAYS;
   return `Quiet ${days}d`;
+}
+
+/**
+ * A not-started action untouched for this many days is marked "Stale Nd",
+ * styled apart from the in-progress "Quiet Nd" marker.
+ */
+export const UNTOUCHED_DAYS = 30;
+
+type UntouchedFields = ActivityFields &
+  Pick<TaskWithRefs, 'status' | 'due_date' | 'created_at'> & {
+    next_occurrence_at?: string | null;
+  };
+
+/** Whole days since anything touched a not-started action (edit, handoff, or creation). */
+export function daysUntouched(task: UntouchedFields, now: Date = new Date()): number | null {
+  const stamps = [
+    lastActivityAt(task)?.getTime(),
+    task.created_at ? new Date(task.created_at).getTime() : NaN,
+  ].filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+  if (stamps.length === 0) return null;
+  return Math.max(0, Math.floor((now.getTime() - Math.max(...stamps)) / DAY_MS));
+}
+
+/**
+ * Untouched: not started and untouched for UNTOUCHED_DAYS or more. A repeat
+ * waiting to come back, or an action dated for later, is meant to wait, so
+ * neither counts.
+ */
+export function isUntouched(task: UntouchedFields, now: Date = new Date()): boolean {
+  if (normalizeStatus(task.status) !== 'todo') return false;
+  if (task.due_date && task.due_date > toDateString(now)) return false;
+  if (task.next_occurrence_at && new Date(task.next_occurrence_at).getTime() > now.getTime()) {
+    return false;
+  }
+  const days = daysUntouched(task, now);
+  return days !== null && days >= UNTOUCHED_DAYS;
+}
+
+/** Short copy for the not-started stale marker, for example "Stale 42d". */
+export function untouchedLabel(task: UntouchedFields, now: Date = new Date()): string {
+  return `Stale ${daysUntouched(task, now) ?? UNTOUCHED_DAYS}d`;
 }
 
 /**
