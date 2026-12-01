@@ -24,6 +24,7 @@ import {
   type AgentLogEntry,
   type HandoffRecord,
   type TaskRecord,
+  type SubstepRecord,
   type TaskWrite,
   type GoalPatch,
   type GoalRecord,
@@ -42,7 +43,7 @@ import { INVITE_LIMIT_PER_DAY } from '../_shared/inviteLimit.ts';
 import { DEFAULT_SITE_URL, inviteUrl } from '../_shared/site.ts';
 
 const TASK_SELECT =
-  'id, title, description, status, priority, rank, due_date, space_id, project_id, external_id, repeat_unit, repeat_interval, repeat_weekday, recurrence_series_id, next_occurrence_at, created_at, updated_at, space:spaces(id,name), assignees:task_assignees(position, profile:profiles(id,display_name)), task_labels(label:labels(name)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,created_at,from:profiles!task_handoffs_from_user_id_fkey(id,display_name),to:profiles!task_handoffs_to_user_id_fkey(id,display_name)), agent_log_entries(count)';
+  'id, title, description, status, priority, rank, due_date, space_id, project_id, external_id, repeat_unit, repeat_interval, repeat_weekday, recurrence_series_id, next_occurrence_at, substep_count, substep_done_count, created_at, updated_at, space:spaces(id,name), assignees:task_assignees(position, profile:profiles(id,display_name)), task_labels(label:labels(name)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,created_at,from:profiles!task_handoffs_from_user_id_fkey(id,display_name),to:profiles!task_handoffs_to_user_id_fkey(id,display_name)), agent_log_entries(count)';
 
 const AGENT_LOG_SELECT =
   'id, task_id, author_id, body, created_at, author:profiles!agent_log_entries_author_id_fkey(id,display_name)';
@@ -63,6 +64,8 @@ type TaskRow = {
   repeat_weekday: number | null;
   recurrence_series_id: string | null;
   next_occurrence_at?: string | null;
+  substep_count?: number | null;
+  substep_done_count?: number | null;
   created_at: string;
   updated_at: string;
   space: { id: string; name: string } | { id: string; name: string }[] | null;
@@ -109,6 +112,9 @@ export async function supabaseStore(userId: string, accessToken: string): Promis
     handoffTask: (input) => handoffTask(db, input),
     addAgentLogEntry: (taskId, body) => addAgentLogEntry(db, taskId, body),
     listAgentLog: (taskId, limit) => listAgentLog(db, taskId, limit),
+    listSubsteps: (taskId) => listSubsteps(db, taskId),
+    getSubstep: (substepId) => getSubstep(db, substepId),
+    setSubstepDone: (substepId, done) => setSubstepDone(db, substepId, done),
     findByExternalId: (externalId) => findByExternalId(db, userId, externalId),
     insertTask: (input) => insertTask(db, userId, input),
     updateTask: (id, patch) => updateTask(db, userId, id, patch),
@@ -449,6 +455,75 @@ async function listAgentLog(db: SupabaseClient, taskId: string, limit: number): 
       created_at: record.created_at,
     };
   });
+}
+
+const SUBSTEP_SELECT =
+  'id, task_id, title, instruction, done, done_at, position, created_at, media:task_substep_media(id, path, media_type, created_at)';
+
+type SubstepRow = {
+  id: string;
+  task_id: string;
+  title: string;
+  instruction: string | null;
+  done: boolean;
+  done_at: string | null;
+  position: number;
+  created_at: string;
+  media: { id: string; path: string; media_type: string; created_at: string }[] | null;
+};
+
+async function toSubsteps(db: SupabaseClient, rows: SubstepRow[]): Promise<SubstepRecord[]> {
+  const paths = [...new Set(rows.flatMap((row) => (row.media ?? []).map((item) => item.path)))];
+  const urlByPath = new Map<string, string | null>();
+  if (paths.length > 0) {
+    const { data } = await db.storage.from('task-media').createSignedUrls(paths, 60 * 60);
+    for (const item of data ?? []) if (item.path) urlByPath.set(item.path, item.signedUrl);
+  }
+  return [...rows]
+    .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
+    .map((row) => ({
+      id: row.id,
+      task_id: row.task_id,
+      title: row.title,
+      instruction: row.instruction,
+      done: row.done,
+      done_at: row.done_at,
+      position: row.position,
+      media: [...(row.media ?? [])]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((item) => ({
+          id: item.id,
+          media_type: item.media_type === 'video' ? ('video' as const) : ('image' as const),
+          url: urlByPath.get(item.path) ?? null,
+        })),
+    }));
+}
+
+async function listSubsteps(db: SupabaseClient, taskId: string): Promise<SubstepRecord[]> {
+  const { data, error } = await db.from('task_substeps').select(SUBSTEP_SELECT).eq('task_id', taskId);
+  throwIf(error);
+  return toSubsteps(db, (data ?? []) as unknown as SubstepRow[]);
+}
+
+async function getSubstep(db: SupabaseClient, substepId: string): Promise<SubstepRecord | null> {
+  const { data, error } = await db.from('task_substeps').select(SUBSTEP_SELECT).eq('id', substepId).maybeSingle();
+  throwIf(error);
+  if (!data) return null;
+  const [step] = await toSubsteps(db, [data as unknown as SubstepRow]);
+  return step ?? null;
+}
+
+async function setSubstepDone(db: SupabaseClient, substepId: string, done: boolean): Promise<SubstepRecord | null> {
+  const { data, error } = await db
+    .from('task_substeps')
+    .update({ done })
+    .eq('id', substepId)
+    .select(SUBSTEP_SELECT)
+    .maybeSingle();
+  throwIf(error);
+  if (!data) return null;
+  const [step] = await toSubsteps(db, [data as unknown as SubstepRow]);
+  return step ?? null;
 }
 
 async function findByExternalId(
@@ -915,6 +990,8 @@ function toTask(row: TaskRow): TaskRecord {
     next_occurrence_at: row.next_occurrence_at ?? null,
     latest_handoff: readLatestHandoff(row.latest_handoff),
     agent_log_count: readLogCount(row.agent_log_entries),
+    substep_count: row.substep_count ?? 0,
+    substep_done_count: row.substep_done_count ?? 0,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

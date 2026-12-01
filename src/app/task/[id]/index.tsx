@@ -7,6 +7,7 @@ import Toast from 'react-native-toast-message';
 import { CirclePicker } from '@/components/form';
 import { AgentLogSection, HandoffSheet, TaskHandoffBlock } from '@/components/TaskHandoff';
 import { MarkdownNotes } from '@/components/MarkdownNotes';
+import { SubstepsSection } from '@/components/Substeps';
 import { TaskMedia } from '@/components/TaskMedia';
 import { fullBleedMediaCorners, TaskMediaStrip } from '@/components/TaskMediaStrip';
 import { Avatar } from '@/components/ui/Avatar';
@@ -248,6 +249,8 @@ export default function TaskView() {
           No notes yet.
         </Text>
       )}
+
+      <SubstepsSection taskId={task.id} spaceId={task.space_id} writable={writable} />
 
       <AgentLogSection taskId={task.id} userId={userId} canModerate={canManage(role)} />
 

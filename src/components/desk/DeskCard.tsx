@@ -12,6 +12,8 @@ import { colors, fonts, heatColor, radii, spacing } from '@/theme/tokens';
 import { Avatar } from '../ui/Avatar';
 import { SpaceTag } from '../ui/Indicators';
 import { Text } from '../ui/Text';
+import { SubstepProgress } from '../Substeps';
+import { substepProgressLabel } from '@/lib/substeps';
 
 const STATUS_CHOICES: { key: TaskStatus; label: string }[] = [
   { key: 'todo', label: 'Not started' },
@@ -76,6 +78,7 @@ export function DeskCard({
       : 'Unassigned',
     due ? `Due ${due}` : null,
     repeats ? 'Repeats' : null,
+    substepProgressLabel(task),
     stale ? `No updates for ${staleLabel(task, now).replace('Quiet ', '')}` : null,
   ]
     .filter(Boolean)
@@ -154,6 +157,8 @@ export function DeskCard({
               <Text style={[styles.small, { color: dueInk }]}>{due}</Text>
             </View>
           ) : null}
+
+          <SubstepProgress task={task} textStyle={styles.small} iconSize={12} />
 
           {repeats ? (
             <View style={styles.metaItem} accessibilityLabel="Repeats">
