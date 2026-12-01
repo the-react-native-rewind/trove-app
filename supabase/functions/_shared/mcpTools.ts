@@ -25,8 +25,11 @@
  * week. null or "never" clears the rule. The first occurrence's
  * recurrence_series_id is its own id. recurrence_source_id stays server-only
  * and is never returned. Completing a repeating task is still just status
- * done: the database trigger inserts the next occurrence. in_progress does
- * not. Status is todo, in_progress, or done.
+ * done. With no due date, the next occurrence comes back (undated, same rank)
+ * once the interval has passed since it was completed (next_occurrence_at on
+ * the done row, migration 0042). With a due date, it is inserted straight
+ * away on the first date after today. in_progress does not complete it.
+ * Status is todo, in_progress, or done.
  */
 
 import { INVITE_LIMIT_PER_DAY } from './inviteLimit.ts';
@@ -125,9 +128,9 @@ export const toolDescriptions: Record<McpToolName, string> = {
   create_tasks_bulk:
     'Create up to 100 tasks in one call, for importing a list. Each item has the same fields as create_task, including the optional repeat fields. A circle set on the call is the default; an item can override it. external_id makes the import safe to retry: a task the caller already created with that id is returned as existing and is not changed. Items that fail are reported; earlier items in the batch are kept.',
   update_task:
-    'Change a task\'s title, notes, status, priority, due date, assignees, tags, or repeat rule. status is todo, in_progress, or done. priority is low, medium, high, or null. For an owner or admin it also sets rank in the circle\'s overall order: high above the current top, medium in the middle, low or null at the bottom. A member can set the priority label but cannot change rank. Changing the due date leaves rank unchanged. assignee or assignees replaces the whole set of people. Pass one of those fields, not both. An empty assignees list, or assignee null, clears everyone. Tags replace the current set. repeat_unit null or never clears the repeat rule. repeat_interval is 1 to 99. repeat_weekday is 0 (Sunday) through 6 (Saturday) and is only used for week. This does not move the task to another circle; use move_task for that. Only someone who can edit the circle (owner, admin, or member) can update. Viewers cannot. Setting status to done on a repeating task leaves this row done; the database inserts the next occurrence at the bottom of its due-date group. This is a plain assign with no note. To pass work you own to someone else, use handoff_task.',
+    'Change a task\'s title, notes, status, priority, due date, assignees, tags, or repeat rule. status is todo, in_progress, or done. priority is low, medium, high, or null. For an owner or admin it also sets rank in the circle\'s overall order: high above the current top, medium in the middle, low or null at the bottom. A member can set the priority label but cannot change rank. Changing the due date leaves rank unchanged. assignee or assignees replaces the whole set of people. Pass one of those fields, not both. An empty assignees list, or assignee null, clears everyone. Tags replace the current set. repeat_unit null or never clears the repeat rule. repeat_interval is 1 to 99. repeat_weekday is 0 (Sunday) through 6 (Saturday) and is only used for week. This does not move the task to another circle; use move_task for that. Only someone who can edit the circle (owner, admin, or member) can update. Viewers cannot. Setting status to done on a repeating task leaves this row done and works like complete_task: an undated repeat comes back after its interval, a dated one is inserted now with its next date after today, both in the same place in the order. This is a plain assign with no note. To pass work you own to someone else, use handoff_task.',
   complete_task:
-    'Mark a task done. Same permission as update_task. If the task repeats, the database inserts the next To do occurrence with the same rule. This result is the completed row, including its repeat fields and recurrence_series_id. recurrence_source_id is not returned.',
+    'Mark a task done. Same permission as update_task. If the task repeats and has no due date, it leaves the open lists and comes back as a new To do occurrence (no due date, same place in the order) once the repeat interval has passed since now: N days, N weeks, or N months. next_occurrence_at on the returned row says when. If it repeats and has a due date, the next occurrence is inserted now, due on the first date after today that the rule gives, in the same place in the order. This result is the completed row, including its repeat fields, recurrence_series_id, and next_occurrence_at. recurrence_source_id is not returned.',
   assign_task:
     'Replace the people assigned to a task. assignee is one member id, display name, "me", or null. assignees is a list of those values. Pass one of them, not both. An empty list or null clears everyone. Each person must already be a member of the task\'s circle. This is a plain assign with no note. To pass work you own to someone else, use handoff_task.',
   handoff_task:
@@ -263,6 +266,8 @@ export type TaskRecord = {
   repeat_interval: number;
   repeat_weekday: number | null;
   recurrence_series_id: string | null;
+  /** Done repeating task with no due date: when the next occurrence comes back. */
+  next_occurrence_at?: string | null;
   /** Newest handoff, or null. Present on every task this server returns. */
   latest_handoff: HandoffRecord | null;
   /** How many agent log entries the task has. The entries themselves come from get_task or list_agent_log. */
