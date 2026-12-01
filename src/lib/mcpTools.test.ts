@@ -2340,6 +2340,8 @@ test('viewers read a circle\'s goals but cannot set or change them', async () =>
     const edit = await updateGoal(store, { goal_id: goal.data.goal.id, title: 'Changed' });
     assert.equal(edit.ok, false);
   }
+});
+
 test('agents read and tick sub-steps', async () => {
   const store = memoryStore();
   const created = await createTask(store, { title: 'Clean dishwasher', circle_id: HOUSE });
