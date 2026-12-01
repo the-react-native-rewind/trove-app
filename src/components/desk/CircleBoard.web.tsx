@@ -17,6 +17,7 @@ export function CircleBoard({
   tasks,
   agentIds,
   selectedId,
+  showSpaceTag = false,
   canWriteTask,
   onOpen,
   onChangeStatus,
@@ -98,6 +99,7 @@ export function CircleBoard({
                       }
                       agentIds={agentIds}
                       selected={task.id === selectedId}
+                      showSpaceTag={showSpaceTag}
                       canWrite={canWrite}
                       onPress={() => onOpen(task.id)}
                       onChangeStatus={(status) => onChangeStatus(task.id, status)}

@@ -4,6 +4,8 @@ export type CircleBoardProps = {
   tasks: TaskWithRefs[];
   agentIds: ReadonlySet<string>;
   selectedId: string | null;
+  /** My Actions spans circles, so each card names its circle. */
+  showSpaceTag?: boolean;
   canWriteTask: (spaceId: string) => boolean;
   onOpen: (id: string) => void;
   onChangeStatus: (id: string, status: TaskStatus) => void;

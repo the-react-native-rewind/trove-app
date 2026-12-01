@@ -16,13 +16,15 @@ const ICONS: Record<DeskView, keyof typeof Ionicons.glyphMap> = {
 export function DeskViewToggle({
   value,
   onChange,
+  views = DESK_VIEWS,
 }: {
   value: DeskView;
   onChange: (next: DeskView) => void;
+  views?: readonly { key: DeskView; label: string }[];
 }) {
   return (
     <View style={styles.track} accessibilityRole="tablist">
-      {DESK_VIEWS.map(({ key, label }) => {
+      {views.map(({ key, label }) => {
         const active = key === value;
         return (
           <Pressable

@@ -1,7 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import Toast from 'react-native-toast-message';
 
 import { AssigneePicker, DueDatePicker, FieldLabel, OptionChips, RepeatPicker } from '../form';
@@ -35,6 +44,41 @@ const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'in_progress', label: 'In progress' },
   { value: 'done', label: 'Done' },
 ];
+
+/**
+ * The side panel as a full-height sheet floating over the whole window.
+ * The page behind is dimmed but never resized; click the scrim or press
+ * Escape (web) to close.
+ */
+export function TaskPanelOverlay({ taskId, onClose }: { taskId: string | null; onClose: () => void }) {
+  const open = taskId !== null;
+  useEffect(() => {
+    if (!open || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close task"
+          style={styles.scrim}
+        />
+        {taskId ? (
+          <View style={styles.floating}>
+            <TaskSidePanel key={taskId} taskId={taskId} onClose={onClose} />
+          </View>
+        ) : null}
+      </View>
+    </Modal>
+  );
+}
 
 /**
  * The task, open on the right of the board or list. Everything the full
@@ -385,12 +429,23 @@ function PanelTop({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  panel: {
+  overlay: { flex: 1 },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(28, 24, 18, 0.42)' },
+  floating: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
     width: SIDE_PANEL_WIDTH,
-    borderLeftWidth: 1,
-    borderLeftColor: colors.hairline,
+    maxWidth: '100%',
     backgroundColor: colors.surface,
+    shadowColor: '#1C1812',
+    shadowOpacity: 0.28,
+    shadowRadius: 32,
+    shadowOffset: { width: -8, height: 0 },
+    elevation: 16,
   },
+  panel: { flex: 1, backgroundColor: colors.surface },
   top: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -255,6 +255,14 @@ export const DESK_VIEWS: { key: DeskView; label: string }[] = [
   { key: 'people', label: 'People' },
 ];
 
+/** My Actions has no people view: it is already one person's work. */
+export const MINE_DESK_VIEWS = DESK_VIEWS.filter((view) => view.key !== 'people');
+
+/** The view a screen can actually show: People falls back to Board on My Actions. */
+export function deskViewFor(view: DeskView, isMine: boolean): DeskView {
+  return isMine && view === 'people' ? 'board' : view;
+}
+
 /** A stored view choice, or the board when nothing valid was saved. */
 export function parseDeskView(value: string | null | undefined): DeskView {
   return value === 'list' || value === 'people' || value === 'board' ? value : 'board';

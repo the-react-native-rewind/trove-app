@@ -5,7 +5,9 @@ import {
   addChecklistItem,
   boardColumns,
   daysSinceActivity,
+  deskViewFor,
   doneThisWeek,
+  MINE_DESK_VIEWS,
   formatActivityAge,
   importancePlaces,
   isStale,
@@ -213,4 +215,11 @@ test('activity ages read as today, yesterday, days, then a date', () => {
   assert.equal(formatActivityAge('2026-12-01T23:00:00', NOW), 'Yesterday');
   assert.equal(formatActivityAge('2026-11-27T08:00:00', NOW), '5d ago');
   assert.equal(formatActivityAge('2026-10-03T08:00:00', NOW), '3 Oct');
+});
+
+test('My Actions offers Board and List, and a saved People view opens the board', () => {
+  assert.deepEqual(MINE_DESK_VIEWS.map((view) => view.key), ['board', 'list']);
+  assert.equal(deskViewFor('people', true), 'board');
+  assert.equal(deskViewFor('list', true), 'list');
+  assert.equal(deskViewFor('people', false), 'people');
 });
