@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Toast from 'react-native-toast-message';
@@ -8,7 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CircleMenuSheet } from '@/components/CircleMenuSheet';
 import { CollapsingScreenHeader, useCollapsingHeader } from '@/components/CollapsingHeader';
-import { KanbanBoard } from '@/components/KanbanBoard';
+import { CircleBoard } from '@/components/desk/CircleBoard';
+import { DeskViewToggle } from '@/components/desk/DeskViewToggle';
+import { PeopleView } from '@/components/desk/PeopleView';
+import { TaskPanelOverlay } from '@/components/desk/TaskSidePanel';
 import { MineMenuSheet } from '@/components/MineMenuSheet';
 import { GoalsView } from '@/components/GoalsView';
 import { TodayView } from '@/components/TodayView';
@@ -34,15 +37,23 @@ import {
   useUnscheduleTask,
 } from '@/data/today';
 import { useSpaces } from '@/data/spaces';
+import { useDeskView } from '@/hooks/useDeskView';
 import { useIsWide } from '@/hooks/useIsWide';
 import { taskMatchesAssigneeFilter, UNASSIGNED_FILTER } from '@/lib/assignees';
 import { sortTasksByRank, sortTasksByUrgency } from '@/lib/board';
+import { deskViewFor, type DeskMember, MINE_DESK_VIEWS } from '@/lib/desk';
 import { rankAfterStepDown, rankAfterStepUp } from '@/lib/rank';
 import { hapticLight } from '@/lib/haptics';
 import { MINE_VIEW_ID } from '@/lib/mine';
 import { GOALS_VIEW_ID } from '@/lib/goals';
 import { localToday, TODAY_VIEW_ID } from '@/lib/today';
-import { canManage, canWrite, type ListStatus, type TaskWithRefs } from '@/lib/types';
+import {
+  canManage,
+  canWrite,
+  type ListStatus,
+  type TaskStatus,
+  type TaskWithRefs,
+} from '@/lib/types';
 import { useSelectedSpace } from '@/providers/SpaceProvider';
 import { SelectionProvider, useSelection } from '@/providers/SelectionProvider';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
@@ -127,6 +138,9 @@ function SpaceBoard() {
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [assigneeFilter, setAssigneeFilter] = useState<Set<string>>(new Set());
   const [showFilter, setShowFilter] = useState(false);
+  const [deskView, setDeskView] = useDeskView();
+  // Wide screens open a task beside the board instead of on its own page.
+  const [panelTaskId, setPanelTaskId] = useState<string | null>(null);
   const [filterSpaceId, setFilterSpaceId] = useState(selectedSpaceId);
   if (filterSpaceId !== selectedSpaceId) {
     setFilterSpaceId(selectedSpaceId);
@@ -137,6 +151,7 @@ function SpaceBoard() {
     setMineMenuOpen(false);
     setProjectFormOpen(false);
     setScheduling(null);
+    setPanelTaskId(null);
   }
 
   const visibleTasks = useMemo(() => {
@@ -179,6 +194,49 @@ function SpaceBoard() {
     }
     return map;
   }, [tasks]);
+  // Desktop management views: Board, List or People, for a circle's actions.
+  // My Actions gets the same Board / List columns; People is circle-only.
+  const deskMode = isWide && !showingProjects;
+  const view = deskMode ? deskViewFor(deskView, isMine) : 'list';
+  const agentIds = useMemo(
+    () => new Set(roster.filter((member) => member.is_agent).map((member) => member.user_id)),
+    [roster],
+  );
+  const deskMembers = useMemo<DeskMember[]>(
+    () =>
+      roster.map((member) => ({
+        userId: member.user_id,
+        name: member.profile?.display_name ?? 'Member',
+        avatarUrl: member.profile?.avatar_url ?? null,
+        isAgent: member.is_agent,
+      })),
+    [roster],
+  );
+
+  const closePanel = useCallback(() => setPanelTaskId(null), []);
+
+  function openTask(id: string) {
+    if (isWide) {
+      setPanelTaskId(id);
+      return;
+    }
+    router.push(`/task/${id}` as never);
+  }
+
+  function changeStatus(id: string, status: TaskStatus) {
+    moveStatus.mutate(
+      { id, status },
+      {
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t move that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
+  }
+
   const selectableIds = (isWide && isMine ? visibleTasks : items)
     .filter((task) => canWriteTask(task.space_id))
     .map((task) => task.id);
@@ -257,7 +315,7 @@ function SpaceBoard() {
         task={item}
         canWrite={rowWritable}
         showSpaceTag={isMine}
-        onOpen={() => router.push(`/task/${item.id}` as never)}
+        onOpen={() => openTask(item.id)}
         onMove={(next) => moveStatus.mutate({ id: item.id, status: next })}
         media={mediaByTask?.[item.id]}
         onComplete={
@@ -312,6 +370,9 @@ function SpaceBoard() {
         <View style={styles.headerActions}>
           {isMine ? (
             <>
+              {deskMode ? (
+                <DeskViewToggle value={view} onChange={setDeskView} views={MINE_DESK_VIEWS} />
+              ) : null}
               <Pressable
                 onPress={() => {
                   hapticLight();
@@ -370,7 +431,12 @@ function SpaceBoard() {
               onChange={selectBoardTab}
             />
           </View>
-          {showingProjects ? null : (
+          {deskMode && !isMine ? (
+            <View style={styles.deskToggle}>
+              <DeskViewToggle value={deskView} onChange={setDeskView} />
+            </View>
+          ) : null}
+          {showingProjects || view === 'people' ? null : (
             <Pressable
               onPress={() => {
                 hapticLight();
@@ -513,14 +579,30 @@ function SpaceBoard() {
         </CollapsingScreenHeader>
       )}
 
-      {isWide && isMine ? (
-        <KanbanBoard
+      <View style={styles.workArea}>
+      <View style={styles.listFlex}>
+      {deskMode && view === 'board' ? (
+        <CircleBoard
           tasks={visibleTasks}
+          agentIds={agentIds}
+          selectedId={panelTaskId}
           showSpaceTag={isMine}
-          onOpen={(id) => router.push(`/task/${id}` as never)}
-          onMove={(id, next, position) => moveStatus.mutate({ id, status: next, position })}
           canWriteTask={canWriteTask}
-          mediaByTaskId={mediaByTask}
+          onOpen={openTask}
+          onChangeStatus={changeStatus}
+          onAdd={writable ? openCreate : undefined}
+          onOpenCompleted={() =>
+            router.push((isMine ? '/mine/completed' : `/space/${selectedSpaceId}/completed`) as never)
+          }
+        />
+      ) : deskMode && view === 'people' && !isMine ? (
+        <PeopleView
+          tasks={tasks}
+          members={deskMembers}
+          selectedId={panelTaskId}
+          canWriteTask={canWriteTask}
+          onOpen={openTask}
+          onChangeStatus={changeStatus}
         />
       ) : showingProjects ? (
         <ProjectsPane
@@ -561,6 +643,10 @@ function SpaceBoard() {
           refreshControl={refreshControl}
         />
       )}
+      </View>
+      </View>
+
+      <TaskPanelOverlay taskId={isWide ? panelTaskId : null} onClose={closePanel} />
 
       <SelectionActionBar tasks={tasks} projects={isMine || showingProjects ? [] : projects} />
 
@@ -602,7 +688,11 @@ function SpaceBoard() {
           onPress={openCreate}
           accessibilityRole="button"
           accessibilityLabel={showingProjects ? 'Add project' : 'Add action'}
-          style={[styles.fab, styles.fabRight, { bottom: insets.bottom + spacing.lg }]}
+          style={[
+            styles.fab,
+            styles.fabRight,
+            { bottom: insets.bottom + spacing.lg },
+          ]}
         >
           <Ionicons name="add" size={30} color={colors.onBrand} />
         </Pressable>
@@ -667,6 +757,8 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.brandSoft, borderColor: colors.brandSoft },
   chipOff: { backgroundColor: colors.surfaceAlt, borderColor: colors.hairline },
   listFlex: { flex: 1 },
+  workArea: { flex: 1, flexDirection: 'row', minHeight: 0 },
+  deskToggle: { paddingLeft: spacing.md },
   listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 120, flexGrow: 1 },
   reorderContent: { paddingHorizontal: 0 },
   fab: {
