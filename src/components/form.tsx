@@ -4,10 +4,10 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { useRoster } from '@/data/members';
 import { assigneeTap } from '@/lib/handoff';
-import { formatDueDate } from '@/lib/format';
+import { formatDueDate, toDateString } from '@/lib/format';
 import {
   defaultWeekday,
-  nextRecurrenceDate,
+  nextOccurrenceDate,
   repeatChoice,
   repeatRuleFromTask,
   repeatScheduleCopy,
@@ -396,9 +396,10 @@ export function RepeatPicker({
 }) {
   const rule = repeatRuleFromTask(task);
   const choice = repeatChoice(rule);
-  const showWeekday = rule.unit === 'week';
+  // Without a due date a chore comes back a set time after it is ticked, so no weekday.
+  const showWeekday = rule.unit === 'week' && task.due_date != null;
   const nextLabel = task.due_date
-    ? formatDueDate(nextRecurrenceDate(task.due_date, rule))
+    ? formatDueDate(nextOccurrenceDate(task.due_date, rule, toDateString(new Date())))
     : null;
   const summary = repeatScheduleCopy(rule, nextLabel, task.due_date != null);
 

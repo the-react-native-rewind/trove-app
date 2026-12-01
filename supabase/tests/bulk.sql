@@ -41,7 +41,8 @@ begin
   if child.id is null then
     raise exception 'bulk complete did not spawn the next occurrence';
   end if;
-  if child.status <> 'todo' or child.due_date <> '2026-10-04' then
+  -- A late daily repeat comes back on the first day after today.
+  if child.status <> 'todo' or child.due_date <> (timezone('utc', now()))::date + 1 then
     raise exception 'successor is % on %', child.status, child.due_date;
   end if;
   if child.description <> 'Morning and evening.' or child.repeat_unit <> 'day' then

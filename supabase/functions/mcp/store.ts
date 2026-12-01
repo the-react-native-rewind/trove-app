@@ -39,7 +39,7 @@ import { INVITE_LIMIT_PER_DAY } from '../_shared/inviteLimit.ts';
 import { DEFAULT_SITE_URL, inviteUrl } from '../_shared/site.ts';
 
 const TASK_SELECT =
-  'id, title, description, status, priority, rank, due_date, space_id, project_id, external_id, repeat_unit, repeat_interval, repeat_weekday, recurrence_series_id, created_at, updated_at, space:spaces(id,name), assignees:task_assignees(position, profile:profiles(id,display_name)), task_labels(label:labels(name)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,created_at,from:profiles!task_handoffs_from_user_id_fkey(id,display_name),to:profiles!task_handoffs_to_user_id_fkey(id,display_name)), agent_log_entries(count)';
+  'id, title, description, status, priority, rank, due_date, space_id, project_id, external_id, repeat_unit, repeat_interval, repeat_weekday, recurrence_series_id, next_occurrence_at, created_at, updated_at, space:spaces(id,name), assignees:task_assignees(position, profile:profiles(id,display_name)), task_labels(label:labels(name)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,created_at,from:profiles!task_handoffs_from_user_id_fkey(id,display_name),to:profiles!task_handoffs_to_user_id_fkey(id,display_name)), agent_log_entries(count)';
 
 const AGENT_LOG_SELECT =
   'id, task_id, author_id, body, created_at, author:profiles!agent_log_entries_author_id_fkey(id,display_name)';
@@ -59,6 +59,7 @@ type TaskRow = {
   repeat_interval: number | null;
   repeat_weekday: number | null;
   recurrence_series_id: string | null;
+  next_occurrence_at?: string | null;
   created_at: string;
   updated_at: string;
   space: { id: string; name: string } | { id: string; name: string }[] | null;
@@ -786,6 +787,7 @@ function toTask(row: TaskRow): TaskRecord {
       typeof row.repeat_interval === 'number' && Number.isInteger(row.repeat_interval) ? row.repeat_interval : 1,
     repeat_weekday: typeof row.repeat_weekday === 'number' ? row.repeat_weekday : null,
     recurrence_series_id: row.recurrence_series_id ?? null,
+    next_occurrence_at: row.next_occurrence_at ?? null,
     latest_handoff: readLatestHandoff(row.latest_handoff),
     agent_log_count: readLogCount(row.agent_log_entries),
     created_at: row.created_at,
