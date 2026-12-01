@@ -72,7 +72,7 @@ export function SubstepsSection({
   spaceId: string;
   writable: boolean;
 }) {
-  const { data: steps = [], isLoading } = useSubsteps(taskId);
+  const { data: steps = [], isLoading, isError } = useSubsteps(taskId);
   const addStep = useAddSubstep(taskId, spaceId);
   const toggle = useToggleSubstep(taskId);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -100,7 +100,13 @@ export function SubstepsSection({
 
       {isLoading ? <ActivityIndicator color={colors.brand} style={styles.loading} /> : null}
 
-      {!isLoading && steps.length === 0 && !writable ? (
+      {isError ? (
+        <Text variant="meta" color={colors.inkFaint}>
+          Couldn’t load sub-steps.
+        </Text>
+      ) : null}
+
+      {!isLoading && !isError && steps.length === 0 && !writable ? (
         <Text variant="meta" color={colors.inkFaint}>
           No sub-steps.
         </Text>
@@ -126,7 +132,7 @@ export function SubstepsSection({
         />
       ))}
 
-      {writable ? (
+      {writable && !isError ? (
         <View style={styles.addRow}>
           <Ionicons name="add" size={20} color={colors.inkFaint} />
           <TextInput
