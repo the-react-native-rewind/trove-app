@@ -1,9 +1,12 @@
+import type { Attachment } from '@/data/attachments';
 import type { TaskStatus, TaskWithRefs } from '@/lib/types';
 
 export type CircleBoardProps = {
   tasks: TaskWithRefs[];
   agentIds: ReadonlySet<string>;
   selectedId: string | null;
+  /** Photos per task id, so cards show their first photo. */
+  mediaByTask?: Record<string, Attachment[]>;
   /** My Actions spans circles, so each card names its circle. */
   showSpaceTag?: boolean;
   canWriteTask: (spaceId: string) => boolean;

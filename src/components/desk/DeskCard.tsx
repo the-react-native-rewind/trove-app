@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import type { Attachment } from '@/data/attachments';
 import { dueBand, isDuePressing, normalizeStatus } from '@/lib/board';
 import { cardNotes, isStale, staleLabel } from '@/lib/desk';
 import { formatDueDate } from '@/lib/format';
@@ -36,6 +38,8 @@ export type DeskCardProps = {
   /** Kept for callers; status changes by drag (web) or in the side panel. */
   canWrite: boolean;
   onPress: () => void;
+  /** The task's photos and videos; the first photo shows above the title. */
+  media?: Attachment[];
   now?: Date;
 };
 
@@ -52,6 +56,7 @@ export function DeskCard({
   showSpaceTag = false,
   showProgressTag = false,
   onPress,
+  media,
   now,
 }: DeskCardProps) {
   const status = normalizeStatus(task.status);
@@ -64,6 +69,13 @@ export function DeskCard({
   const stale = isStale(task, now);
   const repeats = taskRepeats(task);
   const notes = cardNotes(task.description);
+  // Browsers can't draw HEIC (a few old iPhone uploads), so skip those on web.
+  const cover = media?.find(
+    (item) =>
+      item.media_type === 'image' &&
+      item.url &&
+      !(Platform.OS === 'web' && /\.hei[cf]$/i.test(item.path)),
+  );
   const people = task.assignees.slice(0, 4);
   const extra = task.assignees.length - people.length;
 
@@ -94,98 +106,126 @@ export function DeskCard({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ selected }}
-        style={styles.body}
       >
-        <View style={styles.titleRow}>
-          {importance && !done ? (
-            <View
-              style={[styles.heat, { backgroundColor: heatColor(importance.place, importance.total) }]}
-              accessibilityElementsHidden
+        {cover?.url ? (
+          // pointerEvents none keeps the web drag on the card, not the <img>.
+          <View style={styles.cover} pointerEvents="none">
+            <Image
+              source={{ uri: cover.url }}
+              style={styles.coverImage}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              recyclingKey={cover.id}
+              transition={120}
+              accessibilityLabel="Task photo"
             />
-          ) : null}
-          <Text
-            variant="bodyMedium"
-            numberOfLines={2}
-            color={done ? colors.inkFaint : colors.ink}
-            style={[styles.title, done && styles.titleDone]}
-          >
-            {task.title}
-          </Text>
-        </View>
-
-        {notes ? (
-          <Text style={styles.notes} numberOfLines={2} ellipsizeMode="tail">
-            {notes}
-          </Text>
-        ) : null}
-
-        {showSpaceTag && task.space ? (
-          <View style={styles.row}>
-            <SpaceTag name={task.space.name} color={task.space.color} />
           </View>
         ) : null}
+        <View style={styles.body}>
+          <View style={styles.titleRow}>
+            {importance && !done ? (
+              <View
+                style={[
+                  styles.heat,
+                  {
+                    backgroundColor: heatColor(importance.place, importance.total),
+                  },
+                ]}
+                accessibilityElementsHidden
+              />
+            ) : null}
+            <Text
+              variant="bodyMedium"
+              numberOfLines={2}
+              color={done ? colors.inkFaint : colors.ink}
+              style={[styles.title, done && styles.titleDone]}
+            >
+              {task.title}
+            </Text>
+          </View>
 
-        <View style={styles.meta}>
-          {showProgressTag && status === 'in_progress' ? <InProgressTag /> : null}
-          {people.length > 0 ? (
-            <View style={styles.avatars}>
-              {people.map((person, index) => (
-                <View
-                  key={person.id}
-                  style={[styles.avatarRing, index > 0 && styles.avatarOverlap, { zIndex: 10 - index }]}
-                >
-                  <Avatar name={person.display_name} uri={person.avatar_url} size={20} />
-                  {agentIds.has(person.id) ? (
-                    <View style={styles.agentBadge}>
-                      <Ionicons name="sparkles" size={7} color={colors.onBrand} />
-                    </View>
-                  ) : null}
-                </View>
-              ))}
-              {extra > 0 ? (
-                <Text variant="meta" color={colors.inkFaint} style={styles.extra}>
-                  +{extra}
+          {notes ? (
+            <Text style={styles.notes} numberOfLines={2} ellipsizeMode="tail">
+              {notes}
+            </Text>
+          ) : null}
+
+          {showSpaceTag && task.space ? (
+            <View style={styles.row}>
+              <SpaceTag name={task.space.name} color={task.space.color} />
+            </View>
+          ) : null}
+
+          <View style={styles.meta}>
+            {showProgressTag && status === 'in_progress' ? <InProgressTag /> : null}
+            {people.length > 0 ? (
+              <View style={styles.avatars}>
+                {people.map((person, index) => (
+                  <View
+                    key={person.id}
+                    style={[
+                      styles.avatarRing,
+                      index > 0 && styles.avatarOverlap,
+                      { zIndex: 10 - index },
+                    ]}
+                  >
+                    <Avatar name={person.display_name} uri={person.avatar_url} size={20} />
+                    {agentIds.has(person.id) ? (
+                      <View style={styles.agentBadge}>
+                        <Ionicons name="sparkles" size={7} color={colors.onBrand} />
+                      </View>
+                    ) : null}
+                  </View>
+                ))}
+                {extra > 0 ? (
+                  <Text variant="meta" color={colors.inkFaint} style={styles.extra}>
+                    +{extra}
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.unassigned}>
+                <Ionicons name="person-add-outline" size={12} color={colors.inkFaint} />
+              </View>
+            )}
+
+            {due ? (
+              <View style={styles.metaItem}>
+                <Ionicons
+                  name={comingUp ? 'alarm-outline' : 'calendar-outline'}
+                  size={12}
+                  color={dueInk}
+                />
+                <Text style={[styles.small, { color: dueInk }]}>{due}</Text>
+              </View>
+            ) : null}
+
+            {repeats ? (
+              <View style={styles.metaItem} accessibilityLabel="Repeats">
+                <Ionicons name="repeat" size={13} color={colors.inkFaint} />
+              </View>
+            ) : null}
+
+            {task.project ? (
+              <View style={[styles.metaItem, styles.shrink]}>
+                <Ionicons name="folder-outline" size={11} color={colors.inkFaint} />
+                <Text style={styles.small} numberOfLines={1}>
+                  {task.project.name}
                 </Text>
-              ) : null}
-            </View>
-          ) : (
-            <View style={styles.unassigned}>
-              <Ionicons name="person-add-outline" size={12} color={colors.inkFaint} />
-            </View>
-          )}
+              </View>
+            ) : null}
 
-          {due ? (
-            <View style={styles.metaItem}>
-              <Ionicons name={comingUp ? 'alarm-outline' : 'calendar-outline'} size={12} color={dueInk} />
-              <Text style={[styles.small, { color: dueInk }]}>{due}</Text>
-            </View>
-          ) : null}
-
-          {repeats ? (
-            <View style={styles.metaItem} accessibilityLabel="Repeats">
-              <Ionicons name="repeat" size={13} color={colors.inkFaint} />
-            </View>
-          ) : null}
-
-          {task.project ? (
-            <View style={[styles.metaItem, styles.shrink]}>
-              <Ionicons name="folder-outline" size={11} color={colors.inkFaint} />
-              <Text style={styles.small} numberOfLines={1}>
-                {task.project.name}
-              </Text>
-            </View>
-          ) : null}
-
-          {stale ? (
-            <View style={styles.stale}>
-              <Ionicons name="hourglass-outline" size={10} color={colors.dueSoonInk} />
-              <Text style={[styles.small, { color: colors.dueSoonInk }]}>{staleLabel(task, now)}</Text>
-            </View>
-          ) : null}
-
+            {stale ? (
+              <View style={styles.stale}>
+                <Ionicons name="hourglass-outline" size={10} color={colors.dueSoonInk} />
+                <Text style={[styles.small, { color: colors.dueSoonInk }]}>
+                  {staleLabel(task, now)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </Pressable>
-
     </View>
   );
 }
@@ -200,15 +240,40 @@ const styles = StyleSheet.create({
   overdue: { borderColor: colors.overdueBorder },
   comingUp: { borderColor: colors.dueSoonBorder },
   selected: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
-  body: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2, gap: spacing.sm },
+  // Full-bleed photo: the card's top radius inside the border, square bottom.
+  cover: {
+    width: '100%',
+    aspectRatio: 1.8,
+    maxHeight: 180,
+    overflow: 'hidden',
+    borderTopLeftRadius: radii.sm + 1,
+    borderTopRightRadius: radii.sm + 1,
+    backgroundColor: colors.surfaceAlt,
+  },
+  coverImage: { width: '100%', height: '100%' },
+  body: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    gap: spacing.sm,
+  },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   heat: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
   title: { flex: 1, fontSize: 14.5, lineHeight: 20 },
   titleDone: { textDecorationLine: 'line-through' },
   row: { flexDirection: 'row' },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, minHeight: 22 },
+  meta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 22,
+  },
   avatars: { flexDirection: 'row', alignItems: 'center' },
-  avatarRing: { borderRadius: 12, borderWidth: 1.5, borderColor: colors.surface },
+  avatarRing: {
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.surface,
+  },
   avatarOverlap: { marginLeft: -7 },
   agentBadge: {
     position: 'absolute',
@@ -236,7 +301,12 @@ const styles = StyleSheet.create({
   },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  small: { fontFamily: fonts.bodyMedium, fontSize: 12, lineHeight: 15, color: colors.inkFaint },
+  small: {
+    fontFamily: fonts.bodyMedium,
+    fontSize: 12,
+    lineHeight: 15,
+    color: colors.inkFaint,
+  },
   stale: {
     flexDirection: 'row',
     alignItems: 'center',

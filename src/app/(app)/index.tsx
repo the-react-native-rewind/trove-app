@@ -157,7 +157,8 @@ function SpaceBoard() {
   const visibleTasks = useMemo(() => {
     const byCircle =
       isMine && excluded.size ? tasks.filter((t) => !excluded.has(t.space_id)) : tasks;
-    const byAssignee = isMine
+    // Desktop has no assignee filter (the People view covers it), so it shows everyone.
+    const byAssignee = isMine || isWide
       ? byCircle
       : byCircle.filter((task) =>
           taskMatchesAssigneeFilter(
@@ -166,7 +167,7 @@ function SpaceBoard() {
           ),
         );
     return sortTasksByUrgency(byAssignee);
-  }, [tasks, isMine, excluded, assigneeFilter]);
+  }, [tasks, isMine, isWide, excluded, assigneeFilter]);
   const mediaTaskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
   const { data: mediaByTask } = useTaskMediaForTasks(mediaTaskIds);
 
@@ -473,11 +474,11 @@ function SpaceBoard() {
               <DeskViewToggle value={deskView} onChange={setDeskView} />
             </View>
           ) : null}
-          {deskMode && !isMine && view === 'people' ? (
-            // Holds the filter button's place so the toggle keeps its margin.
+          {deskMode ? (
+            // Desktop has no filter button; this keeps the toggle's right margin.
             <View style={styles.filterSpacer} />
           ) : null}
-          {showingProjects || view === 'people' ? null : (
+          {showingProjects || isWide || view === 'people' ? null : (
             <Pressable
               onPress={() => {
                 hapticLight();
@@ -627,6 +628,7 @@ function SpaceBoard() {
           tasks={visibleTasks}
           agentIds={agentIds}
           selectedId={panelTaskId}
+          mediaByTask={mediaByTask}
           showSpaceTag={isMine}
           canWriteTask={canWriteTask}
           onOpen={openTask}
@@ -643,6 +645,7 @@ function SpaceBoard() {
           tasks={tasks}
           members={deskMembers}
           selectedId={panelTaskId}
+          mediaByTask={mediaByTask}
           canWriteTask={canWriteTask}
           onOpen={openTask}
         />
@@ -801,7 +804,7 @@ const styles = StyleSheet.create({
   listFlex: { flex: 1 },
   workArea: { flex: 1, flexDirection: 'row', minHeight: 0 },
   deskToggle: { paddingLeft: spacing.md },
-  filterSpacer: { width: spacing.lg * 2 + 20 },
+  filterSpacer: { width: spacing.xl },
   listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 120, flexGrow: 1 },
   reorderContent: { paddingHorizontal: 0 },
   fab: {

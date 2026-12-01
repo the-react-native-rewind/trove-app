@@ -327,6 +327,20 @@ export function formatActivityAge(iso: string, now: Date = new Date()): string {
 }
 
 /**
+ * The notes as markdown with the checklist lines taken out, for the side
+ * panel, which shows sub-steps in their own section right below.
+ */
+export function notesWithoutChecklist(markdown: string | null | undefined): string {
+  if (!markdown) return '';
+  return markdown
+    .split('\n')
+    .filter((line) => !CHECKLIST_LINE.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
  * The note preview on a board card: the words of the notes with the
  * checklist lines left out, since sub-steps live in the side panel.
  */

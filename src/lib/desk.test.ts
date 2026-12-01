@@ -5,6 +5,7 @@ import {
   addChecklistItem,
   boardColumns,
   cardNotes,
+  notesWithoutChecklist,
   daysSinceActivity,
   deskViewFor,
   doneThisWeek,
@@ -336,4 +337,13 @@ test('planBoardDrop passes the whole board as peers', () => {
   const peers = [...col, task({ id: 'today', rank: 'as', due_date: '2026-12-02' }), task({ id: 'gone', rank: 'ar5', status: 'done' })];
   const drop = planBoardDrop({ column: col, dragged: col[1], rawIndex: 0, sameColumn: true, ordered: true, canReorder: true, peers, now: NOW });
   assert.ok(drop.rank! > 'ar' && drop.rank! < 'as', drop.rank!);
+});
+
+test('notesWithoutChecklist keeps the prose markdown and drops checklist lines', () => {
+  assert.equal(
+    notesWithoutChecklist('Tighten the **opener**.\n\n- [x] Rewrite\n- [ ] Trim\n\n\nSee [links](https://x.dev).'),
+    'Tighten the **opener**.\n\nSee [links](https://x.dev).',
+  );
+  assert.equal(notesWithoutChecklist('- [ ] One\n- [x] Two'), '');
+  assert.equal(notesWithoutChecklist(null), '');
 });

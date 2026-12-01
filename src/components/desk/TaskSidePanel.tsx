@@ -9,49 +9,55 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Toast from 'react-native-toast-message';
 
-import { AssigneePicker, DueDatePicker, FieldLabel, OptionChips, RepeatPicker } from '../form';
+import { FieldLabel } from '../form';
+import { PanelFields } from './PanelFields';
+import { PanelMedia } from './PanelMedia';
 import { MarkdownNotes } from '../MarkdownNotes';
 import { AgentLogSection, TaskHandoffBlock } from '../TaskHandoff';
-import { TaskMedia } from '../TaskMedia';
 import { SpaceTag } from '../ui/Indicators';
 import { Text } from '../ui/Text';
 import { useSpaces } from '@/data/spaces';
 import { useTask, useTaskHandoffs, useUpdateTask, type TaskPatch } from '@/data/tasks';
-import { normalizeStatus } from '@/lib/board';
 import {
   addChecklistItem,
   daysSinceActivity,
   formatActivityAge,
   isStale,
   lastActivityAt,
+  notesWithoutChecklist,
   parseChecklist,
   toggleChecklistItem,
 } from '@/lib/desk';
-import { canManage, canWrite, type TaskStatus } from '@/lib/types';
+import { canManage, canWrite } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { colors, fonts, radii, spacing } from '@/theme/tokens';
 
-export const SIDE_PANEL_WIDTH = 440;
+/** The panel takes 40% of the window, within readable bounds. */
+export function sidePanelWidth(windowWidth: number): number {
+  return Math.min(windowWidth, Math.max(420, Math.min(760, Math.round(windowWidth * 0.4))));
+}
 
 const AUTOSAVE_MS = 700;
-
-const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
-  { value: 'todo', label: 'Not started' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'done', label: 'Done' },
-];
 
 /**
  * The side panel as a full-height sheet floating over the whole window.
  * The page behind is dimmed but never resized; click the scrim or press
  * Escape (web) to close.
  */
-export function TaskPanelOverlay({ taskId, onClose }: { taskId: string | null; onClose: () => void }) {
+export function TaskPanelOverlay({
+  taskId,
+  onClose,
+}: {
+  taskId: string | null;
+  onClose: () => void;
+}) {
   const open = taskId !== null;
+  const { width: windowWidth } = useWindowDimensions();
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (event: KeyboardEvent) => {
@@ -71,7 +77,7 @@ export function TaskPanelOverlay({ taskId, onClose }: { taskId: string | null; o
           style={styles.scrim}
         />
         {taskId ? (
-          <View style={styles.floating}>
+          <View style={[styles.floating, { width: sidePanelWidth(windowWidth) }]}>
             <TaskSidePanel key={taskId} taskId={taskId} onClose={onClose} />
           </View>
         ) : null}
@@ -127,7 +133,11 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
       { id, ...patch },
       {
         onError: () =>
-          Toast.show({ type: 'error', text1: 'Couldn’t save that change', text2: 'Please try again.' }),
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t save that change',
+            text2: 'Please try again.',
+          }),
       },
     );
   }
@@ -155,7 +165,12 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
 
   const activity = useMemo(() => {
     if (!task) return [];
-    const lines: { key: string; at: string; icon: keyof typeof Ionicons.glyphMap; text: string }[] = [];
+    const lines: {
+      key: string;
+      at: string;
+      icon: keyof typeof Ionicons.glyphMap;
+      text: string;
+    }[] = [];
     for (const handoff of handoffs) {
       lines.push({
         key: `handoff-${handoff.id}`,
@@ -164,8 +179,18 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
         text: `${handoff.from_name ?? 'Former member'} handed it to ${handoff.to_name ?? 'someone'}`,
       });
     }
-    lines.push({ key: 'updated', at: task.updated_at, icon: 'create-outline', text: 'Last change' });
-    lines.push({ key: 'created', at: task.created_at, icon: 'add-circle-outline', text: 'Created' });
+    lines.push({
+      key: 'updated',
+      at: task.updated_at,
+      icon: 'create-outline',
+      text: 'Last change',
+    });
+    lines.push({
+      key: 'created',
+      at: task.created_at,
+      icon: 'add-circle-outline',
+      text: 'Created',
+    });
     return lines.sort((a, b) => b.at.localeCompare(a.at));
   }, [task, handoffs]);
 
@@ -188,7 +213,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
 
   const role = spaces.find((space) => space.id === task.space_id)?.role;
   const writable = canWrite(role);
-  const status = normalizeStatus(task.status);
   const stale = isStale(task);
   const quietDays = daysSinceActivity(task);
   const lastActivity = lastActivityAt(task);
@@ -231,45 +255,72 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
             <Ionicons name="hourglass-outline" size={15} color={colors.dueSoonInk} />
             <Text variant="meta" color={colors.dueSoonInk} style={styles.flex}>
               In progress with no updates for {quietDays} days
-              {lastActivity ? ` (last activity ${formatActivityAge(lastActivity.toISOString())})` : ''}.
-              Worth a nudge, or moving back to Not started.
+              {lastActivity
+                ? ` (last activity ${formatActivityAge(lastActivity.toISOString())})`
+                : ''}
+              . Worth a nudge, or moving back to Not started.
             </Text>
           </View>
         ) : null}
 
         {writable ? (
-          <>
-            <OptionChips
-              label="Status"
-              options={STATUS_OPTIONS}
-              value={status}
-              onChange={(next) => save({ status: next })}
-            />
-            <AssigneePicker
-              spaceId={task.space_id}
-              value={task.assignees.map((person) => person.id)}
-              onChange={(assignee_ids) => save({ assignee_ids })}
-            />
-            <DueDatePicker value={task.due_date} onChange={(due_date) => save({ due_date })} />
-            <RepeatPicker
-              task={task}
-              finished={status === 'done'}
-              onChange={(rule) =>
-                save({
-                  repeat_unit: rule.unit,
-                  repeat_interval: rule.interval,
-                  repeat_weekday: rule.weekday,
-                })
-              }
-            />
-          </>
+          <PanelFields
+            task={task}
+            onStatus={(next) => save({ status: next })}
+            onAssignees={(assignee_ids) => save({ assignee_ids })}
+            onDueDate={(due_date) => save({ due_date })}
+            onRepeat={(rule) =>
+              save({
+                repeat_unit: rule.unit,
+                repeat_interval: rule.interval,
+                repeat_weekday: rule.weekday,
+              })
+            }
+          />
         ) : (
           <Text variant="meta" color={colors.inkFaint}>
             You can view this circle but not change its actions.
           </Text>
         )}
 
-        <TaskHandoffBlock taskId={task.id} userId={userId} fallback={task.latest_handoff} />
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <FieldLabel>Notes</FieldLabel>
+            {writable ? (
+              <Pressable
+                onPress={() => {
+                  if (editingNotes) flush();
+                  setEditingNotes((on) => !on);
+                }}
+                accessibilityRole="button"
+              >
+                <Text variant="meta" color={colors.brandDeep}>
+                  {editingNotes ? 'Done' : 'Edit'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {editingNotes ? (
+            <TextInput
+              value={notes}
+              onChangeText={setNotes}
+              onBlur={flush}
+              multiline
+              autoFocus
+              placeholder="Details, links, a checklist with - [ ]"
+              placeholderTextColor={colors.inkFaint}
+              style={styles.notesInput}
+            />
+          ) : notesWithoutChecklist(notes) ? (
+            <Pressable onPress={() => writable && setEditingNotes(true)} disabled={!writable}>
+              <MarkdownNotes markdown={notesWithoutChecklist(notes)} />
+            </Pressable>
+          ) : (
+            <Text variant="body" color={colors.inkFaint}>
+              No notes yet.
+            </Text>
+          )}
+        </View>
 
         <View style={styles.section}>
           <FieldLabel>Sub-steps</FieldLabel>
@@ -321,46 +372,11 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
           ) : null}
         </View>
 
-        <View style={styles.section}>
-          <View style={styles.sectionHead}>
-            <FieldLabel>Notes</FieldLabel>
-            {writable ? (
-              <Pressable
-                onPress={() => {
-                  if (editingNotes) flush();
-                  setEditingNotes((on) => !on);
-                }}
-                accessibilityRole="button"
-              >
-                <Text variant="meta" color={colors.brandDeep}>
-                  {editingNotes ? 'Done' : 'Edit'}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-          {editingNotes ? (
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              onBlur={flush}
-              multiline
-              autoFocus
-              placeholder="Details, links, a checklist with - [ ]"
-              placeholderTextColor={colors.inkFaint}
-              style={styles.notesInput}
-            />
-          ) : notes.trim() ? (
-            <Pressable onPress={() => writable && setEditingNotes(true)} disabled={!writable}>
-              <MarkdownNotes markdown={notes} />
-            </Pressable>
-          ) : (
-            <Text variant="body" color={colors.inkFaint}>
-              No notes yet.
-            </Text>
-          )}
-        </View>
+        <TaskHandoffBlock taskId={task.id} userId={userId} fallback={task.latest_handoff} />
 
         <AgentLogSection taskId={task.id} userId={userId} canModerate={canManage(role)} />
+
+        <PanelMedia taskId={task.id} spaceId={task.space_id} canWrite={writable} />
 
         <View style={styles.section}>
           <FieldLabel>Activity</FieldLabel>
@@ -376,8 +392,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
             </View>
           ))}
         </View>
-
-        <TaskMedia taskId={task.id} spaceId={task.space_id} canWrite={writable} />
       </ScrollView>
     </View>
   );
@@ -430,13 +444,19 @@ function PanelTop({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   overlay: { flex: 1 },
-  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(28, 24, 18, 0.42)' },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(28, 24, 18, 0.42)',
+  },
   floating: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
-    width: SIDE_PANEL_WIDTH,
     maxWidth: '100%',
     backgroundColor: colors.surface,
     shadowColor: '#1C1812',
@@ -477,8 +497,17 @@ const styles = StyleSheet.create({
     borderColor: colors.dueSoonBorder,
   },
   section: { gap: spacing.sm },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 3,
+  },
   stepDone: { textDecorationLine: 'line-through' },
   stepInput: {
     flex: 1,

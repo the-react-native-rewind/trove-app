@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import type { Attachment } from '@/data/attachments';
 import {
   type DeskMember,
   importancePlaces,
@@ -33,12 +34,14 @@ export function PeopleView({
   tasks,
   members,
   selectedId,
+  mediaByTask,
   canWriteTask,
   onOpen,
 }: {
   tasks: TaskWithRefs[];
   members: DeskMember[];
   selectedId: string | null;
+  mediaByTask?: Record<string, Attachment[]>;
   canWriteTask: (spaceId: string) => boolean;
   onOpen: (id: string) => void;
 }) {
@@ -66,6 +69,7 @@ export function PeopleView({
         selected={task.id === selectedId}
         showProgressTag
         canWrite={canWriteTask(task.space_id)}
+        media={mediaByTask?.[task.id]}
         onPress={() => onOpen(task.id)}
       />
     );

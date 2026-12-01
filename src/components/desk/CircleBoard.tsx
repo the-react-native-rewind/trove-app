@@ -16,6 +16,7 @@ export function CircleBoard({
   tasks,
   agentIds,
   selectedId,
+  mediaByTask,
   showSpaceTag = false,
   canWriteTask,
   onOpen,
@@ -46,8 +47,9 @@ export function CircleBoard({
                   }
                   agentIds={agentIds}
                   selected={task.id === selectedId}
-                      showSpaceTag={showSpaceTag}
+                  showSpaceTag={showSpaceTag}
                   canWrite={canWriteTask(task.space_id)}
+                  media={mediaByTask?.[task.id]}
                   onPress={() => onOpen(task.id)}
                 />
               ))}
