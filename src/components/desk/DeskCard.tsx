@@ -35,6 +35,8 @@ export type DeskCardProps = {
   showSpaceTag?: boolean;
   /** The people view mixes statuses in one list, so it marks in-progress work. */
   showProgressTag?: boolean;
+  /** Off inside a project's own panel, where the project name is redundant. */
+  showProject?: boolean;
   /** Kept for callers; status changes by drag (web) or in the side panel. */
   canWrite: boolean;
   onPress: () => void;
@@ -55,6 +57,7 @@ export function DeskCard({
   selected = false,
   showSpaceTag = false,
   showProgressTag = false,
+  showProject = true,
   onPress,
   media,
   now,
@@ -206,7 +209,7 @@ export function DeskCard({
               </View>
             ) : null}
 
-            {task.project ? (
+            {showProject && task.project ? (
               <View style={[styles.metaItem, styles.shrink]}>
                 <Ionicons name="folder-outline" size={11} color={colors.inkFaint} />
                 <Text style={styles.small} numberOfLines={1}>

@@ -141,6 +141,7 @@ function SpaceBoard() {
   const [deskView, setDeskView] = useDeskView();
   // Wide screens open a task beside the board instead of on its own page.
   const [panelTaskId, setPanelTaskId] = useState<string | null>(null);
+  const [panelProjectId, setPanelProjectId] = useState<string | null>(null);
   const [filterSpaceId, setFilterSpaceId] = useState(selectedSpaceId);
   if (filterSpaceId !== selectedSpaceId) {
     setFilterSpaceId(selectedSpaceId);
@@ -152,6 +153,7 @@ function SpaceBoard() {
     setProjectFormOpen(false);
     setScheduling(null);
     setPanelTaskId(null);
+    setPanelProjectId(null);
   }
 
   const visibleTasks = useMemo(() => {
@@ -214,7 +216,10 @@ function SpaceBoard() {
     [roster],
   );
 
-  const closePanel = useCallback(() => setPanelTaskId(null), []);
+  const closePanel = useCallback(() => {
+    setPanelTaskId(null);
+    setPanelProjectId(null);
+  }, []);
 
   function openTask(id: string) {
     if (isWide) {
@@ -657,7 +662,12 @@ function SpaceBoard() {
           isError={projectsError}
           refreshing={projectsRefetching}
           onRefresh={() => void refetchProjects()}
-          onOpen={(project) => router.push(`/space/${selectedSpaceId}/project/${project.id}` as never)}
+          onOpen={(project) =>
+            // Desktop opens the project in the side panel; phones keep the full page.
+            isWide
+              ? setPanelProjectId(project.id)
+              : router.push(`/space/${selectedSpaceId}/project/${project.id}` as never)
+          }
           onScroll={collapse.onScroll}
           contentContainerStyle={listContentStyle}
         />
@@ -691,7 +701,15 @@ function SpaceBoard() {
       </View>
       </View>
 
-      <TaskPanelOverlay taskId={isWide ? panelTaskId : null} onClose={closePanel} />
+      <TaskPanelOverlay
+        taskId={isWide ? panelTaskId : null}
+        project={
+          isWide && panelProjectId && selectedSpaceId
+            ? { id: panelProjectId, spaceId: selectedSpaceId }
+            : null
+        }
+        onClose={closePanel}
+      />
 
       <SelectionActionBar tasks={tasks} projects={isMine || showingProjects ? [] : projects} />
 

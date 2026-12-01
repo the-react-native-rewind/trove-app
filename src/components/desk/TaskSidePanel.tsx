@@ -17,6 +17,8 @@ import Toast from 'react-native-toast-message';
 import { FieldLabel } from '../form';
 import { PanelFields } from './PanelFields';
 import { PanelMedia } from './PanelMedia';
+import { PanelTop } from './PanelTop';
+import { ProjectSidePanel } from './ProjectSidePanel';
 import { MarkdownNotes } from '../MarkdownNotes';
 import { AgentLogSection, TaskHandoffBlock } from '../TaskHandoff';
 import { SpaceTag } from '../ui/Indicators';
@@ -51,12 +53,15 @@ const AUTOSAVE_MS = 700;
  */
 export function TaskPanelOverlay({
   taskId,
+  project = null,
   onClose,
 }: {
   taskId: string | null;
+  /** A project opened from the Projects tab; its tasks open inside the same panel. */
+  project?: { id: string; spaceId: string } | null;
   onClose: () => void;
 }) {
-  const open = taskId !== null;
+  const open = taskId !== null || project !== null;
   const { width: windowWidth } = useWindowDimensions();
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -73,12 +78,16 @@ export function TaskPanelOverlay({
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close task"
+          accessibilityLabel="Close panel"
           style={styles.scrim}
         />
-        {taskId ? (
+        {open ? (
           <View style={[styles.floating, { width: sidePanelWidth(windowWidth) }]}>
-            <TaskSidePanel key={taskId} taskId={taskId} onClose={onClose} />
+            {project ? (
+              <ProjectPanelStack key={project.id} project={project} onClose={onClose} />
+            ) : taskId ? (
+              <TaskSidePanel key={taskId} taskId={taskId} onClose={onClose} />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -86,11 +95,48 @@ export function TaskPanelOverlay({
   );
 }
 
+/** A project, then one of its tasks on top with a back arrow to the project. */
+function ProjectPanelStack({
+  project,
+  onClose,
+}: {
+  project: { id: string; spaceId: string };
+  onClose: () => void;
+}) {
+  const [taskId, setTaskId] = useState<string | null>(null);
+  if (taskId) {
+    return (
+      <TaskSidePanel
+        key={taskId}
+        taskId={taskId}
+        onClose={onClose}
+        onBack={() => setTaskId(null)}
+      />
+    );
+  }
+  return (
+    <ProjectSidePanel
+      projectId={project.id}
+      spaceId={project.spaceId}
+      onOpenTask={setTaskId}
+      onClose={onClose}
+    />
+  );
+}
+
 /**
  * The task, open on the right of the board or list. Everything the full
  * task page has, edited in place, so a manager never loses their place.
  */
-export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+export function TaskSidePanel({
+  taskId,
+  onClose,
+  onBack,
+}: {
+  taskId: string;
+  onClose: () => void;
+  onBack?: () => void;
+}) {
   const router = useRouter();
   const { userId } = useAuth();
   const { data: task, isLoading } = useTask(taskId);
@@ -197,7 +243,7 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
   if (isLoading || !task) {
     return (
       <View style={styles.panel}>
-        <PanelTop onClose={onClose} />
+        <PanelTop onClose={onClose} onBack={onBack} />
         <View style={styles.center}>
           {isLoading ? (
             <ActivityIndicator color={colors.brand} />
@@ -227,8 +273,12 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
   return (
     <View style={styles.panel}>
       <PanelTop
+        onBack={onBack}
         onClose={onClose}
-        onOpenFull={() => router.push(`/task/${task.id}` as never)}
+        onOpenFull={() => {
+          onClose();
+          router.push(`/task/${task.id}` as never);
+        }}
         saveState={saveState}
       />
       <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
@@ -393,50 +443,6 @@ export function TaskSidePanel({ taskId, onClose }: { taskId: string; onClose: ()
           ))}
         </View>
       </ScrollView>
-    </View>
-  );
-}
-
-function PanelTop({
-  onClose,
-  onOpenFull,
-  saveState,
-}: {
-  onClose: () => void;
-  onOpenFull?: () => void;
-  saveState?: string | null;
-}) {
-  return (
-    <View style={styles.top}>
-      <Text variant="label" color={colors.inkSoft}>
-        Action
-      </Text>
-      {saveState ? (
-        <Text variant="meta" color={colors.inkFaint}>
-          {saveState}
-        </Text>
-      ) : null}
-      <View style={styles.flex} />
-      {onOpenFull ? (
-        <Pressable
-          onPress={onOpenFull}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Open full page"
-          style={styles.iconBtn}
-        >
-          <Ionicons name="open-outline" size={18} color={colors.inkSoft} />
-        </Pressable>
-      ) : null}
-      <Pressable
-        onPress={onClose}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        style={styles.iconBtn}
-      >
-        <Ionicons name="close" size={20} color={colors.ink} />
-      </Pressable>
     </View>
   );
 }
