@@ -515,3 +515,120 @@ export function planBoardDrop(input: {
   if (rank === null && sameColumn) return { allowed: false, index: -1, rank: null };
   return { allowed: true, index, rank };
 }
+
+
+/**
+ * The assignees after dragging a card from one People column to another.
+ * Other assignees stay. Null means the list does not change (same column).
+ *
+ * Unassigned is `toId` or `fromId` of null: dropping there removes the
+ * source person, and dragging from there adds the target person.
+ */
+export function assigneesAfterPeopleDrop(
+  currentIds: readonly string[],
+  fromId: string | null,
+  toId: string | null,
+): string[] | null {
+  if (fromId === toId) return null;
+  if (toId === null) {
+    if (fromId === null) return null;
+    return currentIds.filter((id) => id !== fromId);
+  }
+  if (fromId === null) {
+    return currentIds.includes(toId) ? [...currentIds] : [...currentIds, toId];
+  }
+  const withoutSource = currentIds.filter((id) => id !== fromId);
+  // Already on the target: just drop the source, keep everyone else.
+  if (withoutSource.includes(toId)) return withoutSource;
+  return [...withoutSource, toId];
+}
+
+export type PeopleDrop = {
+  allowed: boolean;
+  /** Drop line in the target queue without the dragged card, or -1. */
+  index: number;
+  rank: string | null;
+  /** New assignee ids, or null to leave them alone. */
+  assigneeIds: string[] | null;
+};
+
+function sameStatus(task: Pick<TaskWithRefs, 'status'>, status: string): boolean {
+  return normalizeStatus(task.status) === status;
+}
+
+/** Pointer slot in the mixed queue, mapped onto the dragged card's status group. */
+export function peopleGroupIndex(
+  queue: TaskWithRefs[],
+  draggedId: string,
+  rawIndex: number,
+  status: string,
+): number {
+  const rest = queue.filter((task) => task.id !== draggedId);
+  return rest.slice(0, Math.max(0, rawIndex)).filter((task) => sameStatus(task, status)).length;
+}
+
+/** The drop line's index in the mixed queue, from a slot in the status group. */
+export function peopleDropLineIndex(
+  queue: TaskWithRefs[],
+  draggedId: string,
+  status: string,
+  groupIndex: number,
+): number {
+  if (groupIndex < 0) return -1;
+  const rest = queue.filter((task) => task.id !== draggedId);
+  let seen = 0;
+  let afterGroup = rest.length;
+  for (let i = 0; i < rest.length; i += 1) {
+    if (!sameStatus(rest[i], status)) continue;
+    if (seen === groupIndex) return i;
+    seen += 1;
+    afterGroup = i + 1;
+  }
+  return afterGroup;
+}
+
+/**
+ * Dropping a card on a People column: maybe reassign, and maybe set the
+ * shared rank using the same due-date / "Your order" rules as the board.
+ * In-progress work stays above to-dos in the column; the drop line and
+ * rank are planned inside the dragged card's status group so a card cannot
+ * jump out of its status.
+ */
+export function planPeopleDrop(input: {
+  queue: TaskWithRefs[];
+  dragged: TaskWithRefs;
+  rawIndex: number;
+  fromId: string | null;
+  toId: string | null;
+  canWrite: boolean;
+  canReorder: boolean;
+  peers?: TaskWithRefs[];
+  now?: Date;
+}): PeopleDrop {
+  const now = input.now ?? new Date();
+  const assigneeIds = assigneesAfterPeopleDrop(
+    input.dragged.assignees.map((person) => person.id),
+    input.fromId,
+    input.toId,
+  );
+  const sameColumn = input.fromId === input.toId;
+  const status = normalizeStatus(input.dragged.status);
+  const group = input.queue.filter((task) => sameStatus(task, status));
+  const board = planBoardDrop({
+    column: group,
+    dragged: input.dragged,
+    rawIndex: peopleGroupIndex(input.queue, input.dragged.id, input.rawIndex, status),
+    sameColumn,
+    ordered: status !== 'done',
+    canReorder: input.canReorder,
+    peers: input.peers,
+    now,
+  });
+  const index = board.index >= 0 ? peopleDropLineIndex(input.queue, input.dragged.id, status, board.index) : -1;
+
+  if (sameColumn) {
+    return { allowed: board.allowed, index, rank: board.rank, assigneeIds: null };
+  }
+  if (!input.canWrite) return { allowed: false, index: -1, rank: null, assigneeIds: null };
+  return { allowed: true, index, rank: board.rank, assigneeIds };
+}

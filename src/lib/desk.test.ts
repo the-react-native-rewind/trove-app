@@ -19,6 +19,10 @@ import {
   parseChecklist,
   parseDeskView,
   planBoardDrop,
+  planPeopleDrop,
+  peopleDropLineIndex,
+  peopleGroupIndex,
+  assigneesAfterPeopleDrop,
   pressingCount,
   rankBetweenNeighbours,
   peopleLoad,
@@ -384,4 +388,245 @@ test('isUntouched skips started, finished, future-dated and waiting repeats', ()
   assert.equal(isUntouched(task({ id: 'o', due_date: '2026-11-01', ...stamps }), NOW), true);
   const waiting = { ...task({ id: 'w', ...stamps }), next_occurrence_at: '2026-12-05T09:00:00' };
   assert.equal(isUntouched(waiting, NOW), false);
+});
+
+
+const who = (...ids: string[]) => ids.map((id) => ({ id, display_name: id, avatar_url: null }));
+
+test('assigneesAfterPeopleDrop moves, keeps others, and handles Unassigned', () => {
+  assert.equal(assigneesAfterPeopleDrop(['luke'], 'luke', 'luke'), null);
+  assert.deepEqual(assigneesAfterPeopleDrop(['luke'], 'luke', 'fran'), ['fran']);
+  assert.deepEqual(assigneesAfterPeopleDrop(['luke', 'maria'], 'luke', 'fran'), ['maria', 'fran']);
+  // Already on the target: just drop the source.
+  assert.deepEqual(assigneesAfterPeopleDrop(['luke', 'fran'], 'luke', 'fran'), ['fran']);
+  assert.deepEqual(assigneesAfterPeopleDrop(['luke', 'maria'], 'luke', null), ['maria']);
+  assert.deepEqual(assigneesAfterPeopleDrop(['luke'], 'luke', null), []);
+  assert.deepEqual(assigneesAfterPeopleDrop([], null, 'fran'), ['fran']);
+  assert.equal(assigneesAfterPeopleDrop([], null, null), null);
+});
+
+function lukeQueue(): TaskWithRefs[] {
+  return [
+    task({ id: 'ip-late', status: 'in_progress', due_date: '2026-11-28', rank: 'a1', assignees: who('luke') }),
+    task({ id: 'ip-mid', status: 'in_progress', rank: 'a5', assignees: who('luke') }),
+    task({ id: 'todo-soon', due_date: '2026-12-03', rank: 'a0', assignees: who('luke') }),
+    task({ id: 'todo-top', rank: 'a8', assignees: who('luke') }),
+    task({ id: 'todo-low', rank: 'a2', assignees: who('luke') }),
+  ];
+}
+
+test('peopleGroupIndex maps a mixed-queue pointer onto the card\'s status group', () => {
+  const queue = lukeQueue();
+  // Dragging a to-do: slots 0-1 are in-progress, so they map to the start of the to-dos.
+  assert.equal(peopleGroupIndex(queue, 'todo-low', 0, 'todo'), 0);
+  assert.equal(peopleGroupIndex(queue, 'todo-low', 1, 'todo'), 0);
+  // Slot 2 is todo-soon; slot 3 is todo-top; slot 4 is the end.
+  assert.equal(peopleGroupIndex(queue, 'todo-low', 2, 'todo'), 0);
+  assert.equal(peopleGroupIndex(queue, 'todo-low', 3, 'todo'), 1);
+  assert.equal(peopleGroupIndex(queue, 'todo-low', 4, 'todo'), 2);
+  // Dragging in-progress into the to-do section lands at the end of the in-progress group.
+  assert.equal(peopleGroupIndex(queue, 'ip-mid', 0, 'in_progress'), 0);
+  assert.equal(peopleGroupIndex(queue, 'ip-mid', 3, 'in_progress'), 1);
+});
+
+test('peopleDropLineIndex puts the line back in the mixed queue', () => {
+  const queue = lukeQueue();
+  // End of the in-progress group (without ip-mid) is before the to-dos: rest is ip-late, todo-soon, todo-low, todo-top.
+  assert.equal(peopleDropLineIndex(queue, 'ip-mid', 'in_progress', 1), 1);
+  // First to-do slot in that rest list is index 1 (todo-soon).
+  assert.equal(peopleDropLineIndex(queue, 'ip-mid', 'todo', 0), 1);
+});
+
+test('planPeopleDrop reorders within a column using the shared rank', () => {
+  const queue = lukeQueue();
+  // Move todo-top to sit below todo-low (the bottom of the to-dos).
+  const drop = planPeopleDrop({
+    queue,
+    dragged: byId(queue, 'todo-top'),
+    rawIndex: 4,
+    fromId: 'luke',
+    toId: 'luke',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  assert.equal(drop.assigneeIds, null);
+  assert.ok(drop.rank! < 'a2', drop.rank!);
+});
+
+test('planPeopleDrop snaps a drop aimed at due-soon to-dos to the top of your order', () => {
+  const queue = lukeQueue();
+  const drop = planPeopleDrop({
+    queue,
+    dragged: byId(queue, 'todo-low'),
+    rawIndex: 0, // aimed at the top of the mixed column (in progress / also above due-soon)
+    fromId: 'luke',
+    toId: 'luke',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  // Rest of the column: ip-late, ip-mid, todo-soon, todo-top. Line sits after due-soon, at todo-top.
+  assert.equal(drop.index, 3);
+  assert.ok(drop.rank! > 'a8', drop.rank!);
+});
+
+test('a due-soon card cannot be reordered in place, but can move to another person', () => {
+  const queue = lukeQueue();
+  const same = planPeopleDrop({
+    queue,
+    dragged: byId(queue, 'todo-soon'),
+    rawIndex: 4,
+    fromId: 'luke',
+    toId: 'luke',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.deepEqual(same, { allowed: false, index: -1, rank: null, assigneeIds: null });
+
+  const other = planPeopleDrop({
+    queue: [],
+    dragged: byId(queue, 'todo-soon'),
+    rawIndex: 0,
+    fromId: 'luke',
+    toId: 'fran',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(other.allowed, true);
+  assert.deepEqual(other.assigneeIds, ['fran']);
+  assert.equal(other.rank, null);
+});
+
+test('planPeopleDrop reassigns to another person and keeps other assignees', () => {
+  const dragged = task({ id: 'shared', rank: 'a4', assignees: who('luke', 'maria') });
+  const drop = planPeopleDrop({
+    queue: [task({ id: 'fran-1', rank: 'a6', assignees: who('fran') })],
+    dragged,
+    rawIndex: 1,
+    fromId: 'luke',
+    toId: 'fran',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  assert.deepEqual(drop.assigneeIds, ['maria', 'fran']);
+  assert.ok(drop.rank! < 'a6', drop.rank!);
+});
+
+test('planPeopleDrop only removes the source when the target is already assigned', () => {
+  const dragged = task({ id: 'shared', rank: 'a4', assignees: who('luke', 'fran') });
+  const drop = planPeopleDrop({
+    queue: [dragged, task({ id: 'fran-1', rank: 'a6', assignees: who('fran') })],
+    dragged,
+    rawIndex: 2,
+    fromId: 'luke',
+    toId: 'fran',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  assert.deepEqual(drop.assigneeIds, ['fran']);
+});
+
+test('planPeopleDrop to Unassigned clears the source person', () => {
+  const dragged = task({ id: 'x', assignees: who('luke') });
+  const drop = planPeopleDrop({
+    queue: [],
+    dragged,
+    rawIndex: 0,
+    fromId: 'luke',
+    toId: null,
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  assert.deepEqual(drop.assigneeIds, []);
+});
+
+test('planPeopleDrop from Unassigned adds the target person', () => {
+  const dragged = task({ id: 'x', rank: 'a3', assignees: [] });
+  const drop = planPeopleDrop({
+    queue: [task({ id: 'fran-1', rank: 'a6', assignees: who('fran') })],
+    dragged,
+    rawIndex: 0,
+    fromId: null,
+    toId: 'fran',
+    canWrite: true,
+    canReorder: true,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  assert.deepEqual(drop.assigneeIds, ['fran']);
+  assert.ok(drop.rank! > 'a6', drop.rank!);
+});
+
+test('without write rights a reassignment is refused; without reorder rights a same-column drop is refused', () => {
+  const queue = lukeQueue();
+  const move = planPeopleDrop({
+    queue: [],
+    dragged: byId(queue, 'todo-low'),
+    rawIndex: 0,
+    fromId: 'luke',
+    toId: 'fran',
+    canWrite: false,
+    canReorder: false,
+    now: NOW,
+  });
+  assert.equal(move.allowed, false);
+
+  const reorder = planPeopleDrop({
+    queue,
+    dragged: byId(queue, 'todo-low'),
+    rawIndex: 4,
+    fromId: 'luke',
+    toId: 'luke',
+    canWrite: true,
+    canReorder: false,
+    now: NOW,
+  });
+  assert.equal(reorder.allowed, false);
+
+  const reassignOnly = planPeopleDrop({
+    queue: [],
+    dragged: byId(queue, 'todo-low'),
+    rawIndex: 0,
+    fromId: 'luke',
+    toId: 'fran',
+    canWrite: true,
+    canReorder: false,
+    now: NOW,
+  });
+  assert.equal(reassignOnly.allowed, true);
+  assert.deepEqual(reassignOnly.assigneeIds, ['fran']);
+  assert.equal(reassignOnly.rank, null);
+});
+
+test('planPeopleDrop passes peers so a tied rank does not crash the key-between helper', () => {
+  const queue = [
+    task({ id: 'a', rank: 'aq', assignees: who('luke') }),
+    task({ id: 'b', rank: 'aq', assignees: who('luke') }),
+  ];
+  const peers = [...queue, task({ id: 'c', rank: 'aq', status: 'in_progress' })];
+  const drop = planPeopleDrop({
+    queue,
+    dragged: queue[1],
+    rawIndex: 0,
+    fromId: 'luke',
+    toId: 'luke',
+    canWrite: true,
+    canReorder: true,
+    peers,
+    now: NOW,
+  });
+  assert.equal(drop.allowed, true);
+  assert.ok(drop.rank !== 'aq');
+  assert.ok(drop.rank);
 });
