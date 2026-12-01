@@ -299,6 +299,7 @@ export type Database = {
           due_date: string | null
           external_id: string | null
           id: string
+          next_occurrence_at: string | null
           position: number
           priority: string | null
           rank: string
@@ -320,6 +321,7 @@ export type Database = {
           due_date?: string | null
           external_id?: string | null
           id?: string
+          next_occurrence_at?: string | null
           position?: number
           priority?: string | null
           rank?: string
@@ -341,6 +343,7 @@ export type Database = {
           due_date?: string | null
           external_id?: string | null
           id?: string
+          next_occurrence_at?: string | null
           position?: number
           priority?: string | null
           rank?: string

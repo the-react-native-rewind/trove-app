@@ -7,7 +7,7 @@ import { plainTextFromMarkdown } from '@/lib/markdown';
 import type { TaskWithRefs } from '@/lib/types';
 import { dueBand, isDuePressing } from '@/lib/board';
 import { formatDueDate, isOverdue } from '@/lib/format';
-import { describeRepeat, repeatRuleFromTask } from '@/lib/recurrence';
+import { backInLabel, describeRepeat, repeatRuleFromTask } from '@/lib/recurrence';
 import { useSelection } from '@/providers/SelectionProvider';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { HandoffNoteLine } from './TaskHandoff';
@@ -73,6 +73,7 @@ export function TaskCard({
   const showTag = Boolean(showSpaceTag && task.space);
   const showProgress = showProgressTag && inProgress;
   const repeats = describeRepeat(repeatRuleFromTask(task));
+  const repeatLabel = (done ? backInLabel(task.next_occurrence_at) : null) ?? 'Repeats';
   const notes = plainTextFromMarkdown(task.description ?? '');
   const handoffNote = visibleHandoffNote(task);
   const handoffName = task.latest_handoff?.from_name ?? 'Former member';
@@ -253,7 +254,7 @@ export function TaskCard({
                 <View style={styles.dueWrap}>
                   <Ionicons name="repeat" size={13} color={colors.inkFaint} />
                   <Text variant="meta" color={colors.inkFaint}>
-                    Repeats
+                    {repeatLabel}
                   </Text>
                 </View>
               ) : null}
