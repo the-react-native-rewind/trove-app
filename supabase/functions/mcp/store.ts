@@ -24,7 +24,11 @@ import {
   type AgentLogEntry,
   type HandoffRecord,
   type TaskRecord,
+  type SubstepRecord,
   type TaskWrite,
+  type GoalPatch,
+  type GoalRecord,
+  type GoalWrite,
   type ProjectPatch,
   type ProjectRecord,
   type ProjectWrite,
@@ -39,7 +43,7 @@ import { INVITE_LIMIT_PER_DAY } from '../_shared/inviteLimit.ts';
 import { DEFAULT_SITE_URL, inviteUrl } from '../_shared/site.ts';
 
 const TASK_SELECT =
-  'id, title, description, status, priority, rank, due_date, space_id, project_id, external_id, repeat_unit, repeat_interval, repeat_weekday, recurrence_series_id, next_occurrence_at, created_at, updated_at, space:spaces(id,name), assignees:task_assignees(position, profile:profiles(id,display_name)), task_labels(label:labels(name)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,created_at,from:profiles!task_handoffs_from_user_id_fkey(id,display_name),to:profiles!task_handoffs_to_user_id_fkey(id,display_name)), agent_log_entries(count)';
+  'id, title, description, status, priority, rank, due_date, space_id, project_id, external_id, repeat_unit, repeat_interval, repeat_weekday, recurrence_series_id, next_occurrence_at, substep_count, substep_done_count, created_at, updated_at, space:spaces(id,name), assignees:task_assignees(position, profile:profiles(id,display_name)), task_labels(label:labels(name)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,created_at,from:profiles!task_handoffs_from_user_id_fkey(id,display_name),to:profiles!task_handoffs_to_user_id_fkey(id,display_name)), agent_log_entries(count)';
 
 const AGENT_LOG_SELECT =
   'id, task_id, author_id, body, created_at, author:profiles!agent_log_entries_author_id_fkey(id,display_name)';
@@ -60,6 +64,8 @@ type TaskRow = {
   repeat_weekday: number | null;
   recurrence_series_id: string | null;
   next_occurrence_at?: string | null;
+  substep_count?: number | null;
+  substep_done_count?: number | null;
   created_at: string;
   updated_at: string;
   space: { id: string; name: string } | { id: string; name: string }[] | null;
@@ -106,6 +112,9 @@ export async function supabaseStore(userId: string, accessToken: string): Promis
     handoffTask: (input) => handoffTask(db, input),
     addAgentLogEntry: (taskId, body) => addAgentLogEntry(db, taskId, body),
     listAgentLog: (taskId, limit) => listAgentLog(db, taskId, limit),
+    listSubsteps: (taskId) => listSubsteps(db, taskId),
+    getSubstep: (substepId) => getSubstep(db, substepId),
+    setSubstepDone: (substepId, done) => setSubstepDone(db, substepId, done),
     findByExternalId: (externalId) => findByExternalId(db, userId, externalId),
     insertTask: (input) => insertTask(db, userId, input),
     updateTask: (id, patch) => updateTask(db, userId, id, patch),
@@ -127,7 +136,129 @@ export async function supabaseStore(userId: string, accessToken: string): Promis
     dismissTodaySuggestion: (input) => dismissTodaySuggestion(db, input),
     convertTodayItem: (input) => convertTodayItem(db, input),
     addInboxItem: (input) => addInboxItem(db, input),
+    listGoals: (filter) => listGoals(db, filter),
+    insertGoal: (input) => insertGoal(db, userId, input),
+    updateGoal: (id, patch) => updateGoal(db, id, patch),
+    setGoalProjects: (goalId, projectIds) => setGoalProjects(db, goalId, projectIds),
   };
+}
+
+const GOAL_SELECT =
+  'id, space_id, user_id, title, description, result_kind, outcome, target_value, current_value, unit, number_format, achieved_at, created_at, updated_at, goal_projects(project_id)';
+
+type GoalRow = {
+  id: string;
+  space_id: string | null;
+  user_id: string;
+  title: string;
+  description: string | null;
+  result_kind: string;
+  outcome: string | null;
+  target_value: number | string | null;
+  current_value: number | string;
+  unit: string | null;
+  number_format: string;
+  achieved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  goal_projects: { project_id: string }[] | null;
+};
+
+function goalRecord(row: GoalRow): GoalRecord {
+  const format =
+    row.number_format === 'currency' || row.number_format === 'percent' ? row.number_format : 'plain';
+  return {
+    id: row.id,
+    circle_id: row.space_id,
+    title: row.title,
+    description: row.description,
+    result_kind: row.result_kind === 'number' ? 'number' : 'outcome',
+    outcome: row.outcome,
+    target_value: row.target_value === null ? null : Number(row.target_value),
+    current_value: Number(row.current_value),
+    unit: row.unit,
+    number_format: format,
+    achieved_at: row.achieved_at,
+    created_by: row.user_id,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    project_ids: (row.goal_projects ?? []).map((link) => link.project_id),
+  };
+}
+
+async function listGoals(db: SupabaseClient, filter?: { circleId?: string }): Promise<GoalRecord[]> {
+  let query = db.from('goals').select(GOAL_SELECT).order('created_at', { ascending: false });
+  if (filter?.circleId) query = query.eq('space_id', filter.circleId);
+  const { data, error } = await query;
+  throwIf(error);
+  return ((data ?? []) as unknown as GoalRow[]).map(goalRecord);
+}
+
+async function getGoal(db: SupabaseClient, id: string): Promise<GoalRecord | null> {
+  const { data, error } = await db.from('goals').select(GOAL_SELECT).eq('id', id).maybeSingle();
+  throwIf(error);
+  return data ? goalRecord(data as unknown as GoalRow) : null;
+}
+
+async function insertGoal(db: SupabaseClient, userId: string, input: GoalWrite): Promise<GoalRecord> {
+  const id = crypto.randomUUID();
+  const { error } = await db.from('goals').insert({
+    id,
+    user_id: userId,
+    space_id: input.circleId,
+    title: input.title,
+    description: input.description,
+    result_kind: input.resultKind,
+    outcome: input.outcome,
+    target_value: input.targetValue,
+    current_value: input.currentValue,
+    unit: input.unit,
+    number_format: input.numberFormat,
+  });
+  throwIf(error);
+  const goal = await getGoal(db, id);
+  if (!goal) throw new TroveError('Goal not found');
+  return goal;
+}
+
+async function updateGoal(db: SupabaseClient, id: string, patch: GoalPatch): Promise<GoalRecord | null> {
+  const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.circleId !== undefined) row.space_id = patch.circleId;
+  if (patch.title !== undefined) row.title = patch.title;
+  if (patch.description !== undefined) row.description = patch.description;
+  if (patch.outcome !== undefined) row.outcome = patch.outcome;
+  if (patch.targetValue !== undefined) row.target_value = patch.targetValue;
+  if (patch.currentValue !== undefined) row.current_value = patch.currentValue;
+  if (patch.unit !== undefined) row.unit = patch.unit;
+  if (patch.numberFormat !== undefined) row.number_format = patch.numberFormat;
+  if (patch.achieved === true) row.achieved_at = new Date().toISOString();
+  if (patch.achieved === false) row.achieved_at = null;
+  const { error } = await db.from('goals').update(row).eq('id', id);
+  throwIf(error);
+  return getGoal(db, id);
+}
+
+async function setGoalProjects(db: SupabaseClient, goalId: string, projectIds: string[]): Promise<void> {
+  const { data, error } = await db.from('goal_projects').select('project_id').eq('goal_id', goalId);
+  throwIf(error);
+  const existing = new Set((data ?? []).map((row: { project_id: string }) => row.project_id));
+  const wanted = new Set(projectIds);
+  const remove = [...existing].filter((id) => !wanted.has(id));
+  const add = projectIds.filter((id) => !existing.has(id));
+  if (remove.length > 0) {
+    const { error: deleteError } = await db
+      .from('goal_projects')
+      .delete()
+      .eq('goal_id', goalId)
+      .in('project_id', remove);
+    throwIf(deleteError);
+  }
+  if (add.length > 0) {
+    const { error: insertError } = await db
+      .from('goal_projects')
+      .insert(add.map((projectId) => ({ goal_id: goalId, project_id: projectId })));
+    throwIf(insertError);
+  }
 }
 
 async function addInboxItem(
@@ -324,6 +455,75 @@ async function listAgentLog(db: SupabaseClient, taskId: string, limit: number): 
       created_at: record.created_at,
     };
   });
+}
+
+const SUBSTEP_SELECT =
+  'id, task_id, title, instruction, done, done_at, position, created_at, media:task_substep_media(id, path, media_type, created_at)';
+
+type SubstepRow = {
+  id: string;
+  task_id: string;
+  title: string;
+  instruction: string | null;
+  done: boolean;
+  done_at: string | null;
+  position: number;
+  created_at: string;
+  media: { id: string; path: string; media_type: string; created_at: string }[] | null;
+};
+
+async function toSubsteps(db: SupabaseClient, rows: SubstepRow[]): Promise<SubstepRecord[]> {
+  const paths = [...new Set(rows.flatMap((row) => (row.media ?? []).map((item) => item.path)))];
+  const urlByPath = new Map<string, string | null>();
+  if (paths.length > 0) {
+    const { data } = await db.storage.from('task-media').createSignedUrls(paths, 60 * 60);
+    for (const item of data ?? []) if (item.path) urlByPath.set(item.path, item.signedUrl);
+  }
+  return [...rows]
+    .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at))
+    .map((row) => ({
+      id: row.id,
+      task_id: row.task_id,
+      title: row.title,
+      instruction: row.instruction,
+      done: row.done,
+      done_at: row.done_at,
+      position: row.position,
+      media: [...(row.media ?? [])]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((item) => ({
+          id: item.id,
+          media_type: item.media_type === 'video' ? ('video' as const) : ('image' as const),
+          url: urlByPath.get(item.path) ?? null,
+        })),
+    }));
+}
+
+async function listSubsteps(db: SupabaseClient, taskId: string): Promise<SubstepRecord[]> {
+  const { data, error } = await db.from('task_substeps').select(SUBSTEP_SELECT).eq('task_id', taskId);
+  throwIf(error);
+  return toSubsteps(db, (data ?? []) as unknown as SubstepRow[]);
+}
+
+async function getSubstep(db: SupabaseClient, substepId: string): Promise<SubstepRecord | null> {
+  const { data, error } = await db.from('task_substeps').select(SUBSTEP_SELECT).eq('id', substepId).maybeSingle();
+  throwIf(error);
+  if (!data) return null;
+  const [step] = await toSubsteps(db, [data as unknown as SubstepRow]);
+  return step ?? null;
+}
+
+async function setSubstepDone(db: SupabaseClient, substepId: string, done: boolean): Promise<SubstepRecord | null> {
+  const { data, error } = await db
+    .from('task_substeps')
+    .update({ done })
+    .eq('id', substepId)
+    .select(SUBSTEP_SELECT)
+    .maybeSingle();
+  throwIf(error);
+  if (!data) return null;
+  const [step] = await toSubsteps(db, [data as unknown as SubstepRow]);
+  return step ?? null;
 }
 
 async function findByExternalId(
@@ -790,6 +990,8 @@ function toTask(row: TaskRow): TaskRecord {
     next_occurrence_at: row.next_occurrence_at ?? null,
     latest_handoff: readLatestHandoff(row.latest_handoff),
     agent_log_count: readLogCount(row.agent_log_entries),
+    substep_count: row.substep_count ?? 0,
+    substep_done_count: row.substep_done_count ?? 0,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

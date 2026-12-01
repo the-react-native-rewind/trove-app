@@ -17,6 +17,8 @@ import { fullBleedMediaCorners, TaskMediaStrip } from './TaskMediaStrip';
 import { AvatarStack } from './ui/Avatar';
 import { InProgressTag, SpaceTag } from './ui/Indicators';
 import { Text } from './ui/Text';
+import { SubstepProgress } from './Substeps';
+import { substepProgressLabel } from '@/lib/substeps';
 
 type TaskCardProps = {
   task: TaskWithRefs;
@@ -115,6 +117,7 @@ export function TaskCard({
     inProgress ? 'In progress' : null,
     assigneeNames ? `Assigned to ${assigneeNames}` : null,
     repeats,
+    substepProgressLabel(task),
     handoffNote ? `${handoffName}: ${handoffNote}` : null,
   ]
     .filter(Boolean)
@@ -206,6 +209,7 @@ export function TaskCard({
         {(due ||
           task.assignees.length > 0 ||
           repeats ||
+          (task.substep_count ?? 0) > 0 ||
           showProgress ||
           task.project ||
           untouched ||
@@ -254,6 +258,7 @@ export function TaskCard({
                 </View>
               ) : null}
               {showProgress ? <InProgressTag reserveHeight={PROGRESS_TAG_HEIGHT} /> : null}
+              <SubstepProgress task={task} />
               {repeats ? (
                 <View style={styles.dueWrap}>
                   <Ionicons name="repeat" size={13} color={colors.inkFaint} />

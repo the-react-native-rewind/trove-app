@@ -1,6 +1,6 @@
 /**
- * Goals: the few results a person is working towards, kept away from the
- * day-to-day of circles and actions.
+ * Goals: the few results a circle is working towards. Each goal lives in a
+ * circle, in a Goals tab beside its Actions and Projects.
  *
  * Every goal names one result, and the shape of that result is the point of
  * the feature. A goal you cannot check is a wish, so Trove only accepts two
@@ -63,12 +63,28 @@ export type Goal = {
   numberFormat: GoalNumberFormat;
   achievedAt: string | null;
   createdAt: string;
+  /**
+   * The circle the goal belongs to. Null only for a goal saved by an old
+   * client before the database filed it, which no longer happens.
+   */
+  spaceId: string | null;
   /** Projects tied to this goal. Empty until something is linked. */
   projects: GoalProject[];
 };
 
-/** The sidebar entry, alongside TODAY_VIEW_ID and the circles. */
-export const GOALS_VIEW_ID = 'goals';
+/** A circle's goals, in list order (open first, newest first). */
+export function goalsInCircle(goals: readonly Goal[], spaceId: string): Goal[] {
+  return sortGoals(goals.filter((goal) => goal.spaceId === spaceId));
+}
+
+/** Only the projects a goal in this circle can be tied to: the circle's own. */
+export function linkableProjects<T extends { spaceId: string }>(
+  projects: readonly T[],
+  spaceId: string | null,
+): T[] {
+  if (!spaceId) return [...projects];
+  return projects.filter((project) => project.spaceId === spaceId);
+}
 
 export const GOAL_TITLE_MAX = 200;
 export const GOAL_OUTCOME_MAX = 500;

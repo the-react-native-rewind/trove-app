@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Attachment } from '@/data/attachments';
+import { substepProgressLabel } from '@/lib/substeps';
 import { dueBand, isDuePressing, normalizeStatus } from '@/lib/board';
 import { cardNotes, isStale, isUntouched, staleLabel, untouchedLabel } from '@/lib/desk';
 import { formatDueDate } from '@/lib/format';
@@ -13,6 +14,7 @@ import { Avatar } from '../ui/Avatar';
 import { InProgressTag, SpaceTag } from '../ui/Indicators';
 import { UntouchedTag } from '../ui/UntouchedTag';
 import { Text } from '../ui/Text';
+import { SubstepProgress } from '../Substeps';
 
 const STATUS_LABELS: { key: string; label: string }[] = [
   { key: 'todo', label: 'Not started' },
@@ -92,6 +94,7 @@ export function DeskCard({
       : 'Unassigned',
     due ? `Due ${due}` : null,
     repeats ? 'Repeats' : null,
+    substepProgressLabel(task),
     stale ? `No updates for ${staleLabel(task, now).replace('Quiet ', '')}` : null,
     untouched ? `Not started, ${untouchedLabel(task, now)}` : null,
   ]
@@ -205,6 +208,8 @@ export function DeskCard({
                 <Text style={[styles.small, { color: dueInk }]}>{due}</Text>
               </View>
             ) : null}
+
+            <SubstepProgress task={task} textStyle={styles.small} iconSize={12} />
 
             {repeats ? (
               <View style={styles.metaItem} accessibilityLabel="Repeats">

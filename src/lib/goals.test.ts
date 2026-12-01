@@ -12,6 +12,8 @@ import {
   patchGoal,
   sortGoals,
   withoutGoal,
+  goalsInCircle,
+  linkableProjects,
   type Goal,
 } from './goals';
 
@@ -28,6 +30,7 @@ function goal(id: string, patch: Partial<Goal> = {}): Goal {
     numberFormat: 'plain',
     achievedAt: null,
     createdAt: '2026-11-01T00:00:00.000Z',
+    spaceId: 'circle-a',
     projects: [],
     ...patch,
   };
@@ -140,4 +143,30 @@ test('figures group in thousands and keep any part of a number', () => {
   assert.equal(formatGoalAmount(40, 'percent', 'ignored'), '40%');
   // A symbol with stray spacing still sits flush against the figure.
   assert.equal(formatGoalAmount(5, 'currency', ' € '), '€5');
+});
+
+test('a circle shows only its own goals, open first', () => {
+  const goals = [
+    goal('a-old', { createdAt: '2026-11-01T00:00:00.000Z' }),
+    goal('b-other', { spaceId: 'circle-b' }),
+    goal('a-reached', { createdAt: '2026-11-05T00:00:00.000Z', achievedAt: '2026-11-06T00:00:00.000Z' }),
+    goal('a-new', { createdAt: '2026-11-03T00:00:00.000Z' }),
+    goal('no-circle', { spaceId: null }),
+  ];
+  assert.deepEqual(
+    goalsInCircle(goals, 'circle-a').map((item) => item.id),
+    ['a-new', 'a-old', 'a-reached'],
+  );
+  assert.deepEqual(goalsInCircle(goals, 'circle-b').map((item) => item.id), ['b-other']);
+  assert.deepEqual(goalsInCircle(goals, 'circle-c'), []);
+});
+
+test('a goal links only projects from its own circle', () => {
+  const projects = [
+    { id: 'p1', spaceId: 'circle-a' },
+    { id: 'p2', spaceId: 'circle-b' },
+    { id: 'p3', spaceId: 'circle-a' },
+  ];
+  assert.deepEqual(linkableProjects(projects, 'circle-a').map((p) => p.id), ['p1', 'p3']);
+  assert.deepEqual(linkableProjects(projects, null).map((p) => p.id), ['p1', 'p2', 'p3']);
 });

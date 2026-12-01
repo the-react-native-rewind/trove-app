@@ -89,6 +89,8 @@ export const MCP_TOOL_NAMES = [
   'add_agent_log_entry',
   'list_agent_log',
   'get_task',
+  'list_substeps',
+  'check_substep',
   'move_task',
   'add_task_attachment',
   'list_members',
@@ -108,6 +110,9 @@ export const MCP_TOOL_NAMES = [
   'dismiss_today_suggestion',
   'convert_today_item_to_task',
   'add_inbox_item',
+  'list_goals',
+  'create_goal',
+  'update_goal',
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -140,7 +145,11 @@ export const toolDescriptions: Record<McpToolName, string> = {
   list_agent_log:
     'Read a task\'s agent log, newest first. Anyone who can see the task can read it. limit defaults to 20 and cannot exceed 100.',
   get_task:
-    'Get one task by id, including latest_handoff, agent_log_count, and the last 5 agent log entries, newest first.',
+    'Get one task by id, including latest_handoff, agent_log_count, the last 5 agent log entries (newest first), and its sub-steps in order.',
+  list_substeps:
+    'List the sub-steps of one task, in order. A sub-step is one item of the task\'s checklist: title, done, an optional instruction (how to do it), and optional photos or videos (media, each with a signed url valid for one hour). Anyone who can see the task can read them. substep_count and substep_done_count on every task say how many there are and how many are ticked. When a repeating task comes back, its sub-steps come back unticked. Sub-steps are not the same as Today routines.',
+  check_substep:
+    'Tick or untick one sub-step. Pass substep_id (from list_substeps or get_task) and done (true to tick, false to untick; defaults to true). The caller must be able to edit the task (owner, admin, or member). Ticking every sub-step does not complete the task; use complete_task for that. Returns the sub-step and the task\'s new substep_done_count.',
   move_task:
     'Move a task from one circle to another, including from the personal circle into a shared circle. The caller must be able to edit the task where it is now, and must be a member of the destination (a viewer of the destination may still receive it). People who are not members of the destination are unassigned. People who are stay assigned. Tags from the old circle are removed. Photos and videos stay in the original circle and are not moved. Pass circle_id, circle_name, or personal: true.',
   add_task_attachment:
@@ -179,6 +188,12 @@ export const toolDescriptions: Record<McpToolName, string> = {
     'Turn one plain Today line into an action. The app calls this Make it an action. Pass the line id and a circle (circle_id, circle_name, or personal: true). Creates a to-do in that circle, assigned to the caller, and links the existing line to it. The line keeps its day, its place, and whether it is ticked. Task lines and repeating lines are refused. Viewers cannot add an action. A title longer than 300 characters is refused.',
   add_inbox_item:
     'Drop a line into the signed-in person\'s private Inbox for them to triage later. This is the way for a connected tool to surface something without creating an action: the person decides whether to send it into Trove (turn it into an action in a circle) or dismiss it. Do not use this to do work or to complete anything — the Inbox is a capture surface, never a to-do list. text is the line (1 to 4000 characters), in the person\'s own terms. source is an optional short tag for where it came from (for example your tool or app name, up to 60 characters) and is shown next to the line. Returns the new line id. The Inbox is private and is never shared with a circle.',
+  list_goals:
+    'List the goals in one circle (beta). A goal belongs to a circle and sits in its Goals tab, after Actions and Projects. Name the circle with circle_id, circle_name, or personal: true. Every member of the circle can read its goals. Each goal has circle_id, a result in one of two shapes (result_kind outcome: a written line that is either true or not; result_kind number: target_value to reach and current_value, with unit and number_format plain, currency, or percent), achieved_at (null while open), created_by, and project_ids (projects in the same circle that serve it). Open goals come first, newest first, then reached ones. Goals have no due date by design; put any deadline in the title or description.',
+  create_goal:
+    'Create a goal in a circle (beta). Name the circle with circle_id, circle_name, or personal: true. Owners, admins, and members can add goals; viewers cannot. title is required (up to 200 characters). Give exactly one result: outcome (a written line, up to 500 characters) for a written goal, or target_value (above zero) for a counted goal, with optional current_value (defaults to 0), unit (up to 40 characters: a trailing word like paying users, or the symbol for currency), and number_format (plain, currency, or percent; defaults to plain). description is the optional why (up to 4000 characters). project_ids optionally ties projects from the same circle to it. Goals have no due date; put any deadline in the title or description. Returns the goal, including its id and circle_id.',
+  update_goal:
+    'Change one goal (beta). Pass goal_id from list_goals. Any field you pass is replaced: title, description (null clears it), outcome (written goals), target_value, current_value, unit, number_format (counted goals). reached: true marks it reached, false puts it back in play. circle_id moves it to another circle you can write in; links to projects outside the new circle are dropped. project_ids replaces the full list of linked projects, which must be in the goal\'s circle; an empty list unlinks them all. Owners, admins, and members of the goal\'s circle can update it; viewers cannot.',
 };
 
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';
@@ -274,8 +289,29 @@ export type TaskRecord = {
   agent_log_count: number;
   /** Null when the action is in the circle list and not in a project. */
   project_id: string | null;
+  /** How many sub-steps the task has, and how many are ticked. */
+  substep_count?: number;
+  substep_done_count?: number;
   created_at: string;
   updated_at: string;
+};
+
+export type SubstepMediaRecord = {
+  id: string;
+  media_type: 'image' | 'video';
+  /** Signed URL, valid for one hour, or null when it could not be signed. */
+  url: string | null;
+};
+
+export type SubstepRecord = {
+  id: string;
+  task_id: string;
+  title: string;
+  instruction: string | null;
+  done: boolean;
+  done_at: string | null;
+  position: number;
+  media: SubstepMediaRecord[];
 };
 
 export type TaskFilter = {
@@ -301,6 +337,50 @@ export type ProjectRecord = {
   updated_at: string;
   /** People limited to this project. Empty does not mean the project is private. */
   member_ids: string[];
+};
+
+export type GoalNumberFormat = 'plain' | 'currency' | 'percent';
+
+export type GoalRecord = {
+  id: string;
+  circle_id: string | null;
+  title: string;
+  description: string | null;
+  result_kind: 'outcome' | 'number';
+  outcome: string | null;
+  target_value: number | null;
+  current_value: number;
+  unit: string | null;
+  number_format: GoalNumberFormat;
+  achieved_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  project_ids: string[];
+};
+
+export type GoalWrite = {
+  circleId: string;
+  title: string;
+  description: string | null;
+  resultKind: 'outcome' | 'number';
+  outcome: string | null;
+  targetValue: number | null;
+  currentValue: number;
+  unit: string | null;
+  numberFormat: GoalNumberFormat;
+};
+
+export type GoalPatch = {
+  circleId?: string;
+  title?: string;
+  description?: string | null;
+  outcome?: string;
+  targetValue?: number;
+  currentValue?: number;
+  unit?: string | null;
+  numberFormat?: GoalNumberFormat;
+  achieved?: boolean;
 };
 
 export type ProjectWrite = {
@@ -452,6 +532,12 @@ export interface TroveStore {
   addAgentLogEntry(taskId: string, body: string): Promise<AgentLogEntry>;
   /** Newest first. */
   listAgentLog(taskId: string, limit: number): Promise<AgentLogEntry[]>;
+  /** Sub-steps of one task, in order. */
+  listSubsteps(taskId: string): Promise<SubstepRecord[]>;
+  /** One sub-step by id, or null when the caller cannot see it. */
+  getSubstep(substepId: string): Promise<SubstepRecord | null>;
+  /** Tick or untick. Returns the updated row, or null when RLS refused it. */
+  setSubstepDone(substepId: string, done: boolean): Promise<SubstepRecord | null>;
   findByExternalId(externalId: string): Promise<TaskRecord | null>;
   insertTask(input: TaskWrite): Promise<TaskRecord>;
   updateTask(id: string, patch: TaskPatch): Promise<TaskRecord | null>;
@@ -534,6 +620,12 @@ export interface TroveStore {
   convertTodayItem(input: { itemId: string; circleId: string }): Promise<{ task: TaskRecord; item: TodayEntry }>;
   /** Append a line to the caller's private Inbox. Returns the new line id. */
   addInboxItem(input: { text: string; source: string | null }): Promise<string>;
+  /** Goals in one circle, or every goal the caller can see when circleId is omitted. */
+  listGoals(filter?: { circleId?: string }): Promise<GoalRecord[]>;
+  insertGoal(input: GoalWrite): Promise<GoalRecord>;
+  updateGoal(id: string, patch: GoalPatch): Promise<GoalRecord | null>;
+  /** Replace the projects tied to a goal. The handler has checked they are in its circle. */
+  setGoalProjects(goalId: string, projectIds: string[]): Promise<void>;
 }
 
 export type ToolResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -1030,12 +1122,58 @@ export async function listAgentLog(
 export async function getTask(
   store: TroveStore,
   input: { task_id: string },
-): Promise<ToolResult<{ task: TaskRecord & { agent_log: AgentLogEntry[] } }>> {
+): Promise<ToolResult<{ task: TaskRecord & { agent_log: AgentLogEntry[]; substeps: SubstepRecord[] } }>> {
   try {
     const task = await store.getTask(input.task_id);
     if (!task) return { ok: false, error: 'Task not found' };
-    const agent_log = await store.listAgentLog(task.id, 5);
-    return { ok: true, data: { task: { ...task, agent_log } } };
+    const [agent_log, substeps] = await Promise.all([
+      store.listAgentLog(task.id, 5),
+      store.listSubsteps(task.id),
+    ]);
+    return { ok: true, data: { task: { ...task, agent_log, substeps } } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function listSubsteps(
+  store: TroveStore,
+  input: { task_id: string },
+): Promise<ToolResult<{ substeps: SubstepRecord[] }>> {
+  try {
+    const task = await store.getTask(input.task_id);
+    if (!task) return { ok: false, error: 'Task not found' };
+    const substeps = await store.listSubsteps(task.id);
+    return { ok: true, data: { substeps } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function checkSubstep(
+  store: TroveStore,
+  input: { substep_id: string; done?: boolean },
+): Promise<ToolResult<{ substep: SubstepRecord; substep_count: number; substep_done_count: number }>> {
+  try {
+    const step = await store.getSubstep(input.substep_id);
+    if (!step) return { ok: false, error: 'Sub-step not found' };
+    const task = await store.getTask(step.task_id);
+    if (!task) return { ok: false, error: 'Sub-step not found' };
+    const circles = await store.listCircles();
+    const circle = circles.find((item) => item.id === task.circle_id);
+    if (!canWrite(circle?.role)) return { ok: false, error: "You can't edit this task" };
+    const done = input.done ?? true;
+    const updated = step.done === done ? step : await store.setSubstepDone(step.id, done);
+    if (!updated) return { ok: false, error: "You can't edit this task" };
+    const steps = await store.listSubsteps(task.id);
+    return {
+      ok: true,
+      data: {
+        substep: updated,
+        substep_count: steps.length,
+        substep_done_count: steps.filter((item) => item.done).length,
+      },
+    };
   } catch (error) {
     return fail(error);
   }
@@ -2403,4 +2541,289 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   let text = '';
   for (let index = 0; index < length; index += 1) text += String.fromCharCode(bytes[start + index] ?? 0);
   return text;
+}
+
+// ---------------------------------------------------------------------------
+// Goals (beta). Each goal lives in a circle.
+
+const GOAL_TITLE_MAX = 200;
+const GOAL_OUTCOME_MAX = 500;
+const GOAL_DESCRIPTION_MAX = 4000;
+const GOAL_UNIT_MAX = 40;
+const GOAL_NUMBER_FORMATS: readonly GoalNumberFormat[] = ['plain', 'currency', 'percent'];
+
+function goalText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function goalNumber(value: unknown, field: string, allowZero: boolean): number | { error: string } {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return { error: `${field} must be a number.` };
+  if (value < 0 || (!allowZero && value === 0)) {
+    return { error: allowZero ? `${field} cannot be negative.` : `${field} must be above zero.` };
+  }
+  return Math.round(value * 100) / 100;
+}
+
+/** Open goals first, newest first, then the reached ones. Same order as the app. */
+export function sortGoalRecords(goals: readonly GoalRecord[]): GoalRecord[] {
+  return [...goals].sort((a, b) => {
+    const reached = Number(a.achieved_at !== null) - Number(b.achieved_at !== null);
+    if (reached !== 0) return reached;
+    return b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id);
+  });
+}
+
+async function goalProjectIds(
+  store: TroveStore,
+  circleId: string,
+  projectIds: string[] | undefined,
+): Promise<string[] | { error: string } | undefined> {
+  if (projectIds === undefined) return undefined;
+  if (projectIds.length === 0) return [];
+  const projects = await store.listProjects({ circleId, includeArchived: true });
+  const ids: string[] = [];
+  for (const id of projectIds) {
+    if (!isUuid(id)) return { error: 'project_ids must be uuids.' };
+    if (!projects.some((project) => project.id === id)) {
+      return { error: 'A goal can only be tied to projects in its own circle.' };
+    }
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+export async function listGoals(
+  store: TroveStore,
+  input: CircleTarget,
+): Promise<ToolResult<{ goals: GoalRecord[] }>> {
+  try {
+    const circles = await store.listCircles();
+    const circle = resolveCircle(circles, input, 'required');
+    if ('error' in circle) return { ok: false, error: circle.error };
+    const goals = await store.listGoals({ circleId: circle.id });
+    return { ok: true, data: { goals: sortGoalRecords(goals) } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export type CreateGoalInput = CircleTarget & {
+  title?: string;
+  description?: string | null;
+  outcome?: string | null;
+  target_value?: number | null;
+  current_value?: number | null;
+  unit?: string | null;
+  number_format?: string | null;
+  project_ids?: string[];
+};
+
+export async function createGoal(
+  store: TroveStore,
+  input: CreateGoalInput,
+): Promise<ToolResult<{ goal: GoalRecord }>> {
+  try {
+    const circles = await store.listCircles();
+    const circle = resolveCircle(circles, input, 'required');
+    if ('error' in circle) return { ok: false, error: circle.error };
+    if (!canWrite(circle.role)) return { ok: false, error: 'You cannot add a goal in this circle' };
+
+    const title = goalText(input.title ?? '');
+    if (!title) return { ok: false, error: 'Give the goal a title.' };
+    if (title.length > GOAL_TITLE_MAX) {
+      return { ok: false, error: `Title must be ${GOAL_TITLE_MAX} characters or fewer.` };
+    }
+    const description = goalText(input.description ?? '') || null;
+    if (description && description.length > GOAL_DESCRIPTION_MAX) {
+      return { ok: false, error: `Description must be ${GOAL_DESCRIPTION_MAX} characters or fewer.` };
+    }
+
+    const hasOutcome = Boolean(goalText(input.outcome ?? ''));
+    const hasTarget = input.target_value !== undefined && input.target_value !== null;
+    if (hasOutcome === hasTarget) {
+      return {
+        ok: false,
+        error: 'Give exactly one result: outcome for a written goal, or target_value for a counted one.',
+      };
+    }
+
+    let write: GoalWrite;
+    if (hasOutcome) {
+      const outcome = goalText(input.outcome ?? '');
+      if (outcome.length > GOAL_OUTCOME_MAX) {
+        return { ok: false, error: `Outcome must be ${GOAL_OUTCOME_MAX} characters or fewer.` };
+      }
+      write = {
+        circleId: circle.id,
+        title,
+        description,
+        resultKind: 'outcome',
+        outcome,
+        targetValue: null,
+        currentValue: 0,
+        unit: null,
+        numberFormat: 'plain',
+      };
+    } else {
+      const target = goalNumber(input.target_value, 'target_value', false);
+      if (isFieldError(target)) return { ok: false, error: target.error };
+      const current =
+        input.current_value === undefined || input.current_value === null
+          ? 0
+          : goalNumber(input.current_value, 'current_value', true);
+      if (isFieldError(current)) return { ok: false, error: current.error };
+      const format = (input.number_format ?? 'plain') as GoalNumberFormat;
+      if (!GOAL_NUMBER_FORMATS.includes(format)) {
+        return { ok: false, error: 'number_format must be plain, currency, or percent.' };
+      }
+      const unit = format === 'percent' ? null : goalText(input.unit ?? '') || null;
+      if (unit && unit.length > GOAL_UNIT_MAX) {
+        return { ok: false, error: `Unit must be ${GOAL_UNIT_MAX} characters or fewer.` };
+      }
+      write = {
+        circleId: circle.id,
+        title,
+        description,
+        resultKind: 'number',
+        outcome: null,
+        targetValue: target,
+        currentValue: current,
+        unit,
+        numberFormat: format,
+      };
+    }
+
+    const projectIds = await goalProjectIds(store, circle.id, input.project_ids);
+    if (projectIds && isFieldError(projectIds)) return { ok: false, error: projectIds.error };
+
+    const created = await store.insertGoal(write);
+    if (projectIds && projectIds.length > 0) {
+      await store.setGoalProjects(created.id, projectIds);
+      return { ok: true, data: { goal: { ...created, project_ids: projectIds } } };
+    }
+    return { ok: true, data: { goal: created } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export type UpdateGoalInput = {
+  goal_id: string;
+  circle_id?: string;
+  title?: string;
+  description?: string | null;
+  outcome?: string;
+  target_value?: number;
+  current_value?: number;
+  unit?: string | null;
+  number_format?: string;
+  reached?: boolean;
+  project_ids?: string[];
+};
+
+export async function updateGoal(
+  store: TroveStore,
+  input: UpdateGoalInput,
+): Promise<ToolResult<{ goal: GoalRecord }>> {
+  try {
+    if (!isUuid(input.goal_id)) return { ok: false, error: 'goal_id must be a uuid.' };
+    const goals = await store.listGoals();
+    const goal = goals.find((item) => item.id === input.goal_id);
+    if (!goal) return { ok: false, error: 'Goal not found' };
+    const circles = await store.listCircles();
+    const current = circles.find((circle) => circle.id === goal.circle_id);
+    if (!canWrite(current?.role)) return { ok: false, error: 'You cannot change goals in this circle' };
+
+    const patch: GoalPatch = {};
+    let circleId = goal.circle_id ?? '';
+    if (input.circle_id !== undefined && input.circle_id !== goal.circle_id) {
+      const target = circles.find((circle) => circle.id === input.circle_id);
+      if (!target) return { ok: false, error: 'Circle not found' };
+      if (!canWrite(target.role)) return { ok: false, error: 'You cannot add a goal in that circle' };
+      patch.circleId = target.id;
+      circleId = target.id;
+    }
+    if (input.title !== undefined) {
+      const title = goalText(input.title);
+      if (!title) return { ok: false, error: 'Give the goal a title.' };
+      if (title.length > GOAL_TITLE_MAX) {
+        return { ok: false, error: `Title must be ${GOAL_TITLE_MAX} characters or fewer.` };
+      }
+      patch.title = title;
+    }
+    if (input.description !== undefined) {
+      const description = goalText(input.description ?? '') || null;
+      if (description && description.length > GOAL_DESCRIPTION_MAX) {
+        return { ok: false, error: `Description must be ${GOAL_DESCRIPTION_MAX} characters or fewer.` };
+      }
+      patch.description = description;
+    }
+    const counted = goal.result_kind === 'number';
+    if (input.outcome !== undefined) {
+      if (counted) return { ok: false, error: 'This is a counted goal. Change target_value or current_value instead.' };
+      const outcome = goalText(input.outcome);
+      if (!outcome) return { ok: false, error: 'Write what will be true when the goal is reached.' };
+      if (outcome.length > GOAL_OUTCOME_MAX) {
+        return { ok: false, error: `Outcome must be ${GOAL_OUTCOME_MAX} characters or fewer.` };
+      }
+      patch.outcome = outcome;
+    }
+    const numberFields =
+      input.target_value !== undefined ||
+      input.current_value !== undefined ||
+      input.unit !== undefined ||
+      input.number_format !== undefined;
+    if (numberFields && !counted) {
+      return { ok: false, error: 'This is a written goal. Change outcome instead.' };
+    }
+    if (input.target_value !== undefined) {
+      const target = goalNumber(input.target_value, 'target_value', false);
+      if (isFieldError(target)) return { ok: false, error: target.error };
+      patch.targetValue = target;
+    }
+    if (input.current_value !== undefined) {
+      const value = goalNumber(input.current_value, 'current_value', true);
+      if (isFieldError(value)) return { ok: false, error: value.error };
+      patch.currentValue = value;
+    }
+    if (input.number_format !== undefined) {
+      const format = input.number_format as GoalNumberFormat;
+      if (!GOAL_NUMBER_FORMATS.includes(format)) {
+        return { ok: false, error: 'number_format must be plain, currency, or percent.' };
+      }
+      patch.numberFormat = format;
+      if (format === 'percent') patch.unit = null;
+    }
+    if (input.unit !== undefined && patch.numberFormat !== 'percent') {
+      const unit = goalText(input.unit ?? '') || null;
+      if (unit && unit.length > GOAL_UNIT_MAX) {
+        return { ok: false, error: `Unit must be ${GOAL_UNIT_MAX} characters or fewer.` };
+      }
+      patch.unit = unit;
+    }
+    if (input.reached !== undefined) patch.achieved = input.reached;
+
+    let projectIds = await goalProjectIds(store, circleId, input.project_ids);
+    if (projectIds && isFieldError(projectIds)) return { ok: false, error: projectIds.error };
+    if (projectIds === undefined && patch.circleId) {
+      // Moving circles keeps only links to projects that belong to the new one.
+      const inNew = await store.listProjects({ circleId, includeArchived: true });
+      const kept = goal.project_ids.filter((id) => inNew.some((project) => project.id === id));
+      if (kept.length !== goal.project_ids.length) projectIds = kept;
+    }
+
+    if (Object.keys(patch).length === 0 && projectIds === undefined) {
+      return { ok: false, error: 'Nothing to update' };
+    }
+    let updated: GoalRecord | null = goal;
+    if (Object.keys(patch).length > 0) updated = await store.updateGoal(goal.id, patch);
+    if (!updated) return { ok: false, error: 'Goal not found' };
+    if (projectIds !== undefined) {
+      await store.setGoalProjects(goal.id, projectIds as string[]);
+      updated = { ...updated, project_ids: projectIds as string[] };
+    }
+    return { ok: true, data: { goal: updated } };
+  } catch (error) {
+    return fail(error);
+  }
 }
