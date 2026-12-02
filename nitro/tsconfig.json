@@ -1,20 +1,11 @@
 {
   "extends": "nitro-ui-cli/tsconfig.json",
   "compilerOptions": {
-    // The mirrored Trove logic in src/core was written for Expo's tsconfig.
+    // The logic under src/lib, src/data and src/providers came from the Expo
+    // app, which does not use `import type` consistently.
     "verbatimModuleSyntax": false,
-    "allowImportingTsExtensions": true,
     "paths": {
-      // Trove's shared logic, mirrored from ../src by scripts/sync-core.ts.
-      "@/*": ["./src/core/*"],
-      // NitroUI-only code.
-      "~/*": ["./src/*"],
-      // Native packages the shared logic imports, replaced by NitroUI-backed shims.
-      "react-native": ["./src/shims/react-native.ts"],
-      "react-native-url-polyfill/auto": ["./src/shims/empty.ts"],
-      "@react-native-async-storage/async-storage": ["./src/shims/async-storage.ts"],
-      "expo-crypto": ["./src/shims/expo-crypto.ts"],
-      "expo-linking": ["./src/shims/expo-linking.ts"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"]

@@ -1,0 +1,122 @@
+import {
+  AnimationCurve,
+  GestureRecognizerState,
+  LongPressGestureRecognizer,
+  TapGestureRecognizer,
+  View,
+} from 'nitro-ui-renderer'
+import { createContext, useContext, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
+
+type ViewProps = ComponentProps<typeof View>
+
+export type PressableProps = {
+  children?: ReactNode
+  onPress?: () => void
+  /** Fires after a half-second hold. The tap that would follow is swallowed. */
+  onLongPress?: () => void
+  disabled?: boolean
+  /** How the view responds to a finger: dim (default), or nothing. */
+  feedback?: 'dim' | 'none'
+  layout?: ViewProps['layout']
+  style?: ViewProps['style']
+  ref?: ViewProps['ref']
+}
+
+// A tap inside nested pressables reaches every one of them: NitroUI's
+// recognizers do not stop at the innermost view. Each recognizer calls into
+// JavaScript separately while the touch is delivered, so the candidates are
+// collected until that delivery is over and only the innermost one runs.
+const DepthContext = createContext(0)
+let pending: { depth: number; run: () => void } | undefined
+
+function claimTap(depth: number, run: () => void) {
+  if (pending === undefined) {
+    setTimeout(() => {
+      const winner = pending
+      pending = undefined
+      winner?.run()
+    }, 0)
+  }
+  if (pending === undefined || depth > pending.depth) pending = { depth, run }
+}
+
+const PRESSED_OPACITY = 0.55
+
+/**
+ * A view that responds to taps and long presses.
+ *
+ * NitroUI has no Pressable: touch is handled by gesture recognizers. Pressed
+ * feedback animates natively on the view, so it costs no re-render.
+ */
+export function Pressable({
+  children,
+  onPress,
+  onLongPress,
+  disabled = false,
+  feedback = 'dim',
+  layout,
+  style,
+  ref,
+}: PressableProps) {
+  const depth = useContext(DepthContext) + 1
+  // Opacity the view rests at, to return to after the pressed dim.
+  const resting = typeof style?.opacity === 'number' ? style.opacity : 1
+  const latest = useRef({ onPress, onLongPress, disabled, feedback, resting })
+  latest.current = { onPress, onLongPress, disabled, feedback, resting }
+
+  const hasLongPress = onLongPress !== undefined
+  const recognizers = useMemo(() => {
+    let heldLong = false
+
+    const tap = new TapGestureRecognizer()
+    tap.onTap = () => {
+      if (latest.current.disabled) return
+      if (heldLong) {
+        heldLong = false
+        return
+      }
+      claimTap(depth, () => latest.current.onPress?.())
+    }
+
+    // A zero-length long press reports finger down and finger up.
+    const touch = new LongPressGestureRecognizer()
+    touch.minimumPressDuration = 0
+    touch.onLongPress = (recognizer, view) => {
+      const { disabled: isDisabled, feedback: currentFeedback, resting: restingOpacity } = latest.current
+      if (isDisabled || currentFeedback === 'none') return
+      if (recognizer.state === GestureRecognizerState.Began) {
+        heldLong = false
+        view.animate(0.08, AnimationCurve.EaseOut, () => {
+          view.opacity = restingOpacity * PRESSED_OPACITY
+        }).startAnimation()
+      } else if (
+        recognizer.state === GestureRecognizerState.Ended ||
+        recognizer.state === GestureRecognizerState.Cancelled ||
+        recognizer.state === GestureRecognizerState.Failed
+      ) {
+        view.animate(0.18, AnimationCurve.EaseOut, () => {
+          view.opacity = restingOpacity
+        }).startAnimation()
+      }
+    }
+
+    if (!hasLongPress) return [tap, touch]
+
+    const hold = new LongPressGestureRecognizer()
+    hold.minimumPressDuration = 0.45
+    hold.onLongPress = (recognizer) => {
+      if (recognizer.state !== GestureRecognizerState.Began || latest.current.disabled) return
+      heldLong = true
+      latest.current.onLongPress?.()
+    }
+    return [tap, touch, hold]
+  }, [depth, hasLongPress])
+
+  return (
+    <DepthContext.Provider value={depth}>
+      <View ref={ref} gestureRecognizers={recognizers} layout={layout} style={style}>
+        {children}
+      </View>
+    </DepthContext.Provider>
+  )
+}

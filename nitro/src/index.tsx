@@ -3,6 +3,6 @@ import './globals'
 
 import { registerApp } from 'nitro-ui-renderer'
 
-import { SpikeApp } from './spike/SpikeApp'
+import { App } from './App'
 
-registerApp(SpikeApp)
+registerApp(App)

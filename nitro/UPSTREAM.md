@@ -51,3 +51,28 @@ Each lives in `Modules/` with no Trove-specific code.
 
 - `Crypto`: `randomUUID`, `getRandomBytes`, `sha256`. Swift (CryptoKit,
   Security) and Kotlin (`java.security`).
+
+## Found while building the component kit
+
+| Finding | Detail |
+|---|---|
+| Nested gesture recognizers all fire | A tap on a view inside another tappable view calls both `onTap` handlers, in separate JS calls. `src/ui/Pressable.tsx` collects candidates for one timer tick and runs only the innermost. Related: draft PR #645 |
+| Resetting the stack under an open sheet crashes (Android) | `CommonActions.reset` while a `presentation: 'modal'` screen is showing throws `IllegalStateException: Cannot show Fragment attached to a different FragmentManager` from `HybridNavigationStack.updateScreens`. Worked around in `src/nav/navigation.ts` by popping first |
+| `view.opacity` read inside a gesture callback is unreliable | Reading it at touch-down to restore later left views stuck dimmed. The kit now derives the resting opacity from props |
+| Stale Kotlin incremental cache after adding a module that uses `Callback` | First build after adding a module with a callback parameter failed with "Unresolved reference 'Callback'" in the generated code. Deleting `.nitro/android/runtime-build/kotlin` fixed it |
+| A view animated on every frame blocks Android UI automation | `uiautomator dump` never sees the app as idle while a `requestAnimationFrame` loop moves a view (the kit's `Spinner`). A native activity indicator (draft PR #689) would avoid this |
+| Uncontrolled `TextInput` needs care to control | Keys arrive faster than React re-renders, so writing `value` back with `setText` clobbers newer typing. `src/ui/Input.tsx` tracks edits the parent has not acknowledged yet |
+| No secure text entry | `src/ui/Input.tsx` masks in `onBeforeTextChange` and keeps the real text in JS. PR #924 |
+| `clearTimeout(undefined)` throws | Issue #903 |
+
+## Modules written here that could go upstream (continued)
+
+- `AppState`: current state and a change listener.
+- `Haptics`: impact, notification, selection.
+- `Dialog`: native alert with buttons, resolving to the pressed index.
+- `Clipboard`: get and set text.
+- `Share`: the system share sheet for text.
+- `src/platform/WebSocket.ts`: a WHATWG-shaped WebSocket over `nitro-networking`.
+
+The Swift halves of all six modules are written but have never been compiled:
+this machine cannot build NitroUI for iOS (it needs Xcode 27).

@@ -1,16 +1,30 @@
 // Must be the first import of the entry file. Installs the globals Trove's
-// shared logic and its dependencies expect, before any of them evaluate.
+// logic and its dependencies expect, before any of them evaluate.
 
 // Importing the renderer installs the NitroUI runtime (timers, fetch, URL).
 import 'nitro-ui-renderer'
 import { Crypto } from 'app-crypto'
 
-import { StandardWebSocket } from './shims/WebSocket'
+import { StandardWebSocket } from './platform/WebSocket'
+
+/** The subset of Web Crypto installed below. */
+type WebCrypto = {
+  randomUUID(): string
+  getRandomValues<T extends ArrayBufferView>(array: T): T
+  subtle: {
+    digest(algorithm: string | { name: string }, data: ArrayBuffer | ArrayBufferView): Promise<ArrayBuffer>
+  }
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var crypto: WebCrypto
+}
 
 type MutableGlobals = {
   window?: unknown
   global?: unknown
-  crypto?: unknown
+  crypto?: WebCrypto
   WebSocket?: unknown
 }
 
@@ -31,7 +45,7 @@ function sha256(data: ArrayBuffer | ArrayBufferView): ArrayBuffer {
   return Crypto.sha256(view.slice().buffer)
 }
 
-// The subset of Web Crypto that Supabase auth and Trove use.
+// NitroUI has no `crypto` global. Supabase auth and Trove's token code need it.
 globals.crypto ??= {
   randomUUID(): string {
     return Crypto.randomUUID()

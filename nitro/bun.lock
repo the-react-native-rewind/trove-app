@@ -5,9 +5,16 @@
     "": {
       "name": "trovenitro",
       "dependencies": {
+        "@react-navigation/core": "7.24.0",
+        "@react-navigation/routers": "7.6.5",
         "@supabase/supabase-js": "2.117.2",
         "@tanstack/react-query": "^5.101.2",
+        "app-appstate": "workspace:*",
+        "app-clipboard": "workspace:*",
         "app-crypto": "workspace:*",
+        "app-dialog": "workspace:*",
+        "app-haptics": "workspace:*",
+        "app-share": "workspace:*",
         "chrono-node": "^2.10.1",
         "fractional-indexing": "^3.2.0",
         "nitro-mmkv": "0.2.1",
@@ -24,8 +31,43 @@
         "typescript": "7.0.2",
       },
     },
+    "Modules/AppState": {
+      "name": "app-appstate",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Clipboard": {
+      "name": "app-clipboard",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
     "Modules/Crypto": {
       "name": "app-crypto",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Dialog": {
+      "name": "app-dialog",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Haptics": {
+      "name": "app-haptics",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Share": {
+      "name": "app-share",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -207,7 +249,17 @@
 
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
+    "app-appstate": ["app-appstate@workspace:Modules/AppState"],
+
+    "app-clipboard": ["app-clipboard@workspace:Modules/Clipboard"],
+
     "app-crypto": ["app-crypto@workspace:Modules/Crypto"],
+
+    "app-dialog": ["app-dialog@workspace:Modules/Dialog"],
+
+    "app-haptics": ["app-haptics@workspace:Modules/Haptics"],
+
+    "app-share": ["app-share@workspace:Modules/Share"],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
