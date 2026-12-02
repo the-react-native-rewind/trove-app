@@ -1,0 +1,15 @@
+node_modules/
+.nitro/
+.DS_Store
+*.tsbuildinfo
+**/xcuserdata/
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/**/build/
+android/**/.cxx/
+
+# Generated from ../src and ../.env (see scripts/)
+src/core/
+src/env.generated.ts
+src/supabase/
