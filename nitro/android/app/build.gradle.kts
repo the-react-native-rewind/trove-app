@@ -9,11 +9,12 @@ android {
   compileSdk = 36
   ndkVersion = "29.0.14206865"
   defaultConfig {
-    applicationId = "com.example.trovenitro"
+    // Distinct from the Expo app (com.rewind.trove) so both install side by side.
+    applicationId = "com.rewind.trove.nitro"
     minSdk = 26
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0"
+    versionName = "1.0.2"
   }
   signingConfigs {
     getByName("debug") {

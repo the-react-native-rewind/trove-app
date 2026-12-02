@@ -1,0 +1,254 @@
+// Ported from src/components/GoalForm.tsx.
+//
+// Dropped: the decimal keypad on the number fields (NitroUI inputs have no
+// keyboard type), and the per-field multiline heights (the kit's TextField
+// has one multiline height).
+
+import { View } from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
+
+import {
+  GOAL_NUMBER_FORMATS,
+  GOAL_OUTCOME_MAX,
+  GOAL_TITLE_MAX,
+  GOAL_UNIT_LABEL,
+  GOAL_UNIT_PLACEHOLDER,
+  formatGoalAmount,
+  type GoalNumberFormat,
+  type GoalResultKind,
+} from '@/lib/goals'
+import { hapticSelection } from '@/lib/haptics'
+import { colors, radii, spacing } from '@/theme/tokens'
+import { Pressable } from '@/ui/Pressable'
+import { Text } from '@/ui/Text'
+import { TextField } from '@/ui/TextField'
+
+export type GoalFormState = {
+  title: string
+  description: string
+  resultKind: GoalResultKind
+  outcome: string
+  targetValue: string
+  currentValue: string
+  unit: string
+  numberFormat: GoalNumberFormat
+}
+
+export const EMPTY_GOAL_FORM: GoalFormState = {
+  title: '',
+  description: '',
+  resultKind: 'outcome',
+  outcome: '',
+  targetValue: '',
+  currentValue: '',
+  unit: '',
+  numberFormat: 'plain',
+}
+
+/**
+ * Writing a goal down. The two result kinds are the heart of it: the form
+ * makes you pick one and then insists on filling it in, because a goal with no
+ * result is the kind you quietly drop in three weeks.
+ */
+export function GoalForm({
+  value,
+  onChange,
+  error,
+}: {
+  value: GoalFormState
+  onChange: (next: GoalFormState) => void
+  error: string | null
+}) {
+  function set<K extends keyof GoalFormState>(key: K, next: GoalFormState[K]) {
+    onChange({ ...value, [key]: next })
+  }
+
+  const counted = value.resultKind === 'number'
+
+  return (
+    <View layout={{ gap: spacing.lg }}>
+      <TextField
+        label="Goal"
+        value={value.title}
+        onChangeText={(next) => set('title', next)}
+        placeholder="Make Trove pay for itself"
+        maxLength={GOAL_TITLE_MAX}
+      />
+
+      <TextField
+        label="Why it matters"
+        helper="Optional. The reason you will still care in March."
+        value={value.description}
+        onChangeText={(next) => set('description', next)}
+        placeholder="So I can work on it full time instead of squeezing it into evenings."
+        multiline
+      />
+
+      <View layout={{ gap: spacing.sm }}>
+        <Text variant="label" color={colors.inkSoft}>
+          How you will know
+        </Text>
+        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+          <KindChip
+            label="A result"
+            detail="Something that is either true or it is not"
+            selected={!counted}
+            onPress={() => set('resultKind', 'outcome')}
+          />
+          <KindChip
+            label="A number"
+            detail="A figure to reach"
+            selected={counted}
+            onPress={() => set('resultKind', 'number')}
+          />
+        </View>
+      </View>
+
+      {counted ? (
+        <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+          <View layout={{ flex: 1 }}>
+            <TextField
+              label="Target"
+              value={value.targetValue}
+              onChangeText={(next) => set('targetValue', next)}
+              placeholder="100"
+            />
+          </View>
+          <View layout={{ flex: 1 }}>
+            <TextField
+              label="Where you are"
+              value={value.currentValue}
+              onChangeText={(next) => set('currentValue', next)}
+              placeholder="0"
+            />
+          </View>
+        </View>
+      ) : (
+        <TextField
+          label="The result"
+          helper="Write it as though it has already happened."
+          value={value.outcome}
+          onChangeText={(next) => set('outcome', next)}
+          placeholder="Trove has 100 people paying for Pro"
+          maxLength={GOAL_OUTCOME_MAX}
+          multiline
+        />
+      )}
+
+      {counted ? (
+        <View layout={{ gap: spacing.sm }}>
+          <Text variant="label" color={colors.inkSoft}>
+            How it reads
+          </Text>
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            {GOAL_NUMBER_FORMATS.map((format) => (
+              <FormatChip
+                key={format}
+                label={FORMAT_LABEL[format]}
+                example={formatGoalAmount(4000, format, format === 'currency' ? value.unit || '£' : value.unit)}
+                selected={value.numberFormat === format}
+                onPress={() => set('numberFormat', format)}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {counted && value.numberFormat !== 'percent' ? (
+        <TextField
+          label={GOAL_UNIT_LABEL[value.numberFormat]}
+          helper={
+            value.numberFormat === 'currency'
+              ? 'The symbol to put in front of the figure.'
+              : 'Optional. Shown after the number.'
+          }
+          value={value.unit}
+          onChangeText={(next) => set('unit', next)}
+          placeholder={GOAL_UNIT_PLACEHOLDER[value.numberFormat]}
+        />
+      ) : null}
+
+      {error ? (
+        <Text variant="meta" color={colors.priorityHigh}>
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+const FORMAT_LABEL: Record<GoalNumberFormat, string> = {
+  plain: 'Plain',
+  currency: 'Currency',
+  percent: 'Percent',
+}
+
+function Chip({
+  selected,
+  onPress,
+  children,
+}: {
+  selected: boolean
+  onPress: () => void
+  children: ReactNode
+}) {
+  return (
+    <Pressable
+      onPress={() => {
+        hapticSelection()
+        onPress()
+      }}
+      layout={{ flex: 1, gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.md }}
+      style={{ background: selected ? colors.brandSoft : colors.surfaceAlt, cornerRadius: radii.button }}
+    >
+      {children}
+    </Pressable>
+  )
+}
+
+/** A format, shown with what 4000 would look like under it. */
+function FormatChip({
+  label,
+  example,
+  selected,
+  onPress,
+}: {
+  label: string
+  example: string
+  selected: boolean
+  onPress: () => void
+}) {
+  return (
+    <Chip selected={selected} onPress={onPress}>
+      <Text variant="bodyMedium" color={selected ? colors.brandDeep : colors.ink}>
+        {label}
+      </Text>
+      <Text variant="meta" color={colors.inkFaint} numberOfLines={1}>
+        {example}
+      </Text>
+    </Chip>
+  )
+}
+
+function KindChip({
+  label,
+  detail,
+  selected,
+  onPress,
+}: {
+  label: string
+  detail: string
+  selected: boolean
+  onPress: () => void
+}) {
+  return (
+    <Chip selected={selected} onPress={onPress}>
+      <Text variant="bodyMedium" color={selected ? colors.brandDeep : colors.ink}>
+        {label}
+      </Text>
+      <Text variant="meta" color={colors.inkFaint}>
+        {detail}
+      </Text>
+    </Chip>
+  )
+}

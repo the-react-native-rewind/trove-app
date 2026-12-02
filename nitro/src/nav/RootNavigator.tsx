@@ -1,8 +1,9 @@
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useLayoutEffect, useState, type ComponentType } from 'react'
 
 import { useProfile } from '@/data/profile'
 import { hrefAfterSignIn } from '@/lib/pendingOAuth'
+import { releaseSplash } from '@/platform/splash'
 import { useAuth } from '@/providers/AuthProvider'
 import { OverlayBoundary } from '@/ui/Overlay'
 
@@ -80,7 +81,12 @@ export function RootNavigator() {
   const [route, setRoute] = useState<RouteName | undefined>(undefined)
   useAuthGuard(route)
 
-  // Wait for the stored session so the first screen is the right one.
+  // The launch screen stays up until the stored session is known, so the
+  // first thing drawn is the right screen.
+  useLayoutEffect(() => {
+    if (!initializing) releaseSplash()
+  }, [initializing])
+
   if (initializing) return null
 
   const track = () => setRoute(nav.currentRoute())
