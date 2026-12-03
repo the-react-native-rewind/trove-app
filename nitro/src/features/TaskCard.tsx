@@ -12,7 +12,7 @@ import { View } from 'nitro-ui-renderer'
 
 import type { Attachment } from '@/data/attachments'
 import { HandoffNoteLine } from '@/features/TaskHandoff'
-import { TaskMediaStrip } from '@/features/TaskMediaStrip'
+import { fullBleedMediaCorners, TaskMediaStrip } from '@/features/TaskMediaStrip'
 import { dueBand, isDuePressing } from '@/lib/board'
 import { formatDueDate, isOverdue } from '@/lib/format'
 import { visibleHandoffNote } from '@/lib/handoff'
@@ -169,11 +169,7 @@ export function TaskCard({
       style={{ background: surface, borderColor: border, cornerRadius: radii.card, boxShadow: cardShadow }}
     >
       {media && media.length > 0 ? (
-        // Full-bleed media keeps the card's top radius and a square bottom edge.
-        <View
-          layout={{ overflow: 'hidden' }}
-          style={{ cornerRadius: radii.card - 1, maskedCorners: ['topLeft', 'topRight'] }}
-        >
+        <View layout={{ overflow: 'hidden' }} style={fullBleedMediaCorners}>
           <TaskMediaStrip items={media} />
         </View>
       ) : null}

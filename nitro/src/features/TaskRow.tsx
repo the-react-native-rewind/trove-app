@@ -14,6 +14,7 @@
 // `canSelect` is new. Screens with no SelectionProvider (the completed lists,
 // a project) pass false so the sheet does not offer a button that does nothing.
 
+import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
 import type { Attachment } from '@/data/attachments'
@@ -25,7 +26,6 @@ import { colors, radii, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Text } from '@/ui/Text'
-import { View } from 'nitro-ui-renderer'
 
 const NEXT_ACTIONS: Record<TaskStatus, { label: string; status: TaskStatus; done?: boolean }[]> = {
   todo: [
@@ -78,6 +78,7 @@ export function TaskRow({
   // In a native List this component belongs to a recycled cell, so the open
   // sheet is remembered by task: a cell handed another task shows it closed.
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  if (menuFor !== null && menuFor !== task.id) setMenuFor(null)
   const menuOpen = menuFor === task.id && canWrite && !selection.active
 
   function closeMenu() {

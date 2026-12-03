@@ -13,11 +13,13 @@ export type TextFieldProps = Omit<InputProps, 'layout' | 'style' | 'ref'> & {
   error?: string | null
   leftIcon?: IconName
   rightElement?: ReactNode
+  /** Height of the input in points. Defaults to 46, or 96 when multiline. */
+  inputHeight?: number
   ref?: Ref<InputHandle>
 }
 
 /** A labelled input with optional helper or error text beneath it. */
-export function TextField({ label, helper, error, leftIcon, rightElement, ref, ...input }: TextFieldProps) {
+export function TextField({ label, helper, error, leftIcon, rightElement, inputHeight, ref, ...input }: TextFieldProps) {
   return (
     <View layout={{ gap: spacing.xs }}>
       <Text variant="label" color={colors.inkSoft} layout={{ marginLeft: 2 }}>
@@ -40,7 +42,7 @@ export function TextField({ label, helper, error, leftIcon, rightElement, ref, .
         <Input
           ref={ref}
           {...input}
-          layout={{ flex: 1, height: input.multiline ? 96 : 46, paddingVertical: input.multiline ? spacing.md : 0 }}
+          layout={{ flex: 1, height: inputHeight ?? (input.multiline ? 96 : 46), paddingVertical: input.multiline ? spacing.md : 0 }}
         />
         {rightElement}
       </View>

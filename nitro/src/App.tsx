@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { View } from 'nitro-ui-renderer'
 
 import { BillingSync } from '@/data/pro'
+import { OnboardingDraftProvider } from '@/features/onboarding/draft'
 import { queryClient } from '@/lib/queryClient'
 import { RootNavigator } from '@/nav/RootNavigator'
 import { AuthProvider } from '@/providers/AuthProvider'
@@ -14,9 +15,12 @@ export function App() {
       <AuthProvider>
         <SpaceProvider>
           <BillingSync />
-          <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
-            <RootNavigator />
-          </View>
+          {/* Above the navigator so the draft survives moving between the onboarding screens. */}
+          <OnboardingDraftProvider>
+            <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
+              <RootNavigator />
+            </View>
+          </OnboardingDraftProvider>
         </SpaceProvider>
       </AuthProvider>
     </QueryClientProvider>

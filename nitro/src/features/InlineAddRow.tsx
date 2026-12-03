@@ -65,6 +65,9 @@ export function InlineAddRow({
   function submit(raw: string) {
     const text = raw.replace(/\s+/g, ' ').trim()
     if (!text) {
+      // Nothing worth keeping: a draft of spaces should not come back when
+      // the row is opened again.
+      setDraft('')
       onOpenChange(false)
       return
     }

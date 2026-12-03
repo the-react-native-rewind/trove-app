@@ -8,7 +8,6 @@
 import { useKeyboardInset, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
-import { hrefAfterSignIn } from '@/lib/pendingOAuth'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { createURL } from '@/platform/linking'
@@ -58,13 +57,8 @@ export function SignUp() {
       setError(signUpError.message)
       return
     }
-    if (data.session) {
-      const href = await hrefAfterSignIn()
-      nav.reset('Home')
-      if (href !== '/') nav.open(href)
-    } else {
-      setCheckEmail(true)
-    }
+    // With a session, the auth guard in nav/RootNavigator moves on from here.
+    if (!data.session) setCheckEmail(true)
   }
 
   if (checkEmail) {

@@ -1,7 +1,6 @@
 import { useKeyboardInset, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
-import { hrefAfterSignIn } from '@/lib/pendingOAuth'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { createURL } from '@/platform/linking'
@@ -41,9 +40,8 @@ export function SignIn() {
       setError('That email and password do not match. Try again.')
       return
     }
-    const href = await hrefAfterSignIn()
-    nav.reset('Home')
-    if (href !== '/') nav.open(href)
+    // The auth guard in nav/RootNavigator sees the new session and moves on
+    // from here, to a pending invite or consent screen if there is one.
   }
 
   async function onForgotPassword() {
