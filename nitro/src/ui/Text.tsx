@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import { TapGestureRecognizer, Text as NativeText, type ColorValue } from 'nitro-ui-renderer'
 import { useMemo, useRef, type ComponentProps } from 'react'
 
@@ -31,6 +32,11 @@ export type TextProps = {
   layout?: NativeTextProps['layout']
   style?: NativeTextProps['style']
 }
+
+// On Android a text measured inside a row can come out a hair too narrow and
+// lose its last glyph (NitroUI issue #867). A trailing hair space takes the
+// loss instead of a letter.
+const TAIL = Platform.OS === 'android' ? '\u200A' : ''
 
 function flatten(child: TextChild): string {
   if (child === null || child === undefined || child === false) return ''
@@ -86,7 +92,7 @@ export function Text({
       layout={layout}
       style={style}
     >
-      {upper ? content.toUpperCase() : content}
+      {(upper ? content.toUpperCase() : content) + TAIL}
     </NativeText>
   )
 }

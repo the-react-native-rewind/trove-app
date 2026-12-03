@@ -21,7 +21,17 @@ export type IconProps = {
 /** An Ionicons glyph, drawn as text in the bundled icon font. */
 export function Icon({ name, size = 20, color = colors.ink, layout }: IconProps) {
   return (
-    <NativeText font={ionicons} fontSize={size} lineHeight={size} color={color} layout={layout}>
+    // Fixed to the glyph's square. Left to measure itself, a one-glyph text in
+    // a row can come out a hair too narrow on Android and draw as an ellipsis
+    // (NitroUI issue #867).
+    <NativeText
+      font={ionicons}
+      fontSize={size}
+      lineHeight={size}
+      color={color}
+      textAlign="center"
+      layout={{ width: size + 1, height: size, flexShrink: 0, ...layout }}
+    >
       {String.fromCodePoint(glyphs[name])}
     </NativeText>
   )

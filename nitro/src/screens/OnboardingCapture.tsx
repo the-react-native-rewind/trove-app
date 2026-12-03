@@ -14,7 +14,7 @@
 // - Finishing with nothing listed clears the onboarding draft, which now
 //   outlives the flow.
 
-import { Keyboard, useKeyboardInset, View } from 'nitro-ui-renderer'
+import { Keyboard, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useReducer, useState } from 'react'
 
 import { useSkipOnboarding } from '@/data/onboarding'
@@ -104,6 +104,7 @@ export function OnboardingCapture() {
   // with `text` after an edit that `text` did not take as typed.
   const [, resyncBox] = useReducer((count: number) => count + 1, 0)
   const keyboard = useKeyboardInset()
+  const insets = useSafeAreaInsets()
   const keyboardUp = keyboard > 0
 
   const category = ONBOARDING_CATEGORY_ORDER[index]
@@ -192,7 +193,12 @@ export function OnboardingCapture() {
   const hasAnything = lines.length > 0 || pending
 
   return (
-    <View layout={{ flex: 1, paddingBottom: keyboard }} style={{ background: colors.paper }}>
+    // `useKeyboardInset` leaves out the bottom safe area, on the assumption the
+    // screen already pads for it. With the footer hidden nothing does, so add it.
+    <View
+      layout={{ flex: 1, paddingBottom: keyboardUp ? keyboard + insets.bottom : 0 }}
+      style={{ background: colors.paper }}
+    >
       <OnboardingScaffold
         step={FIRST_LIST_STEP + index}
         align="top"

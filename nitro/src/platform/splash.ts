@@ -3,6 +3,9 @@
 import { Platform } from 'nitro-ui-core'
 import type { Window } from 'nitro-ui-renderer'
 
+// Temporary switch while a stuck launch screen is investigated.
+const HOLD = false
+
 let launchWindow: Window | undefined
 let hidden = false
 
@@ -12,12 +15,12 @@ export function holdSplash(window: Window) {
   // Android shows the launch theme from AndroidManifest.xml and ignores the
   // name. iOS needs a launch_screen.storyboard, which this project does not
   // have yet, and throws without one.
-  if (Platform.OS === 'android') window.showSplashScreen('launch_screen')
+  if (HOLD && Platform.OS === 'android') window.showSplashScreen('launch_screen')
 }
 
 /** Call once the first screen has committed. Safe to call more than once. */
 export function releaseSplash() {
   if (hidden || launchWindow === undefined) return
   hidden = true
-  if (Platform.OS === 'android') launchWindow.hideSplashScreen()
+  if (HOLD && Platform.OS === 'android') launchWindow.hideSplashScreen()
 }
