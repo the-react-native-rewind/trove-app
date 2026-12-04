@@ -1,0 +1,12 @@
+{
+  "extends": "nitro-ui-cli/tsconfig.json",
+  "compilerOptions": {
+    // The logic under src/lib, src/data and src/providers came from the Expo
+    // app, which does not use `import type` consistently.
+    "verbatimModuleSyntax": false,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}

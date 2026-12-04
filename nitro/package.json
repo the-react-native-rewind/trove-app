@@ -1,0 +1,42 @@
+{
+  "dependencies": {
+    "@react-navigation/core": "7.24.0",
+    "@react-navigation/routers": "7.6.5",
+    "@supabase/supabase-js": "2.117.2",
+    "@tanstack/react-query": "^5.101.2",
+    "app-appstate": "workspace:*",
+    "app-clipboard": "workspace:*",
+    "app-crypto": "workspace:*",
+    "app-dialog": "workspace:*",
+    "app-haptics": "workspace:*",
+    "app-share": "workspace:*",
+    "chrono-node": "^2.10.1",
+    "fractional-indexing": "^3.2.0",
+    "nitro-mmkv": "0.2.1",
+    "nitro-networking": "0.2.1",
+    "nitro-ui-cli": "0.2.1",
+    "nitro-ui-core": "0.2.1",
+    "nitro-ui-glass": "0.2.1",
+    "nitro-ui-navigation": "0.2.1",
+    "nitro-ui-renderer": "0.2.1",
+    "react": "19.3.0"
+  },
+  "workspaces": [
+    "Modules/*"
+  ],
+  "name": "trove-nitro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "env": "bun scripts/gen-env.ts",
+    "start": "bun run env && nitro-ui start",
+    "ios": "bun run env && nitro-ui ios",
+    "android": "bun run env && nitro-ui android",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

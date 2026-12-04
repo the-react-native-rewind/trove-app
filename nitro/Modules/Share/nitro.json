@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "share"
+  ],
+  "apple": {
+    "moduleName": "Share"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "share"
+    ],
+    "cxxLibName": "Share"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
