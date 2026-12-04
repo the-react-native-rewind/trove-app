@@ -23,10 +23,33 @@ the branch is not meant to merge to `main`.
 | Screens | All 27 routes are rewritten. No placeholders remain |
 | Typecheck and bundle | Clean. 3.1 MB development bundle |
 | Android, debug | Runs. Verified signed in: onboarding, Today, the drawer, a circle's list, task detail, edit and new-action sheets, the circle menu |
-| Android, release | Builds (33.6 MB APK). Never launched |
+| Android, release | Builds (33.6 MB APK) and launches to the Welcome screen. Signed-in screens not checked in release |
 | iOS | Does not build. NitroUI needs Swift tools 6.4 (Xcode 27); this machine has Xcode 26.6 |
 | Native modules | Six written. Kotlin compiled and mostly exercised; Swift never compiled |
-| Startup comparison video | Not done. Both release APKs exist |
+| Startup comparison video | Done, signed out: `docs/media/nitro-ui-startup-comparison.mp4`. See section 2.1 |
+
+### 2.1 Startup, measured
+
+Both release builds, cold-launched five times each on the same Pixel 9
+emulator (API 36.1), signed out, landing on the identical Welcome screen.
+Timed from the launch command (the system's `START` log line) to the first
+frame of the settled final screen, read off the recorder's on-screen clock.
+
+| | NitroUI | Expo |
+|---|---|---|
+| Launch to final screen, median | 627 ms | 1,579 ms |
+| Range | 610 to 687 ms | 1,493 to 1,662 ms, plus one run of 4,794 ms |
+| System "Displayed" (first frame), median of ten | about 170 ms | about 480 ms |
+
+The headline gap is not all framework. The Expo app plays Trove's intro
+animation (`src/components/AnimatedSplash.tsx`, 960 ms by design) before the
+Welcome screen is clear; the NitroUI port has no intro animation. Taking 960 ms
+off the Expo figure leaves about 620 ms, level with NitroUI. That subtraction
+is arithmetic, not a measurement. What is measured and is the framework's
+doing: NitroUI draws its first frame about 300 ms sooner.
+
+Not measured: a signed-in start (session restore plus the Today query), a
+physical phone, or iOS.
 
 Not yet seen on a device: account, members, circle settings, analytics,
 insights, goals, completed lists, the project screen, paywall, connect, the
@@ -97,10 +120,10 @@ In rough order.
 2. **Check the screens not yet seen** (listed in section 2) and fix what
    breaks. The agents that wrote them flagged specific doubts, collected in the
    commit history of 3 December.
-3. **Launch the release build** and confirm startup is not the ten seconds the
-   debug build takes.
-4. **Record the startup comparison.** Same device, release builds, same data,
-   five cold launches each, timed from the frames.
+3. ~~Launch the release build~~ Done: it starts in well under a second. The
+   ten seconds seen earlier was the debug build.
+4. ~~Record the startup comparison~~ Done signed out (section 2.1). A
+   signed-in comparison needs a test account in each build.
 5. **Compile the Swift modules** on Xcode 27 and run on iOS.
 6. **Native work still unwritten:** incoming links, image picker, audio,
    speech, video.
@@ -113,7 +136,8 @@ In rough order.
 - **The framework is days old.** The `nitro-ui-*` packages were first
   published on 2026-12-01. APIs changed three times in the week before.
 - **JavaScript runs on the UI thread.** Debug startup blocked the main thread
-  for several seconds. Release may be fine; it has not been measured.
+  for several seconds. Release startup is fine (section 2.1); heavy screens
+  under load have not been measured.
 - **No accessibility support** rules out a store release for now.
 - **Half the native code is unbuilt.** Every Swift file in `nitro/Modules` is
   untested.

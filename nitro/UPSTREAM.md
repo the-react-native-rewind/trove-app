@@ -34,8 +34,15 @@ How to read the evidence:
   The Expo figure includes Skia, Reanimated and other libraries the NitroUI
   build has no counterpart for, so this is not like for like.
 
-Not measured: startup time and frame rates in release. The comparison
-recording was planned and not done.
+- **Release startup.** Cold launch to the settled Welcome screen, signed out,
+  median of five on the same emulator: 627 ms for NitroUI against 1,579 ms for
+  the Expo build. About 960 ms of the Expo figure is Trove's own intro
+  animation, which the port does not have, so the like-for-like gap is small.
+  The system's first-frame time is about 170 ms against about 480 ms. Method
+  and caveats are in `docs/nitro-ui-migration-spec.md`, section 2.1; the
+  recording is `docs/media/nitro-ui-startup-comparison.mp4`.
+
+Not measured: a signed-in start, and frame rates in release.
 
 ## 2. What NitroUI lacked, and what Trove did instead
 
@@ -152,7 +159,8 @@ Each was hit on Android with 0.2.1.
    because no standard `WebSocket` exists.
 9. **Debug startup blocks the main thread for seconds.** With a 3 MB
    development bundle, logcat reported one 7.9 second frame at launch and the
-   app took about ten seconds to accept input. Not checked in release.
+   app took about ten seconds to accept input. The release build does not
+   have this: it reaches its first screen in about 0.6 seconds.
 10. **Overlay content is missing from the accessibility dump.** Views drawn in
     the kit's overlay layer were visible but did not appear in
     `uiautomator dump`. Cause not investigated.
