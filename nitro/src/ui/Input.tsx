@@ -1,5 +1,16 @@
+import { Platform } from 'nitro-ui-core'
 import { TextInput, type TextInputRef } from 'nitro-ui-renderer'
-import { useEffect, useImperativeHandle, useRef, type ComponentProps, type Ref } from 'react'
+import {
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type Ref,
+} from 'react'
+
+import { InSheetContext } from './sheetContext'
 
 type TextInputProps = ComponentProps<typeof TextInput>
 
@@ -93,6 +104,29 @@ export function Input({
     const frame = requestAnimationFrame(() => void native.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [autoFocus])
+
+  // A field removed while it has focus leaves the keyboard up over the screen
+  // behind it. There is no keyboard API to dismiss it, so the field lets go of
+  // focus itself on the way out.
+  useLayoutEffect(() => {
+    const field = native.current
+    return () => {
+      try {
+        field?.blur()
+      } catch {
+        // Already released.
+      }
+    }
+  }, [])
+
+  // On Android a sheet hands focus to its first field as it opens, and the
+  // keyboard comes up over a form nobody asked to edit. Give the focus back.
+  const inSheet = useContext(InSheetContext)
+  useEffect(() => {
+    if (autoFocus || !inSheet || Platform.OS !== 'android') return
+    const timers = [60, 250].map((ms) => setTimeout(() => void native.current?.blur(), ms))
+    return () => timers.forEach(clearTimeout)
+  }, [autoFocus, inSheet])
 
   return (
     <TextInput

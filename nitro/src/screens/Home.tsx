@@ -75,6 +75,7 @@ import {
   type TaskStatus,
   type TaskWithRefs,
 } from '@/lib/types'
+import { useAndroidBack } from '@/nav/androidBack'
 import { useNav } from '@/nav/navigation'
 import { SelectionProvider, useSelection } from '@/providers/SelectionProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
@@ -99,6 +100,7 @@ export function Home() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const openDrawer = useCallback(() => setDrawerOpen(true), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  useAndroidBack(drawerOpen, closeDrawer)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
@@ -323,6 +325,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     isRefetching: projectsRefetching,
   } = useProjects(isMine ? 'all' : selectedSpaceId)
   const selection = useSelection()
+  useAndroidBack(selection.active, selection.exit)
   const [reordering, setReordering] = useState(false)
   const reorderActive = reordering && canReorderList && !selection.active
   const moveStatus = useMoveTaskStatus()

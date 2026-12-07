@@ -1,6 +1,6 @@
 # Trove on NitroUI: plan and status
 
-Last updated 2026-12-04. This replaces the first draft of 2 December, whose
+Last updated 2026-12-07. This replaces the first draft of 2 December, whose
 approach (mirroring the Expo app's logic and aliasing its packages to shims)
 was dropped the same week in favour of a clean rewrite.
 
@@ -22,8 +22,8 @@ the branch is not meant to merge to `main`.
 |---|---|
 | Screens | All 27 routes are rewritten. No placeholders remain |
 | Typecheck and bundle | Clean. 3.1 MB development bundle |
-| Android, debug | Runs. Verified signed in: onboarding, Today, the drawer, a circle's list, task detail, edit and new-action sheets, the circle menu |
-| Android, release | Builds (33.6 MB APK) and launches to the Welcome screen. Signed-in screens not checked in release |
+| Android, debug | Runs. Verified signed in on 3 December: onboarding, Today, the drawer, a circle's list, task detail, edit and new-action sheets, the circle menu |
+| Android, release | Builds (33.6 MB APK, arm64) and runs. Nearly every screen that can be reached without a paid plan or an incoming link was walked through on 7 December (section 2.2) |
 | iOS | Does not build. NitroUI needs Swift tools 6.4 (Xcode 27); this machine has Xcode 26.6 |
 | Native modules | Six written. Kotlin compiled and mostly exercised; Swift never compiled |
 | Startup comparison video | Done, signed out: `docs/media/nitro-ui-startup-comparison.mp4`. See section 2.1 |
@@ -51,9 +51,51 @@ doing: NitroUI draws its first frame about 300 ms sooner.
 Not measured: a signed-in start (session restore plus the Today query), a
 physical phone, or iOS.
 
-Not yet seen on a device: account, members, circle settings, analytics,
-insights, goals, completed lists, the project screen, paywall, connect, the
-long-press sheet on rows, reordering, selection mode, sign-out.
+### 2.2 What has been seen running
+
+On the release build, signed in as an anonymous test user made by the app's
+own onboarding, 7 December:
+
+- **Onboarding** end to end: name, four capture lists, routine days, circles
+  review, the day preview.
+- **Today**, the drawer, Android Back closing the drawer.
+- **Insights** and **circle analytics**: the locked preview a free account
+  gets, and the paywall behind it.
+- **Account**: display name, the Goals beta switch, the Pro prompt behind API
+  tokens, sign out.
+- **Goals**: empty state, new goal, goal detail, marking it reached.
+- **A circle**: the list, move up and down, the hold sheet, selection mode,
+  marking done, the circle menu, settings (rename and colour, saved),
+  members, completed actions and reopening one.
+- **Projects**: the tab, creating one, the project screen, adding an action
+  inside it through the five-step new-action sheet.
+- **My Actions** and its menu. **New circle** sheet.
+- **Signed out**: welcome, sign in, create account, the reset-password prompt.
+
+Five defects turned up on the way and are fixed on the branch:
+
+1. A button stayed dimmed after a tap that navigated away.
+2. Empty states inside lists showed only their icon; the title and text were
+   clipped.
+3. On Android, a sheet focused its first text field and raised the keyboard
+   unasked.
+4. Closing a form left the keyboard up over the screen behind it.
+5. Android Back left the app instead of closing the drawer or leaving
+   selection mode.
+
+Not seen, and why:
+
+- **Paid-plan screens**: real Insights and analytics, API tokens and the
+  Connect screen. The test account is free.
+- **Screens reached by a link**: invite, OAuth consent, the password-reset
+  form. NitroUI has no incoming-link API.
+- **My completed actions**: its menu entry was seen, the screen was not
+  opened. The circle's completed list, built the same way, was.
+- **Creating an invite, creating an account by email, deleting an account**:
+  left alone on purpose; they write to the real backend or send mail.
+- **Open once, not reproduced**: straight after onboarding, the drawer button
+  did nothing until the app was restarted. It worked on every later try.
+- **iOS**: nothing.
 
 ## 3. How the NitroUI app is built
 
@@ -115,11 +157,10 @@ has the full list with the reason for each.
 
 In rough order.
 
-1. **A device to test on.** Android works but opens emulator windows; iOS
-   needs Xcode 27.
-2. **Check the screens not yet seen** (listed in section 2) and fix what
-   breaks. The agents that wrote them flagged specific doubts, collected in the
-   commit history of 3 December.
+1. ~~A device to test on~~ Done on one Android emulator. iOS still needs
+   Xcode 27.
+2. ~~Check the screens not yet seen~~ Done for everything reachable (section
+   2.2). The paid-plan and link-only screens remain.
 3. ~~Launch the release build~~ Done: it starts in well under a second. The
    ten seconds seen earlier was the debug build.
 4. ~~Record the startup comparison~~ Done signed out (section 2.1). A
@@ -127,9 +168,9 @@ In rough order.
 5. **Compile the Swift modules** on Xcode 27 and run on iOS.
 6. **Native work still unwritten:** incoming links, image picker, audio,
    speech, video.
-7. **Loose ends:** Android Back should close the drawer and leave selection
-   mode; the launch-screen hold is switched off; the Android launch icon is
-   cropped by the system's circular mask.
+7. **Loose ends:** the launch-screen hold is switched off; the Android launch
+   icon is cropped by the system's circular mask; the drawer failure seen once
+   after onboarding is unexplained.
 
 ## 6. Risks that have not gone away
 
@@ -141,8 +182,12 @@ In rough order.
 - **No accessibility support** rules out a store release for now.
 - **Half the native code is unbuilt.** Every Swift file in `nitro/Modules` is
   untested.
-- **Much of the UI is unseen.** Roughly two thirds of the screens typecheck
-  and bundle but have not been looked at running.
+- **Android only.** Everything seen running was on one Android emulator. No
+  physical phone, no iOS.
+- **Invisible to UI automation in places.** Some in-screen sheets, and the
+  first screen shown after signing in or out, are missing from Android's
+  accessibility tree until the app restarts, so Maestro cannot drive them
+  (`nitro/UPSTREAM.md`, bugs 10 and 11).
 
 ## 7. Running it
 
@@ -152,6 +197,15 @@ bun install
 bun run start
 bun run android --device <adb serial>
 ```
+
+A release APK, for arm64 only:
+
+```sh
+cd nitro/android
+./gradlew :app:assembleRelease -PnitroUIAbis=arm64-v8a
+```
+
+Without `-PnitroUIAbis` the APK carries x86_64 as well and is about 61 MB.
 
 Needs Bun, JDK 17, Android SDK 36, NDK 29.0.14206865, CMake 3.22.1, Ninja, and
 the repository root `.env`. The debug build opens a server picker on first

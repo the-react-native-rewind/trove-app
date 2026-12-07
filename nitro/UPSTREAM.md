@@ -1,7 +1,7 @@
 # What porting Trove to NitroUI turned up
 
 A debrief from rewriting a shipping Expo app (27 routes, about 15,700 lines of
-UI) against NitroUI 0.2.1, between 2 and 4 December 2026. It is written so the
+UI) against NitroUI 0.2.1, between 2 and 7 December 2026. It is written so the
 findings can become upstream issues, documentation fixes or pull requests.
 Nothing here has been filed.
 
@@ -14,9 +14,11 @@ How to read the evidence:
 
 ## 1. What worked
 
-- **The app runs.** Onboarding, the Today view, the drawer, a circle's task
-  list, task detail, the edit and new-action sheets and the circle menu all
-  work signed in against the real Supabase backend. (Android, verified.)
+- **The app runs.** Every screen reachable without a paid plan or an incoming
+  link works signed in against the real Supabase backend, in a release build:
+  onboarding, Today, the drawer, circles, projects, goals, insights, account,
+  sign out. The list is in `docs/nitro-ui-migration-spec.md`, section 2.2.
+  (Android, verified.)
 - **Existing logic came across almost untouched.** 7,800 lines of data hooks
   and domain logic were copied in. Seventeen files needed edits, all where they
   imported a native package.
@@ -161,9 +163,28 @@ Each was hit on Android with 0.2.1.
    development bundle, logcat reported one 7.9 second frame at launch and the
    app took about ten seconds to accept input. The release build does not
    have this: it reaches its first screen in about 0.6 seconds.
-10. **Overlay content is missing from the accessibility dump.** Views drawn in
-    the kit's overlay layer were visible but did not appear in
-    `uiautomator dump`. Cause not investigated.
+10. **Some overlay content is missing from the accessibility tree.** Two
+    bottom sheets drawn in the kit's overlay layer (the row's hold sheet and
+    the circle menu) were on screen but absent from `uiautomator dump`, while
+    another overlay on the same build (the project form) dumped in full. Cause
+    not investigated.
+11. **After a navigation reset the new root screen has no accessibility
+    nodes.** Following `CommonActions.reset` (sign-in, sign-out), the screen
+    draws and takes touches but `uiautomator dump` stops at an empty
+    `FrameLayout`. Screens pushed on top of it dump normally, and so does the
+    same screen after an app restart. Seen on Today after onboarding and on
+    Welcome after sign-out. Once, in this state, an overlay that the screen
+    rendered did not appear at all.
+12. **A sheet focuses its first text field on Android.** Presenting a
+    `presentation: 'modal'` screen that contains a `TextInput` gives that
+    input focus and raises the keyboard without the app asking. The kit calls
+    `blur()` shortly after mount on inputs inside sheets.
+13. **An animation is lost when its view leaves the window.** A fade started
+    just before a push (pressed feedback returning to rest) never finishes,
+    and the view is still dimmed when the screen comes back. The kit sets the
+    final value outright once the fade should be over.
+14. **Removing a focused `TextInput` leaves the keyboard up.** There is no
+    keyboard API to dismiss it; the kit calls `blur()` as the input unmounts.
 
 ## 4. Toolchain notes
 
@@ -193,7 +214,7 @@ Ranked by how useful it is to someone else and how ready it is.
 | A `Pressable` built on recognizers, with nested-tap arbitration | `src/ui/Pressable.tsx` | A pattern every app will need; better fixed in the recognizers themselves |
 | A controlled input wrapper | `src/ui/Input.tsx` | Documents the race with fast typing |
 | Documentation: `tsconfig` paths, Supabase and TanStack Query setup, the Xcode 27 reason | Sections 1 and 4 | Ready to write up |
-| Bug reports 1, 2, 4, 6, 7, 10 | Section 3 | Each needs a minimal reproduction outside Trove |
+| Bug reports 1, 2, 4, 6, 7, 10 to 14 | Section 3 | Each needs a minimal reproduction outside Trove |
 
 None of the Swift in `Modules/` has been compiled. It has to be built on
 Xcode 27 before any of the modules is offered.

@@ -8,6 +8,7 @@ import { Divider } from './Divider'
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
 import { Scroll } from './Scroll'
+import { InSheetContext } from './sheetContext'
 import { Text } from './Text'
 
 export type SheetProps = {
@@ -32,47 +33,54 @@ export function Sheet({ title, children, footer, onClose }: SheetProps) {
   const keyboard = useKeyboardInset()
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: spacing.lg,
-          paddingVertical: spacing.md,
-        }}
-      >
-        <Text variant="sectionHeading">{title}</Text>
-        <Pressable
-          onPress={onClose ?? (() => nav.back())}
-          layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+    <InSheetContext.Provider value={true}>
+      <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
+        <View
+          layout={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: spacing.lg,
+            paddingVertical: spacing.md,
+          }}
         >
-          <Icon name="close" size={26} color={colors.inkSoft} />
-        </Pressable>
-      </View>
-      <Scroll
-        contentLayout={{
-          padding: spacing.lg,
-          gap: spacing.xl,
-          paddingBottom: spacing.xxl + (footer ? 0 : insets.bottom + keyboard),
-        }}
-      >
-        {children}
-      </Scroll>
-      {footer ? (
-        <View style={{ background: colors.surface }}>
-          <Divider />
-          <View
+          <Text variant="sectionHeading">{title}</Text>
+          <Pressable
+            onPress={onClose ?? (() => nav.back())}
             layout={{
-              paddingHorizontal: spacing.lg,
-              paddingTop: spacing.md,
-              paddingBottom: Math.max(insets.bottom, spacing.md) + keyboard,
+              width: 36,
+              height: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            {footer}
-          </View>
+            <Icon name="close" size={26} color={colors.inkSoft} />
+          </Pressable>
         </View>
-      ) : null}
-    </View>
+        <Scroll
+          contentLayout={{
+            padding: spacing.lg,
+            gap: spacing.xl,
+            paddingBottom: spacing.xxl + (footer ? 0 : insets.bottom + keyboard),
+          }}
+        >
+          {children}
+        </Scroll>
+        {footer ? (
+          <View style={{ background: colors.surface }}>
+            <Divider />
+            <View
+              layout={{
+                paddingHorizontal: spacing.lg,
+                paddingTop: spacing.md,
+                paddingBottom: Math.max(insets.bottom, spacing.md) + keyboard,
+              }}
+            >
+              {footer}
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </InSheetContext.Provider>
   )
 }
