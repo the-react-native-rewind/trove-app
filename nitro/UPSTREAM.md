@@ -9,8 +9,8 @@ How to read the evidence:
 
 - **Android, verified** means it was seen on a Pixel 9 emulator (API 36.1).
 - **Unverified** means the code typechecks and bundles but was never run.
-- **iOS** was never built. NitroUI needs Swift tools 6.4 (Xcode 27) and this
-  machine has Xcode 26.6. Every iOS statement below comes from reading source.
+- **iOS** was built once Xcode 27.3 was installed, and run in the simulator
+  signed out. Unless a line says iOS, it was seen on Android.
 
 ## 1. What worked
 
@@ -112,12 +112,12 @@ All absent in 0.2.1 and all needed by Trove:
 
 | Need | Status in this repo |
 |---|---|
-| App foreground / background | `Modules/AppState`. Kotlin verified, Swift unbuilt |
+| App foreground / background | `Modules/AppState`. Kotlin verified, Swift compiles |
 | Haptics | `Modules/Haptics`. Kotlin runs, feel not checked on a device |
-| Alerts | `Modules/Dialog`. Kotlin verified, Swift unbuilt |
+| Alerts | `Modules/Dialog`. Kotlin verified, Swift compiles |
 | Clipboard | `Modules/Clipboard`. Unverified |
 | Share sheet | `Modules/Share`. Unverified |
-| `crypto` | `Modules/Crypto` plus a global. Kotlin verified, Swift unbuilt |
+| `crypto` | `Modules/Crypto` plus a global. Kotlin verified, Swift compiles; the app starts on iOS, which needs it |
 | Standard `WebSocket` | `src/platform/WebSocket.ts`. Constructs; never connected |
 | Activity indicator, switch, date picker | Drawn in `src/ui` |
 | Image picker and resize | Not built. Adding photos shows "not available yet" |
@@ -185,6 +185,14 @@ Each was hit on Android with 0.2.1.
     final value outright once the fade should be over.
 14. **Removing a focused `TextInput` leaves the keyboard up.** There is no
     keyboard API to dismiss it; the kit calls `blur()` as the input unmounts.
+15. **Recognizers on one view cannot succeed together on iOS.** Nothing in the
+    API sets a `UIGestureRecognizerDelegate`, so UIKit's default applies: only
+    one recognizer on a touch succeeds. A tap with a zero-length long press
+    (the obvious way to get pressed feedback) never fires its tap on iOS,
+    while on Android both fire. The same code therefore behaves differently
+    per platform. (iOS, verified.) The kit uses the tap alone on iOS. An
+    option for simultaneous recognition, or a touch-down/up callback on the
+    tap recognizer, would fix it.
 
 ## 4. Toolchain notes
 
@@ -214,7 +222,7 @@ Ranked by how useful it is to someone else and how ready it is.
 | A `Pressable` built on recognizers, with nested-tap arbitration | `src/ui/Pressable.tsx` | A pattern every app will need; better fixed in the recognizers themselves |
 | A controlled input wrapper | `src/ui/Input.tsx` | Documents the race with fast typing |
 | Documentation: `tsconfig` paths, Supabase and TanStack Query setup, the Xcode 27 reason | Sections 1 and 4 | Ready to write up |
-| Bug reports 1, 2, 4, 6, 7, 10 to 14 | Section 3 | Each needs a minimal reproduction outside Trove |
+| Bug reports 1, 2, 4, 6, 7, 10 to 15 | Section 3 | Each needs a minimal reproduction outside Trove. 15 is the most likely to bite others |
 
-None of the Swift in `Modules/` has been compiled. It has to be built on
-Xcode 27 before any of the modules is offered.
+The Swift in `Modules/` compiles on Xcode 27.3 but has barely run. Each
+module needs exercising on iOS before it is offered.

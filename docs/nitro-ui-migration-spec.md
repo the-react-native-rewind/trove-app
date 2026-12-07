@@ -24,8 +24,8 @@ the branch is not meant to merge to `main`.
 | Typecheck and bundle | Clean. 3.1 MB development bundle |
 | Android, debug | Runs. Verified signed in on 3 December: onboarding, Today, the drawer, a circle's list, task detail, edit and new-action sheets, the circle menu |
 | Android, release | Builds (33.6 MB APK, arm64) and runs. Nearly every screen that can be reached without a paid plan or an incoming link was walked through on 7 December (section 2.2) |
-| iOS | Does not build. NitroUI needs Swift tools 6.4 (Xcode 27); this machine has Xcode 26.6 |
-| Native modules | Six written. Kotlin compiled and mostly exercised; Swift never compiled |
+| iOS | Builds with Xcode 27.3 and runs in the simulator (iOS 26.5). Signed-out screens and the start of onboarding checked; nothing signed in yet |
+| Native modules | Six written. Kotlin compiled and mostly exercised; Swift compiled first time on Xcode 27, not yet exercised |
 | Startup comparison video | Done, signed out: `docs/media/nitro-ui-startup-comparison.mp4`. See section 2.1 |
 
 ### 2.1 Startup, measured
@@ -95,7 +95,7 @@ Not seen, and why:
   left alone on purpose; they write to the real backend or send mail.
 - **Open once, not reproduced**: straight after onboarding, the drawer button
   did nothing until the app was restarted. It worked on every later try.
-- **iOS**: nothing.
+- **iOS**: anything signed in. The release build runs in the simulator; taps, typing, password masking and the back swipe were checked on the signed-out screens.
 
 ## 3. How the NitroUI app is built
 
@@ -157,15 +157,16 @@ has the full list with the reason for each.
 
 In rough order.
 
-1. ~~A device to test on~~ Done on one Android emulator. iOS still needs
-   Xcode 27.
+1. ~~A device to test on~~ Done on one Android emulator, and on the iOS
+   simulator once Xcode 27 was installed.
 2. ~~Check the screens not yet seen~~ Done for everything reachable (section
    2.2). The paid-plan and link-only screens remain.
 3. ~~Launch the release build~~ Done: it starts in well under a second. The
    ten seconds seen earlier was the debug build.
 4. ~~Record the startup comparison~~ Done signed out (section 2.1). A
    signed-in comparison needs a test account in each build.
-5. **Compile the Swift modules** on Xcode 27 and run on iOS.
+5. **Walk the signed-in screens on iOS.** The Swift modules compile and the
+   app runs; nothing past the Welcome and sign-in screens has been seen.
 6. **Native work still unwritten:** incoming links, image picker, audio,
    speech, video.
 7. **Loose ends:** the launch-screen hold is switched off; the Android launch
@@ -180,10 +181,10 @@ In rough order.
   for several seconds. Release startup is fine (section 2.1); heavy screens
   under load have not been measured.
 - **No accessibility support** rules out a store release for now.
-- **Half the native code is unbuilt.** Every Swift file in `nitro/Modules` is
-  untested.
-- **Android only.** Everything seen running was on one Android emulator. No
-  physical phone, no iOS.
+- **The Swift half of the native code is barely exercised.** It compiles; the
+  modules have not been called on iOS beyond start-up.
+- **Mostly Android.** The signed-in screens were seen only on one Android
+  emulator. iOS has run in the simulator, signed out. No physical phone.
 - **Invisible to UI automation in places.** Some in-screen sheets, and the
   first screen shown after signing in or out, are missing from Android's
   accessibility tree until the app restarts, so Maestro cannot drive them
