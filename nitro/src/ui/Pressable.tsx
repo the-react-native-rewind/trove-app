@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import {
   AnimationCurve,
   GestureRecognizerState,
@@ -42,6 +43,12 @@ function claimTap(depth: number, run: () => void) {
 
 const PRESSED_OPACITY = 0.55
 
+// UIKit lets only one recognizer on a touch succeed. A zero-length long press
+// succeeds the moment the finger lands, so on iOS it would swallow every tap
+// and stop scrolling that starts on a button. iOS gets the tap alone, with a
+// short dim when it fires in place of feedback while the finger is down.
+const PRESS_WHILE_DOWN = Platform.OS !== 'ios'
+
 /**
  * A view that responds to taps and long presses.
  *
@@ -69,11 +76,18 @@ export function Pressable({
     let heldLong = false
 
     const tap = new TapGestureRecognizer()
-    tap.onTap = () => {
+    tap.onTap = (_recognizer, view) => {
       if (latest.current.disabled) return
       if (heldLong) {
         heldLong = false
         return
+      }
+      if (!PRESS_WHILE_DOWN && latest.current.feedback === 'dim') {
+        const restingOpacity = latest.current.resting
+        view.opacity = restingOpacity * PRESSED_OPACITY
+        view.animate(0.2, AnimationCurve.EaseOut, () => {
+          view.opacity = restingOpacity
+        }).startAnimation()
       }
       claimTap(depth, () => latest.current.onPress?.())
     }
@@ -118,7 +132,8 @@ export function Pressable({
       }
     }
 
-    if (!hasLongPress) return [tap, touch]
+    const base = PRESS_WHILE_DOWN ? [tap, touch] : [tap]
+    if (!hasLongPress) return base
 
     const hold = new LongPressGestureRecognizer()
     hold.minimumPressDuration = 0.45
@@ -127,7 +142,7 @@ export function Pressable({
       heldLong = true
       latest.current.onLongPress?.()
     }
-    return [tap, touch, hold]
+    return [...base, hold]
   }, [depth, hasLongPress])
 
   return (
