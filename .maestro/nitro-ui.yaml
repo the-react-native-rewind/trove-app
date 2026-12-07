@@ -1,0 +1,38 @@
+appId: com.rewind.trove
+---
+# NitroUI port (this PR): sign in on the rewritten Welcome/SignIn screens and
+# land on Today, the app's first authenticated screen
+# (nitro/src/screens/Welcome.tsx -> SignIn.tsx -> Home.tsx/TodayView.tsx).
+#
+# Kept to this smoke test on purpose: every control past the empty Today view
+# (the "+" that opens a line, the drawer menu button, the floating add button)
+# is an icon-only Pressable with no accessibility label by design in this port
+# ("Dropped: accessibility props", see nitro/src/features/InlineAddRow.tsx and
+# nitro/src/ui/Header.tsx; also called out as a Maestro-automation gap in
+# nitro/UPSTREAM.md bugs 10-11 and docs/nitro-ui-migration-spec.md section 6).
+# There is no text or label to select them by without guessing coordinates.
+- launchApp:
+    clearState: true
+
+# The app opens on the Welcome screen, not the sign-in form directly.
+- tapOn:
+    text: "I already have an account"
+
+# Log in (CI injects the real values for these placeholders)
+- tapOn:
+    text: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    text: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Sign in"
+- extendedWaitUntil:
+    notVisible:
+      text: "Sign in"
+    timeout: 15000
+
+# Today is the signed-in landing screen (nitro/src/features/TodayView.tsx:174,
+# dayLabel is literally "Today" when dayOffset is 0, which it is on load).
+- assertVisible: "Today"
