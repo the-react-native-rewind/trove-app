@@ -208,8 +208,13 @@ Each was hit on Android with 0.2.1.
     size). The same patch lets a value above 1 mean a height in points
     (dp on Android), capped at the tallest the sheet can be. The app measures
     its sheet's content in a layout effect and sets that height
-    (`useFitSheetHeight` in `src/ui/Sheet.tsx`). A built-in "fit content"
-    detent would be simpler still.
+    (`useFitSheetHeight` in `src/ui/Sheet.tsx`). On iOS UIKit adds the
+    sheet's bottom safe area to a custom height, plus the keyboard's full
+    height while it is up, and NitroUI's `useKeyboardInset` leaves out the
+    part of the keyboard over the safe area, so the app subtracts those
+    itself. Getting that wrong left a gap under a sheet's content whenever a
+    field was focused. A built-in "fit content" detent would be simpler
+    still.
 
 ## 4. Toolchain notes
 
