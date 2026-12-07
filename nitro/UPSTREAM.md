@@ -90,7 +90,7 @@ Ordered by how much work each gap caused.
 | Missing | Effect | What the port does |
 |---|---|---|
 | Drawer navigator | The app's root | An in-screen overlay panel in `screens/Home.tsx`, opened by a button. No edge swipe |
-| Transparent or self-sized modal | Eleven routes, the compact Pro prompt | Full-height native sheets |
+| Transparent or self-sized modal | Eleven routes, the compact Pro prompt | Native sheets sized to their content, through a local patch (bug 17) |
 | `Modal` component | Menus and bottom sheets inside a screen | `src/ui/Overlay.tsx`: each screen owns a layer its overlays draw into |
 | Header customisation (font, buttons) | Every pushed screen | Headers drawn in the page (`src/ui/Header.tsx`) |
 | Incoming links | Password reset, email confirmation, invites | Stubbed. These flows cannot complete |
@@ -193,6 +193,23 @@ Each was hit on Android with 0.2.1.
     per platform. (iOS, verified.) The kit uses the tap alone on iOS. An
     option for simultaneous recognition, or a touch-down/up callback on the
     tap recognizer, would fix it.
+16. **Resetting the stack can leave a removed screen showing on iOS.** React
+    hands the stack its changes one child at a time, and the iOS stack calls
+    an animated `setViewControllers` for each one. Resetting four screens to
+    one starts five overlapping transitions, and UIKit can finish on a screen
+    that no longer exists. In Trove, onboarding's last step resets to Today:
+    the button kept spinning and Today never appeared. Android commits each
+    change synchronously, so it isn't affected. (iOS, verified.) Fixed in
+    `patches/nitro-ui-navigation@0.2.1.patch`: while the stack is on screen,
+    changes are collected and applied once, after the commit.
+17. **A sheet cannot fit its content.** `sheetAllowedDetents` accepts only
+    fractions of the screen, so a sheet holding three rows still opens at
+    full height (or at a guessed fraction, wrong on every other screen
+    size). The same patch lets a value above 1 mean a height in points
+    (dp on Android), capped at the tallest the sheet can be. The app measures
+    its sheet's content in a layout effect and sets that height
+    (`useFitSheetHeight` in `src/ui/Sheet.tsx`). A built-in "fit content"
+    detent would be simpler still.
 
 ## 4. Toolchain notes
 
@@ -222,7 +239,8 @@ Ranked by how useful it is to someone else and how ready it is.
 | A `Pressable` built on recognizers, with nested-tap arbitration | `src/ui/Pressable.tsx` | A pattern every app will need; better fixed in the recognizers themselves |
 | A controlled input wrapper | `src/ui/Input.tsx` | Documents the race with fast typing |
 | Documentation: `tsconfig` paths, Supabase and TanStack Query setup, the Xcode 27 reason | Sections 1 and 4 | Ready to write up |
-| Bug reports 1, 2, 4, 6, 7, 10 to 15 | Section 3 | Each needs a minimal reproduction outside Trove. 15 is the most likely to bite others |
+| The navigation patch: batched iOS stack updates, sheet heights in points | `patches/nitro-ui-navigation@0.2.1.patch` | Bugs 16 and 17. Small; iOS verified, Android compiled only |
+| Bug reports 1, 2, 4, 6, 7, 10 to 17 | Section 3 | Each needs a minimal reproduction outside Trove. 15 and 16 are the most likely to bite others |
 
 The Swift in `Modules/` compiles on Xcode 27.3 but has barely run. Each
 module needs exercising on iOS before it is offered.

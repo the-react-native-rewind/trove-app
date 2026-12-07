@@ -38,5 +38,8 @@
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "7.0.2"
+  },
+  "patchedDependencies": {
+    "nitro-ui-navigation@0.2.1": "patches/nitro-ui-navigation@0.2.1.patch"
   }
 }

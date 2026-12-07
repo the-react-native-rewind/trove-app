@@ -1,7 +1,10 @@
-import { useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { useNavigation } from '@react-navigation/core'
+import type { StackNavigationOptions } from 'nitro-ui-navigation'
+import { useKeyboardInset, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { useNav } from '@/nav/navigation'
+import { useWindowSize } from '@/platform/window'
 import { colors, spacing } from '@/theme/tokens'
 
 import { Divider } from './Divider'
@@ -26,16 +29,22 @@ export type SheetProps = {
  *
  * The Expo app drew its own dimmed backdrop and slide animation for these
  * routes. Here the platform presents the sheet, so this is only the content.
+ * The sheet is as tall as what it holds, up to the full height, where the
+ * content scrolls.
  */
 export function Sheet({ title, children, footer, onClose }: SheetProps) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()
+  const scrollTop = spacing.lg
+  const scrollBottom = spacing.xxl + (footer ? 0 : insets.bottom + keyboard)
+  const fitHeight = useFitSheetHeight(scrollTop + scrollBottom)
 
   return (
     <InSheetContext.Provider value={true}>
       <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
         <View
+          ref={fitHeight.header}
           layout={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -58,16 +67,14 @@ export function Sheet({ title, children, footer, onClose }: SheetProps) {
           </Pressable>
         </View>
         <Scroll
-          contentLayout={{
-            padding: spacing.lg,
-            gap: spacing.xl,
-            paddingBottom: spacing.xxl + (footer ? 0 : insets.bottom + keyboard),
-          }}
+          contentLayout={{ paddingHorizontal: spacing.lg, paddingTop: scrollTop, paddingBottom: scrollBottom }}
         >
-          {children}
+          <View ref={fitHeight.content} layout={{ gap: spacing.xl }}>
+            {children}
+          </View>
         </Scroll>
         {footer ? (
-          <View style={{ background: colors.surface }}>
+          <View ref={fitHeight.footer} style={{ background: colors.surface }}>
             <Divider />
             <View
               layout={{
@@ -83,4 +90,35 @@ export function Sheet({ title, children, footer, onClose }: SheetProps) {
       </View>
     </InSheetContext.Provider>
   )
+}
+
+/**
+ * Sizes the native sheet to its header, content and footer, plus `scrollPadding`.
+ * Attach whichever of the three refs the sheet has.
+ *
+ * NitroUI sheets rest at fixed heights only (patched here to take points, see
+ * patches/). Layout runs before layout effects, so the height is measured and
+ * set before the sheet is first drawn, and again whenever the content changes.
+ */
+export function useFitSheetHeight(scrollPadding: number) {
+  const navigation = useNavigation()
+  const header = useRef<ViewRef | null>(null)
+  const content = useRef<ViewRef | null>(null)
+  const footer = useRef<ViewRef | null>(null)
+  const applied = useRef(0)
+  // Text wraps to the sheet's width, which is final once the sheet is shown:
+  // a size change re-renders, which measures again.
+  useWindowSize()
+
+  useLayoutEffect(() => {
+    const measured = [header, content, footer].reduce((sum, ref) => sum + (ref.current?.getFrame().height ?? 0), 0)
+    const height = Math.ceil(measured + scrollPadding)
+    // Up to 1 would read as a fraction of the screen.
+    if (height <= 1 || Math.abs(height - applied.current) < 1) return
+    applied.current = height
+    const options: StackNavigationOptions = { sheetAllowedDetents: [height] }
+    navigation.setOptions(options)
+  })
+
+  return { header, content, footer }
 }

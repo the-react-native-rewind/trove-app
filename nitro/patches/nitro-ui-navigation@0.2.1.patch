@@ -1,0 +1,136 @@
+diff --git a/node_modules/nitro-ui-navigation/.bun-tag-c197dfbf82ea453e b/.bun-tag-c197dfbf82ea453e
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/Sources/NitroUINavigation/HybridNavigationScreen.swift b/Sources/NitroUINavigation/HybridNavigationScreen.swift
+index 79d2ddcca692e264a60d28fdfda3e0a73f044f53..508cca197d77e71e89ad53f45f68db95ae8db7da 100644
+--- a/Sources/NitroUINavigation/HybridNavigationScreen.swift
++++ b/Sources/NitroUINavigation/HybridNavigationScreen.swift
+@@ -135,8 +135,9 @@ final class HybridNavigationScreen: HybridNavigationScreenSpec {
+     if detents != detents.sorted() {
+       throw RuntimeError("sheetAllowedDetents must go from lowest to highest.")
+     }
+-    if detents.contains(where: { $0 <= 0 || $0 > 1 }) {
+-      throw RuntimeError("sheetAllowedDetents heights must be above 0 and at most 1.")
++    // Up to 1 is a fraction of the tallest the sheet can be; above 1 is a height in points.
++    if detents.contains(where: { $0 <= 0 }) {
++      throw RuntimeError("sheetAllowedDetents heights must be above 0.")
+     }
+     if let index = sheetInitialDetentIndex, index != -1, detents.indices.contains(Int(index)) == false {
+       throw RuntimeError("sheetInitialDetentIndex \(Int(index)) is out of range for \(detents.count) sheet heights.")
+@@ -151,7 +152,9 @@ final class HybridNavigationScreen: HybridNavigationScreenSpec {
+     if let fractions = sheetDetents {
+       var detents: [UISheetPresentationController.Detent] = []
+       for (index, fraction) in fractions.enumerated() {
+-        detents.append(.custom(identifier: detentIdentifier(index)) { context in context.maximumDetentValue * fraction })
++        detents.append(.custom(identifier: detentIdentifier(index)) { context in
++          fraction > 1 ? min(fraction, context.maximumDetentValue) : context.maximumDetentValue * fraction
++        })
+       }
+       sheet.detents = detents
+     } else {
+diff --git a/Sources/NitroUINavigation/HybridNavigationStack.swift b/Sources/NitroUINavigation/HybridNavigationStack.swift
+index a026b3d9be24e7209ea00d98528627c471b7802a..dd82adc6e2b70e6de282e4fa60c0f0c523504de7 100644
+--- a/Sources/NitroUINavigation/HybridNavigationStack.swift
++++ b/Sources/NitroUINavigation/HybridNavigationStack.swift
+@@ -58,7 +58,7 @@ final class HybridNavigationStack: HybridNavigationStackSpec {
+     screens.removeAll { $0 === screen }
+     screens.append(screen)
+     screen.parentReference = self
+-    updateControllers()
++    scheduleControllerUpdate()
+   }
+ 
+   func insertBefore(child: any HybridViewSpec, beforeChild: any HybridViewSpec) throws {
+@@ -72,13 +72,13 @@ final class HybridNavigationStack: HybridNavigationStackSpec {
+     }
+     screens.insert(screen, at: index)
+     screen.parentReference = self
+-    updateControllers()
++    scheduleControllerUpdate()
+   }
+ 
+   func removeChild(child: any HybridViewSpec) throws {
+     screens.removeAll { $0 === child }
+     child.parentReference = nil
+-    updateControllers()
++    scheduleControllerUpdate()
+   }
+ 
+   func addOnPopListener(listener: any Callback<Double, Void>) throws -> ListenerSubscription {
+@@ -119,6 +119,26 @@ final class HybridNavigationStack: HybridNavigationStackSpec {
+     item.backBarButtonItem = back
+   }
+ 
++  private var controllerUpdateScheduled = false
++
++  /// React adds and removes screens one at a time. Resetting four screens to one arrives as four removals
++  /// and an append, and running an animated `setViewControllers` for each step starts new transitions while
++  /// earlier ones are running, which can leave UIKit showing a screen that's gone. On screen, the steps are
++  /// collected and applied once the commit is over. Off screen nothing animates, so they apply straight away.
++  private func scheduleControllerUpdate() {
++    guard navigationController.view.window != nil else {
++      updateControllers()
++      return
++    }
++    if controllerUpdateScheduled { return }
++    controllerUpdateScheduled = true
++    DispatchQueue.main.async { [weak self] in
++      guard let self else { return }
++      controllerUpdateScheduled = false
++      updateControllers()
++    }
++  }
++
+   private func updateControllers() {
+     // The first screen is always pushed, so a modal always has a screen to cover.
+     let cards = screens.filter { $0 === screens.first || $0.presentation == .card }
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt
+index 3b349bcb1e3977eacf1cd84dbc6c661bd56f1c7b..5b5f6f6d8ffece5b84116600913dd42f497cb3ba 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationScreen.kt
+@@ -112,7 +112,8 @@ class HybridNavigationScreen private constructor(private val controller: HybridV
+     val detents = sheetDetents
+     require(detents.size <= 3) { "Android sheets can rest at 3 heights at most." }
+     require(detents.contentEquals(detents.sorted().toDoubleArray())) { "sheetAllowedDetents must go from lowest to highest." }
+-    require(detents.all { it > 0 && it <= 1 }) { "sheetAllowedDetents heights must be above 0 and at most 1." }
++    // Up to 1 is a fraction of the window; above 1 is a height in dp.
++    require(detents.all { it > 0 }) { "sheetAllowedDetents heights must be above 0." }
+     val index = sheetInitialDetentIndex?.toInt() ?: return
+     require(index == -1 || index in detents.indices) {
+       "sheetInitialDetentIndex $index is out of range for ${detents.size} sheet heights."
+diff --git a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
+index b9f79185701b9cc09c73b2583cc67bf3dceda556..b11bf2b3e6ec46ef8079cfcdbd709e97929da073 100644
+--- a/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
++++ b/android/src/main/java/com/margelo/nitro/navigation/ModalSheet.kt
+@@ -114,7 +114,8 @@ class ModalSheet : BottomSheetDialogFragment() {
+     val behavior = dialog.behavior
+     val window = requireActivity().window.decorView
+     val detents = screen.sheetDetents
+-    val heights = detents.map { (window.height * it).toInt() }
++    val density = resources.displayMetrics.density
++    val heights = detents.map { if (it > 1) minOf(window.height, (it * density).toInt()) else (window.height * it).toInt() }
+     // Material adds the navigation bar's height to the lowest stop, so it's taken off here to stop where asked.
+     val navigationBar = ViewCompat.getRootWindowInsets(window)!!.getInsets(WindowInsetsCompat.Type.navigationBars())
+     val lowest = heights.first() - navigationBar.bottom
+@@ -133,7 +134,7 @@ class ModalSheet : BottomSheetDialogFragment() {
+         behavior.isFitToContents = false
+         behavior.skipCollapsed = false
+         behavior.peekHeight = lowest
+-        behavior.halfExpandedRatio = detents[1].toFloat()
++        behavior.halfExpandedRatio = heights[1].toFloat() / window.height
+         behavior.expandedOffset = window.height - heights[2]
+       }
+     }
+diff --git a/src/StackNavigationOptions.ts b/src/StackNavigationOptions.ts
+index b29b226f982f2cfc5afee06479bc12658c349fba..ae10f0f1c220ffcf1aeecea1f3ec831608d24879 100644
+--- a/src/StackNavigationOptions.ts
++++ b/src/StackNavigationOptions.ts
+@@ -17,7 +17,7 @@ export interface StackNavigationOptions {
+   presentation?: ScreenPresentation
+   /** The ID of the {@link SharedElement} on both screens for the transition into and out of this screen. Available on iOS 18+ and Android. */
+   sharedElementId?: string
+-  /** Heights a `modal` sheet can rest at, as fractions of the screen height above 0 and at most 1, from lowest to highest. Android allows at most 3. Unset or empty, it defaults to full height on iOS, and half then full height on Android. */
++  /** Heights a `modal` sheet can rest at, from lowest to highest: up to 1 is a fraction of the screen height, above 1 a height in points (capped at the tallest the sheet can be). Android allows at most 3. Unset or empty, it defaults to full height on iOS, and half then full height on Android. */
+   sheetAllowedDetents?: number[]
+   /** The height a `modal` sheet opens at: an index into `sheetAllowedDetents`, or `'last'` for the highest. Defaults to the lowest height. */
+   sheetInitialDetentIndex?: number | 'last'

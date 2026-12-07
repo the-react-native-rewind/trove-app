@@ -24,7 +24,7 @@ the branch is not meant to merge to `main`.
 | Typecheck and bundle | Clean. 3.1 MB development bundle |
 | Android, debug | Runs. Verified signed in on 3 December: onboarding, Today, the drawer, a circle's list, task detail, edit and new-action sheets, the circle menu |
 | Android, release | Builds (33.6 MB APK, arm64) and runs. Nearly every screen that can be reached without a paid plan or an incoming link was walked through on 7 December (section 2.2) |
-| iOS | Builds with Xcode 27.3 and runs in the simulator (iOS 26.5). Signed-out screens and the start of onboarding checked; nothing signed in yet |
+| iOS | Builds with Xcode 27.3 and runs in the simulator (iOS 27.3). Onboarding end to end, then Today, the drawer, a circle and its Members sheet, seen signed in on 7 December |
 | Native modules | Six written. Kotlin compiled and mostly exercised; Swift compiled first time on Xcode 27, not yet exercised |
 | Startup comparison video | Done, signed out: `docs/media/nitro-ui-startup-comparison.mp4`. See section 2.1 |
 
@@ -72,7 +72,7 @@ own onboarding, 7 December:
 - **My Actions** and its menu. **New circle** sheet.
 - **Signed out**: welcome, sign in, create account, the reset-password prompt.
 
-Five defects turned up on the way and are fixed on the branch:
+Seven defects turned up on the way and are fixed on the branch:
 
 1. A button stayed dimmed after a tap that navigated away.
 2. Empty states inside lists showed only their icon; the title and text were
@@ -82,6 +82,11 @@ Five defects turned up on the way and are fixed on the branch:
 4. Closing a form left the keyboard up over the screen behind it.
 5. Android Back left the app instead of closing the drawer or leaving
    selection mode.
+6. On iOS, onboarding's last step spun forever: the reset to Today left the
+   old screen showing. Fixed in NitroUI's navigation package by a local patch
+   (`nitro/patches/`, `nitro/UPSTREAM.md` bug 16).
+7. Every sheet opened at full height. Sheets now measure their content and
+   open at that height, which needed the same patch (bug 17).
 
 Not seen, and why:
 
@@ -95,7 +100,8 @@ Not seen, and why:
   left alone on purpose; they write to the real backend or send mail.
 - **Open once, not reproduced**: straight after onboarding, the drawer button
   did nothing until the app was restarted. It worked on every later try.
-- **iOS**: anything signed in. The release build runs in the simulator; taps, typing, password masking and the back swipe were checked on the signed-out screens.
+- **iOS**: most signed-in screens. Seen: onboarding, Today, the drawer, a
+  circle, the Members and New circle sheets, plus the signed-out screens.
 
 ## 3. How the NitroUI app is built
 
@@ -141,7 +147,7 @@ has the full list with the reason for each.
 | Swipe a row for In progress, Done, Reopen | Hold the row for a sheet with the same actions |
 | Drag to reorder | Move up / move down buttons |
 | Header collapses on scroll | Fixed header |
-| Custom fade-and-slide modals | Native full-height sheets |
+| Custom fade-and-slide modals | Native sheets sized to their content |
 | Slide-over drawer with edge swipe | Drawer opened by a button |
 | Fields save when you leave them | A Save button appears when the value changed |
 | Rich markdown notes | Block-level markdown; inline marks show as plain text |
@@ -165,8 +171,9 @@ In rough order.
    ten seconds seen earlier was the debug build.
 4. ~~Record the startup comparison~~ Done signed out (section 2.1). A
    signed-in comparison needs a test account in each build.
-5. **Walk the signed-in screens on iOS.** The Swift modules compile and the
-   app runs; nothing past the Welcome and sign-in screens has been seen.
+5. **Walk the rest of the signed-in screens on iOS.** Onboarding, Today, the
+   drawer and a circle work; the other screens and the Swift modules have not
+   been exercised.
 6. **Native work still unwritten:** incoming links, image picker, audio,
    speech, video.
 7. **Loose ends:** the launch-screen hold is switched off; the Android launch
@@ -183,8 +190,11 @@ In rough order.
 - **No accessibility support** rules out a store release for now.
 - **The Swift half of the native code is barely exercised.** It compiles; the
   modules have not been called on iOS beyond start-up.
-- **Mostly Android.** The signed-in screens were seen only on one Android
-  emulator. iOS has run in the simulator, signed out. No physical phone.
+- **Mostly Android.** Every signed-in screen was seen on one Android
+  emulator; iOS has covered only a few of them. No physical phone.
+- **A patched dependency.** `nitro-ui-navigation` carries a local patch
+  (`nitro/patches/`), applied by `bun install`. A NitroUI upgrade needs it
+  re-made or merged upstream.
 - **Invisible to UI automation in places.** Some in-screen sheets, and the
   first screen shown after signing in or out, are missing from Android's
   accessibility tree until the app restarts, so Maestro cannot drive them
