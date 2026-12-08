@@ -8,5 +8,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src"]
+  // Modules too: the bundler falls back to the repo root's Expo tsconfig for any
+  // file outside this config, which fails where the Expo app is not installed.
+  "include": ["src", "Modules"]
 }
