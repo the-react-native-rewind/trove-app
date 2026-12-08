@@ -3,5 +3,18 @@
   "modules": [
     "Modules/*",
     "node_modules/nitro-ui-glass"
-  ]
+  ],
+  "expo": {
+    "name": "Trove",
+    "slug": "trove",
+    "owner": "the-react-native-rewind",
+    "ios": {
+      "bundleIdentifier": "com.rewind.trove"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8396f5b4-3415-42a5-a683-7bdb52ca7aec"
+      }
+    }
+  }
 }

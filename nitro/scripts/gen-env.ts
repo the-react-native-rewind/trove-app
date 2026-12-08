@@ -1,5 +1,6 @@
 // NitroUI 0.2.1 has no .env support, and at runtime `process.env` is not an
-// object. This writes src/env.generated.ts from the repo's ../.env so the
+// object. This writes src/env.generated.ts from the repo's ../.env (or, on EAS,
+// from EXPO_PUBLIC_* environment variables) so the
 // shared logic can keep reading `process.env.EXPO_PUBLIC_*`.
 //
 // The output is git-ignored. Only EXPO_PUBLIC_* values are copied: those are
@@ -11,11 +12,16 @@ import { resolve } from 'node:path'
 const envPath = resolve(import.meta.dir, '../../.env')
 const outputPath = resolve(import.meta.dir, '../src/env.generated.ts')
 
+// EAS builds have no .env: there the values come from the build profile's env.
+const fromProcess = Object.fromEntries(
+  Object.entries(process.env).filter(([name, value]) => name.startsWith('EXPO_PUBLIC_') && value !== undefined),
+) as Record<string, string>
 const text = await readFile(envPath, 'utf8').catch(() => {
+  if (Object.keys(fromProcess).length > 0) return ''
   throw new Error(`Missing ${envPath}. Copy .env.example to .env at the repo root first.`)
 })
 
-const values: Record<string, string> = {}
+const values: Record<string, string> = { ...fromProcess }
 for (const line of text.split('\n')) {
   const match = /^\s*(EXPO_PUBLIC_[A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line)
   if (match === null) continue

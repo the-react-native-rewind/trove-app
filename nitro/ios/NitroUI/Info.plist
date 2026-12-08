@@ -4,6 +4,13 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>TroveNitro</string>
+	<!-- Explicit so EAS can write the store build's version and build number here. -->
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -34,7 +41,7 @@
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict>
-		<!-- The Expo app's launch screen: the logo on paper, from LaunchScreen.xcassets. -->
+		<!-- The Expo app's launch screen: the logo on paper, from Assets.xcassets. -->
 		<key>UIColorName</key>
 		<string>SplashScreenBackground</string>
 		<key>UIImageName</key>

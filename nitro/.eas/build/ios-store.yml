@@ -1,0 +1,29 @@
+# The NitroUI app's App Store build. EAS's standard iOS build expects an Expo
+# or CocoaPods project; this one needs Bun and NitroUI's prepare step instead,
+# then signs and archives with EAS's own steps and the app's stored credentials.
+build:
+  name: NitroUI iOS store build
+  steps:
+    - eas/checkout
+    - run:
+        name: Install Bun
+        command: |
+          if ! command -v bun >/dev/null 2>&1 && [ ! -x "$HOME/.bun/bin/bun" ]; then
+            curl -fsSL https://bun.sh/install | bash
+          fi
+    - run:
+        name: Install dependencies and prepare NitroUI
+        command: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun --version
+          # Also applies patches/ and runs `nitro-ui prepare` (postinstall).
+          bun install --frozen-lockfile
+          bun scripts/gen-env.ts
+    - eas/resolve_apple_team_id_from_credentials
+    - eas/configure_ios_credentials
+    - eas/configure_ios_version
+    - eas/generate_gymfile_from_template:
+        inputs:
+          credentials: ${ eas.job.secrets.buildCredentials }
+    - eas/run_fastlane
+    - eas/find_and_upload_build_artifacts
