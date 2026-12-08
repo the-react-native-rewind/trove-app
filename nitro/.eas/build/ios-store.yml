@@ -23,6 +23,19 @@ build:
     - eas/resolve_apple_team_id_from_credentials
     - eas/configure_ios_credentials
     - eas/configure_ios_version
+    # configure_ios_version writes the build number into Info.plist, but the
+    # target generates its Info.plist (GENERATE_INFOPLIST_FILE), which takes
+    # CFBundleVersion from CURRENT_PROJECT_VERSION instead. Copy it across.
+    - run:
+        name: Apply the build number to the Xcode project
+        command: |
+          BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" ios/NitroUI/Info.plist)
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9.]*) echo "Unexpected CFBundleVersion: $BUILD_NUMBER"; exit 1 ;;
+          esac
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" ios/NitroUI.xcodeproj/project.pbxproj
+          echo "Build number: $BUILD_NUMBER"
+          grep -c "CURRENT_PROJECT_VERSION = $BUILD_NUMBER;" ios/NitroUI.xcodeproj/project.pbxproj
     - eas/generate_gymfile_from_template:
         inputs:
           credentials: ${ eas.job.secrets.buildCredentials }
