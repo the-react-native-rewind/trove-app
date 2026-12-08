@@ -4,11 +4,14 @@
     // The logic under src/lib, src/data and src/providers came from the Expo
     // app, which does not use `import type` consistently.
     "verbatimModuleSyntax": false,
+    // Lets the bundler count the generated .cjs files under Modules as covered by
+    // this config. Otherwise it falls back to the repo root's Expo tsconfig, which
+    // fails wherever the Expo app is not installed (EAS builds of nitro/ alone).
+    "allowJs": true,
     "paths": {
       "@/*": ["./src/*"]
     }
   },
-  // Modules too: the bundler falls back to the repo root's Expo tsconfig for any
-  // file outside this config, which fails where the Expo app is not installed.
+  // Modules too, for the same reason as allowJs.
   "include": ["src", "Modules"]
 }
