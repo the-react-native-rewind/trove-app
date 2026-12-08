@@ -1,6 +1,6 @@
 # Trove on NitroUI: plan and status
 
-Last updated 2026-12-07. This replaces the first draft of 2 December, whose
+Last updated 2026-12-08. This replaces the first draft of 2 December, whose
 approach (mirroring the Expo app's logic and aliasing its packages to shims)
 was dropped the same week in favour of a clean rewrite.
 
@@ -26,11 +26,35 @@ the branch is not meant to merge to `main`.
 | Android, release | Builds (33.6 MB APK, arm64) and runs. Nearly every screen that can be reached without a paid plan or an incoming link was walked through on 7 December (section 2.2) |
 | iOS | Builds with Xcode 27.3 and runs in the simulator (iOS 27.3). Onboarding end to end, then Today, the drawer, a circle and its Members sheet, seen signed in on 7 December |
 | Native modules | Six written. Kotlin compiled and mostly exercised; Swift compiled first time on Xcode 27, not yet exercised |
-| Startup comparison video | Done, signed out: `docs/media/nitro-ui-startup-comparison.mp4`. See section 2.1 |
+| Startup comparison video | Done like for like on iOS, both builds playing Trove's intro: `docs/media/nitro-ui-startup-comparison-ios.mp4`. The earlier Android one predates the port's intro. See section 2.1 |
 
 ### 2.1 Startup, measured
 
-Both release builds, cold-launched five times each on the same Pixel 9
+**iOS, like for like (8 December).** The port now plays the Expo app's intro
+animation (`nitro/src/features/IntroSplash.tsx`, the same geometry, colours,
+timings and easing) and shows the same launch screen (the logo on paper), so
+both builds open identically. Both release builds were cold-launched five
+times each on one iPhone 18 Pro simulator (iOS 27.3), signed out, landing on
+the identical Welcome screen. Timed off the screen recording, from the first
+frame of the system's launch animation to the first frame after which the
+screen stops changing.
+
+| | NitroUI | Expo |
+|---|---|---|
+| Launch to final screen, median | 1,167 ms | 2,617 ms |
+| Range | 1,133 to 1,500 ms | 2,608 to 2,883 ms |
+
+Both figures include the same 960 ms intro, so the gap of about 1,450 ms is
+time before the intro starts: the Expo build holds its launch screen while the
+JavaScript bundle and fonts load. Caveats: a simulator on a Mac, not a phone.
+The Expo build was compiled with Xcode 26.6 and the NitroUI build with Xcode
+27.3. Expo SDK 56 crashes at launch when built with the iOS 27 SDK, because
+UIKit then requires the scene lifecycle and Expo's app delegate does not adopt
+it. The video, `docs/media/nitro-ui-startup-comparison-ios.mp4`, plays the
+median run of each at real speed, then at quarter speed.
+
+**Android, before the port had its intro (4 December).** Both release builds,
+cold-launched five times each on the same Pixel 9
 emulator (API 36.1), signed out, landing on the identical Welcome screen.
 Timed from the launch command (the system's `START` log line) to the first
 frame of the settled final screen, read off the recorder's on-screen clock.
@@ -48,8 +72,11 @@ off the Expo figure leaves about 620 ms, level with NitroUI. That subtraction
 is arithmetic, not a measurement. What is measured and is the framework's
 doing: NitroUI draws its first frame about 300 ms sooner.
 
-Not measured: a signed-in start (session restore plus the Today query), a
-physical phone, or iOS.
+The Android release build now has the intro too (it builds), but has not been
+re-recorded.
+
+Not measured: a signed-in start (session restore plus the Today query) or a
+physical phone.
 
 ### 2.2 What has been seen running
 

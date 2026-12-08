@@ -39,10 +39,14 @@ How to read the evidence:
 - **Release startup.** Cold launch to the settled Welcome screen, signed out,
   median of five on the same emulator: 627 ms for NitroUI against 1,579 ms for
   the Expo build. About 960 ms of the Expo figure is Trove's own intro
-  animation, which the port does not have, so the like-for-like gap is small.
-  The system's first-frame time is about 170 ms against about 480 ms. Method
-  and caveats are in `docs/nitro-ui-migration-spec.md`, section 2.1; the
-  recording is `docs/media/nitro-ui-startup-comparison.mp4`.
+  animation, which the port did not have then.
+  The system's first-frame time is about 170 ms against about 480 ms.
+  Like for like on iOS, with the port playing the same intro and launch
+  screen: 1,167 ms for NitroUI against 2,617 ms for Expo, median of five on one
+  iPhone 18 Pro simulator. Method and caveats are in
+  `docs/nitro-ui-migration-spec.md`, section 2.1; the recordings are
+  `docs/media/nitro-ui-startup-comparison-ios.mp4` and, for Android,
+  `docs/media/nitro-ui-startup-comparison.mp4`.
 
 Not measured: a signed-in start, and frame rates in release.
 
@@ -103,7 +107,7 @@ Ordered by how much work each gap caused.
 | Entering, exiting and layout animations | Fades and slides throughout | Dropped |
 | Animation completion and repeat | Sheet close, spinner | Timers of the same length; the spinner runs on animation frames |
 | Animating layout properties | Progress bars that grow | They jump to their value |
-| Blend modes, dashed borders, per-side borders | Logo, add tiles, hairlines | Opacity; solid borders; a `Divider` view |
+| Blend modes, dashed borders, per-side borders | Logo, add tiles, hairlines | Opacity; solid borders; a `Divider` view. The intro draws each overlap as a circle in the multiplied colour, clipped to the circle beneath, placed on every animation frame |
 | `onLayout` | Anything that measures itself | `getFrame()` in a layout effect |
 
 ### Platform services
