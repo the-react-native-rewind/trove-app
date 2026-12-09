@@ -1,0 +1,30 @@
+{
+  "cli": {
+    "version": ">= 18.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "ios": {
+        "config": "ios-store.yml",
+        "image": "macos-tahoe-26.6-xcode-27.2",
+        "scheme": "NitroUI",
+        "buildConfiguration": "Store"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pxjqqogxemsmufopmlsv.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4anFxb2d4ZW1zbXVmb3BtbHN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA4NTI5MzcsImV4cCI6MjEwNjQyODkzN30.jbm5C1Z9d4WBzHXIdpoNYezcZtk0_4ZCnckFFcpPQ3U"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6818141231",
+        "appleTeamId": "GRUW4SQ273"
+      }
+    }
+  }
+}

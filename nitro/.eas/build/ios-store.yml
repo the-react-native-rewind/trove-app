@@ -1,0 +1,43 @@
+# The NitroUI app's App Store build. EAS's standard iOS build expects an Expo
+# or CocoaPods project; this one needs Bun and NitroUI's prepare step instead,
+# then signs and archives with EAS's own steps and the app's stored credentials.
+build:
+  name: NitroUI iOS store build
+  steps:
+    - eas/checkout
+    # The Bun that wrote bun.lock. Bun 1.4 on the build image does not link the
+    # local modules' own dependencies (nitro-core) the same way.
+    - run:
+        name: Install Bun 1.3.9
+        command: |
+          export BUN_INSTALL="$HOME/.bun-1.3.9"
+          curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.9"
+    - run:
+        name: Install dependencies and prepare NitroUI
+        command: |
+          export PATH="$HOME/.bun-1.3.9/bin:$PATH"
+          bun --version
+          # Also applies patches/ and runs `nitro-ui prepare` (postinstall).
+          bun install --frozen-lockfile
+          bun scripts/gen-env.ts
+    - eas/resolve_apple_team_id_from_credentials
+    - eas/configure_ios_credentials
+    - eas/configure_ios_version
+    # configure_ios_version writes the build number into Info.plist, but the
+    # target generates its Info.plist (GENERATE_INFOPLIST_FILE), which takes
+    # CFBundleVersion from CURRENT_PROJECT_VERSION instead. Copy it across.
+    - run:
+        name: Apply the build number to the Xcode project
+        command: |
+          BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" ios/NitroUI/Info.plist)
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9.]*) echo "Unexpected CFBundleVersion: $BUILD_NUMBER"; exit 1 ;;
+          esac
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" ios/NitroUI.xcodeproj/project.pbxproj
+          echo "Build number: $BUILD_NUMBER"
+          grep -c "CURRENT_PROJECT_VERSION = $BUILD_NUMBER;" ios/NitroUI.xcodeproj/project.pbxproj
+    - eas/generate_gymfile_from_template:
+        inputs:
+          credentials: ${ eas.job.secrets.buildCredentials }
+    - eas/run_fastlane
+    - eas/find_and_upload_build_artifacts

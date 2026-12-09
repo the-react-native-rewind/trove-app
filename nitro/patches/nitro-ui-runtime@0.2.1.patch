@@ -1,0 +1,14 @@
+diff --git a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+index 93dd01444ef176ffbdeccef984cd0594f00c96e4..0d27e6913d32b33acea74a399535ae7253642641 100644
+--- a/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
++++ b/Sources/NitroUIRuntime/NitroUIAppDelegate.swift
+@@ -62,7 +62,8 @@ open class NitroUIAppDelegate: UIResponder, UIApplicationDelegate, @MainActor Ru
+     #else
+     let file = "main.hbc"
+     #endif
+-    let url = Bundle.main.bundleURL.appendingPathComponent(file)
++    // A Mac Catalyst app keeps its resources in Contents/Resources, not at the top of the bundle.
++    let url = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent(file)
+     do {
+       _ = try runtime.runJavaScript(fromFileURL: url, sourceURL: url)
+     } catch {
