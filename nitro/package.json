@@ -33,6 +33,7 @@
     "start": "bun run env && nitro-ui start",
     "ios": "bun run env && nitro-ui ios",
     "android": "bun run env && nitro-ui android",
+    "mac": "bun run env && nitro-ui prepare && xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Release -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath .nitro/build DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- build && open .nitro/build/Build/Products/Release-maccatalyst/NitroUI.app",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -40,6 +41,7 @@
     "typescript": "7.0.2"
   },
   "patchedDependencies": {
-    "nitro-ui-navigation@0.2.1": "patches/nitro-ui-navigation@0.2.1.patch"
+    "nitro-ui-navigation@0.2.1": "patches/nitro-ui-navigation@0.2.1.patch",
+    "nitro-ui-runtime@0.2.1": "patches/nitro-ui-runtime@0.2.1.patch"
   }
 }
