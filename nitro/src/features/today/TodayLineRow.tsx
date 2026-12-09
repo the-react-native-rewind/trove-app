@@ -6,7 +6,8 @@ import { View } from 'nitro-ui-renderer'
 import { canMakeTodayAction, type TodayLine } from '@/lib/today'
 import { colors, spacing } from '@/theme/tokens'
 import { Divider } from '@/ui/Divider'
-import { Icon, type IconName } from '@/ui/Icon'
+import type { DragHandle } from '@/ui/DragList'
+import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
 
@@ -18,42 +19,28 @@ export function TodayLineRow({
   checked,
   canBringToday,
   planningTomorrow,
-  reorderable,
-  lifted,
-  canMoveUp,
-  canMoveDown,
+  handle,
   onToggle,
   onOpen,
   onOpenMenu,
   onBringToday,
   onMakeAction,
-  onLift,
-  onMoveUp,
-  onMoveDown,
 }: {
   line: TodayLine
   title: string
   checked: boolean
   canBringToday: boolean
   planningTomorrow: boolean
-  /** Whether the line can be moved up and down the day. Ticked lines cannot. */
-  reorderable: boolean
-  /** Picked up by its handle: the row shows the arrows that move it. */
-  lifted: boolean
-  canMoveUp: boolean
-  canMoveDown: boolean
+  /** Drags the line up and down the day. Ticked lines have none. */
+  handle: DragHandle | undefined
   onToggle: () => void
   onOpen: () => void
   onOpenMenu: () => void
   onBringToday: () => void
   onMakeAction: () => void
-  /** Picks the line up, or sets it back down. */
-  onLift: () => void
-  onMoveUp: () => void
-  onMoveDown: () => void
 }) {
   return (
-    <View style={{ background: lifted ? colors.surface : colors.paper }}>
+    <View style={{ background: colors.paper }}>
       <View layout={rowLayout}>
         <Pressable onPress={onToggle} disabled={planningTomorrow} layout={slotLayout}>
           <Icon
@@ -75,57 +62,34 @@ export function TodayLineRow({
             </View>
           ) : null}
         </Pressable>
-        {lifted ? (
-          <>
-            <MoveButton icon="arrow-up" enabled={canMoveUp} onPress={onMoveUp} />
-            <MoveButton icon="arrow-down" enabled={canMoveDown} onPress={onMoveDown} />
-          </>
-        ) : (
-          <>
-            {canMakeTodayAction(line) ? (
-              <Pressable
-                onPress={onMakeAction}
-                layout={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Icon name="add-circle-outline" size={18} color={colors.inkFaint} />
-              </Pressable>
-            ) : null}
-            {canBringToday ? (
-              <Pressable
-                onPress={onBringToday}
-                layout={{ minHeight: 44, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text variant="meta" color={colors.inkSoft}>
-                  Today
-                </Text>
-              </Pressable>
-            ) : null}
-          </>
-        )}
-        {reorderable ? (
-          // The Expo app dragged the row by this handle. Here a tap picks the
-          // row up and a second tap sets it down.
-          <Pressable onPress={onLift} layout={slotLayout}>
-            <Icon name="reorder-three" size={22} color={lifted ? colors.brand : colors.inkFaint} />
+        {canMakeTodayAction(line) ? (
+          <Pressable
+            onPress={onMakeAction}
+            layout={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Icon name="add-circle-outline" size={18} color={colors.inkFaint} />
           </Pressable>
+        ) : null}
+        {canBringToday ? (
+          <Pressable
+            onPress={onBringToday}
+            layout={{ minHeight: 44, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text variant="meta" color={colors.inkSoft}>
+              Today
+            </Text>
+          </Pressable>
+        ) : null}
+        {handle ? (
+          // The Expo app dragged the row by this handle, and so does this.
+          <View {...handle} layout={slotLayout}>
+            <Icon name="reorder-three" size={22} color={colors.inkFaint} />
+          </View>
         ) : (
           <View layout={slotLayout} />
         )}
       </View>
       <Divider />
     </View>
-  )
-}
-
-function MoveButton({ icon, enabled, onPress }: { icon: IconName; enabled: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!enabled}
-      layout={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}
-      style={{ opacity: enabled ? 1 : 0.3 }}
-    >
-      <Icon name={icon} size={20} color={colors.inkSoft} />
-    </Pressable>
   )
 }

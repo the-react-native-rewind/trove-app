@@ -759,7 +759,6 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
           }}
           contentPadding={REORDER_PADDING}
           ListEmptyComponent={listEmpty}
-          refreshControl={refreshControl}
         />
       ) : (
         <List

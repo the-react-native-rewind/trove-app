@@ -4,12 +4,11 @@
 // Changed for NitroUI:
 // - The drawer is opened through the `onOpenDrawer` prop instead of
 //   `useNavigation().openDrawer()`.
-// - Reordering. There is no drag. Tapping a line's handle picks the line up:
-//   the row shows an up and a down arrow, each moving it one place, and the
-//   handle sets it down again. Every step runs the drag's own code path
-//   (`reorder`, the old `onDragEnd`) with the list as it would be after the
-//   step, so the rank and the mutation are the ones a one-row drag produced.
-//   Only unticked lines have a handle: ticked lines read in the order they
+// - Reordering. The open lines sit in the kit's DragList (src/ui/DragList.tsx)
+//   and are dragged by their handle, as in the Expo app. A drop runs the old
+//   `onDragEnd` (`reorder`) with the list as it now reads. The list does not
+//   scroll while a line is held: a scroll view cannot be scrolled from
+//   JavaScript. Only unticked lines have a handle: ticked lines read in the order they
 //   were ticked whatever their rank, so dragging one never moved it.
 // - Swipe actions. There are none. Edit is a tap on the line; Tomorrow, Drop,
 //   Today (move to today) and Remove are all in the menu a long press opens,
@@ -38,7 +37,7 @@ import {
   View,
   type LinearGradientBackground,
 } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 
 import { FREE_TODAY_ITEMS, usePro } from '@/data/pro'
 import { useSpaces } from '@/data/spaces'
@@ -69,7 +68,7 @@ import {
 import { celebrate } from '@/lib/celebrate'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { formatDayLabel } from '@/lib/format'
-import { hapticLight, hapticMedium, hapticSelection, hapticSuccess } from '@/lib/haptics'
+import { hapticLight, hapticMedium, hapticSuccess } from '@/lib/haptics'
 import { useMomentumChime } from '@/lib/momentumSound'
 import { rankAfterDrop } from '@/lib/rank'
 import {
@@ -96,6 +95,7 @@ import { useNav } from '@/nav/navigation'
 import { useWindowSize } from '@/platform/window'
 import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
+import { DragList, type DragHandle } from '@/ui/DragList'
 import { EmptyState } from '@/ui/EmptyState'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Icon } from '@/ui/Icon'
@@ -197,9 +197,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const [addingAt, setAddingAt] = useState<'between' | 'end' | null>(null)
   // The last line written at the +, so the next one goes under it, not above.
   const seamAnchor = useRef<string | null>(null)
-  // The line picked up by its handle, whose row shows the move arrows.
-  const [liftedId, setLiftedId] = useState<string | null>(null)
-
   const todayQuery = useTodayList(today)
   const pastQuery = useYesterdayList(viewingPast ? activeDay : '')
   const futureQuery = useTomorrowPlan(viewingFuture ? activeDay : '')
@@ -250,7 +247,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   // rides below it so you can write something without leaving the spot.
   const betweenIndex = doneCount > 0 && doneCount < ordered.length ? doneCount - 1 : -1
   const stepDay = useCallback((delta: number) => {
-    setLiftedId(null)
     setDayOffset((current) => {
       const next = Math.min(MAX_FUTURE, Math.max(-MAX_PAST, current + delta))
       if (next !== current) hapticLight()
@@ -258,7 +254,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     })
   }, [])
   const goToToday = useCallback(() => {
-    setLiftedId(null)
     setDayOffset((current) => {
       if (current !== 0) hapticLight()
       return 0
@@ -314,8 +309,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
 
   function onToggle(line: TodayLine) {
     if (viewingFuture) return
-    // A ticked line has no handle, so it cannot stay picked up.
-    if (liftedId === line.id) setLiftedId(null)
     if (line.checkedAt) {
       hapticLight()
       if (viewingToday) chime.setStep(countAfter(line, false))
@@ -389,22 +382,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       return
     }
     move.mutate({ id: dropped.id, rank: nextRank, day: activeDay, scope, lines: next }, { onError })
-  }
-
-  /**
-   * Moves a picked-up line one place up or down, as dragging it past one row
-   * did. It stays among the open lines: above them the day reads in tick order.
-   */
-  function stepLine(line: TodayLine, delta: -1 | 1) {
-    const from = ordered.findIndex((item) => item.id === line.id)
-    const to = from + delta
-    if (from < doneCount || to < doneCount || to >= ordered.length) return
-    const data = [...ordered]
-    const [picked] = data.splice(from, 1)
-    if (!picked) return
-    data.splice(to, 0, picked)
-    hapticSelection()
-    reorder({ data, from, to })
   }
 
   function openRepeat(line: TodayLine) {
@@ -657,24 +634,16 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   // More than one open line, or there is nowhere to move one to.
   const canReorder = ordered.length - doneCount > 1
 
-  // The + rides under the last ticked line as a row of its own, so the rows
-  // above and below it are lines only.
-  const rows: ReactNode[] = []
-  ordered.forEach((line, index) => {
-    const checked = line.checkedAt !== null
-    const reorderable = !checked && canReorder
-    rows.push(
+  function renderLine(line: TodayLine, handle: DragHandle | undefined) {
+    return (
       <TodayLineRow
         key={line.id}
         line={line}
         title={todayLineTitle(line)}
-        checked={checked}
+        checked={line.checkedAt !== null}
         canBringToday={viewingPast && canRescheduleTodayLine(line)}
         planningTomorrow={viewingFuture}
-        reorderable={reorderable}
-        lifted={reorderable && liftedId === line.id}
-        canMoveUp={index > doneCount}
-        canMoveDown={index < ordered.length - 1}
+        handle={handle}
         onToggle={() => onToggle(line)}
         onOpen={() => openEditor(line)}
         onOpenMenu={() => {
@@ -684,16 +653,18 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         }}
         onBringToday={() => bringToToday(line)}
         onMakeAction={() => openMakeAction(line)}
-        onLift={() => {
-          hapticLight()
-          setLiftedId((current) => (current === line.id ? null : line.id))
-        }}
-        onMoveUp={() => stepLine(line, -1)}
-        onMoveDown={() => stepLine(line, 1)}
-      />,
+      />
     )
-    if (index === betweenIndex) {
-      rows.push(
+  }
+
+  // Ticked lines lead and stay put. The + rides under the last of them as a
+  // row of its own, and the open lines below it are the ones that drag.
+  const doneLines = ordered.slice(0, doneCount)
+  const openLines = ordered.slice(doneCount)
+  const rows = (
+    <>
+      {doneLines.map((line) => renderLine(line, undefined))}
+      {betweenIndex >= 0 ? (
         <InlineAddRow
           key="add-between"
           placeholder="Add a line"
@@ -705,10 +676,20 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
             setAddingAt(next ? 'between' : null)
           }}
           onSubmit={(text) => addLine(text, rankAtSeam())}
-        />,
-      )
-    }
-  })
+        />
+      ) : null}
+      <DragList
+        items={openLines}
+        keyOf={(line) => line.id}
+        // With one open line there is nowhere to move it to.
+        canDrag={() => canReorder}
+        renderRow={renderLine}
+        onReorder={({ data, from, to }) =>
+          reorder({ data: [...doneLines, ...data], from: from + doneCount, to: to + doneCount })
+        }
+      />
+    </>
+  )
 
   // The kit's EmptyState stretches to fill its parent. Scrolling content has
   // no height to fill, so it gets a block of its own to centre in.

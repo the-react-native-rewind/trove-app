@@ -1,47 +1,38 @@
 // Ported from ../src/components/TaskReorderList.tsx.
 //
 // The Expo list was dragged: react-native-draggable-flatlist, with a handle on
-// each row. NitroUI has no drag-to-reorder, so each row has a "move up" and a
-// "move down" button where the handle was. A press moves the row one place and
-// commits exactly what a drag to that place committed: the rank between its
-// new neighbours, through the same `onCommitRank`.
+// each row. NitroUI has no such component, so the rows sit in the kit's
+// DragList (src/ui/DragList.tsx), which drags a row by its handle. A drop
+// commits what it did in the Expo app: the rank between the row's new
+// neighbours, through the same `onCommitRank`.
 //
 // Changed props:
-// - `contentContainerStyle` is `contentPadding` (the native List's padding).
-// - `refreshControl` is NitroUI's `{ refreshing, onRefresh, tintColor }`
-//   object rather than a React Native element.
-// - `onScrollOffsetChange` is gone: a NitroUI list reports no scroll offset.
+// - `contentContainerStyle` is `contentPadding`.
+// - `refreshControl` is gone. Only NitroUI's List has pull-to-refresh, and its
+//   recycled cells cannot be dragged, so this list is a scroll view.
+// - `onScrollOffsetChange` is gone: a NitroUI scroll view reports no offset.
+//
+// The list does not scroll while a row is held (see DragList), so a row moves
+// as far as the screen shows in one drag.
 
-import {
-  createListDataSource,
-  List,
-  View,
-  type EdgeInsets,
-  type ListRenderers,
-  type RefreshControl,
-} from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, type ReactElement } from 'react'
+import { View, type EdgeInsets } from 'nitro-ui-renderer'
+import type { ReactElement } from 'react'
 
-import { hapticLight } from '@/lib/haptics'
 import { rankAfterDrop } from '@/lib/rank'
 import type { TaskWithRefs } from '@/lib/types'
 import { colors, spacing } from '@/theme/tokens'
 import { Divider } from '@/ui/Divider'
+import { DragList, type DragHandle, type ReorderEvent } from '@/ui/DragList'
 import { Icon } from '@/ui/Icon'
-import { Pressable } from '@/ui/Pressable'
+import { Scroll } from '@/ui/Scroll'
 import { Text } from '@/ui/Text'
 
 const ROW_HEIGHT = 44
-const BUTTON_WIDTH = 36
-
-type Rows = {
-  task: { id: string; title: string; canUp: boolean; canDown: boolean }
-  empty: ReactElement
-}
+const HANDLE_WIDTH = 48
 
 /**
  * Compact reorder list. The same tasks, in the same order, as the normal
- * list — title and two move buttons only. A move writes one fractional rank.
+ * list — title and a drag handle only. A drop writes one fractional rank.
  */
 export function TaskReorderList({
   tasks,
@@ -49,125 +40,59 @@ export function TaskReorderList({
   onCommitRank,
   contentPadding,
   ListEmptyComponent,
-  refreshControl,
 }: {
   tasks: TaskWithRefs[]
   canDragTask: (task: TaskWithRefs) => boolean
   onCommitRank: (id: string, rank: string) => void
   contentPadding?: Partial<EdgeInsets>
   ListEmptyComponent?: ReactElement | null
-  refreshControl?: RefreshControl
 }) {
-  const latest = useRef({ tasks, canDragTask, onCommitRank })
-  latest.current = { tasks, canDragTask, onCommitRank }
-
-  // Rows are recycled cells, so a press looks the task up by id in the
-  // current list rather than trusting an index captured at render.
-  const renderers = useMemo<ListRenderers<Rows>>(() => {
-    function move(id: string, step: -1 | 1) {
-      const current = latest.current
-      const from = current.tasks.findIndex((task) => task.id === id)
-      const to = from + step
-      if (from < 0 || to < 0 || to >= current.tasks.length) return
-      hapticLight()
-      // The list as it stands after the move, as a drag reported it.
-      const data = [...current.tasks]
-      const [dropped] = data.splice(from, 1)
-      if (!dropped || !current.canDragTask(dropped)) return
-      data.splice(to, 0, dropped)
-      const nextRank = rankAfterDrop(data[to - 1]?.rank, data[to + 1]?.rank)
-      if (nextRank === dropped.rank) return
-      current.onCommitRank(dropped.id, nextRank)
-    }
-
-    return {
-      task: ({ item }) => (
-        <ReorderRow
-          title={item.data.title}
-          onUp={item.data.canUp ? () => move(item.data.id, -1) : undefined}
-          onDown={item.data.canDown ? () => move(item.data.id, 1) : undefined}
-        />
-      ),
-      empty: ({ item }) => item.data,
-    }
-  }, [])
-
-  const source = useMemo(() => createListDataSource<Rows>(), [])
-  useEffect(() => () => source.release(), [source])
-
-  const rows: Rows['task'][] = tasks.map((task, index) => {
-    const canDrag = canDragTask(task)
-    return {
-      id: task.id,
-      title: task.title,
-      canUp: canDrag && index > 0,
-      canDown: canDrag && index < tasks.length - 1,
-    }
-  })
-  // `canDragTask` and the empty element are usually new on every render, so
-  // the list is only handed new rows when what they show has changed.
-  const shown = useRef<{ rows: Rows['task'][]; empty: ReactElement | null | undefined } | null>(null)
-  useEffect(() => {
-    const previous = shown.current
-    const sameRows =
-      previous !== null &&
-      previous.rows.length === rows.length &&
-      rows.every((row, index) => {
-        const before = previous.rows[index]
-        return (
-          before !== undefined &&
-          before.id === row.id &&
-          before.title === row.title &&
-          before.canUp === row.canUp &&
-          before.canDown === row.canDown
-        )
-      })
-    if (sameRows && (rows.length > 0 || previous.empty === ListEmptyComponent)) return
-    shown.current = { rows, empty: ListEmptyComponent }
-    if (rows.length === 0) {
-      source.replaceData(
-        ListEmptyComponent ? [{ type: 'empty' as const, key: 'empty', data: ListEmptyComponent }] : [],
-      )
-      return
-    }
-    source.replaceData(rows.map((row) => ({ type: 'task' as const, key: row.id, data: row })))
-  })
+  function onReorder({ data, from, to }: ReorderEvent<TaskWithRefs>) {
+    if (from === to) return
+    const dropped = data[to]
+    if (!dropped || !canDragTask(dropped)) return
+    const nextRank = rankAfterDrop(data[to - 1]?.rank, data[to + 1]?.rank)
+    if (nextRank === dropped.rank) return
+    onCommitRank(dropped.id, nextRank)
+  }
 
   return (
-    <List
-      dataSource={source}
-      renderers={renderers}
-      estimatedItemSize={ROW_HEIGHT + 1}
-      contentPadding={contentPadding}
-      refreshControl={refreshControl}
-      showsVerticalScrollIndicator={false}
-      layout={{ flex: 1 }}
-    />
-  )
-}
-
-function MoveButton({ icon, onPress }: { icon: 'chevron-up' | 'chevron-down'; onPress?: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      layout={{ width: BUTTON_WIDTH, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
+    <Scroll
+      contentLayout={{
+        paddingTop: contentPadding?.top,
+        paddingBottom: contentPadding?.bottom,
+        paddingLeft: contentPadding?.left,
+        paddingRight: contentPadding?.right,
+      }}
     >
-      <Icon name={icon} size={20} color={onPress ? colors.ink : colors.inkFaint} />
-    </Pressable>
+      {/* The kit's EmptyState stretches to fill its parent; scrolling content has no height to fill. */}
+      {tasks.length === 0 && ListEmptyComponent ? <View layout={{ minHeight: 240 }}>{ListEmptyComponent}</View> : null}
+      <DragList
+        items={tasks}
+        keyOf={(task) => task.id}
+        canDrag={canDragTask}
+        renderRow={(task, handle) => <ReorderRow title={task.title} handle={handle} />}
+        onReorder={onReorder}
+      />
+    </Scroll>
   )
 }
 
-function ReorderRow({ title, onUp, onDown }: { title: string; onUp?: () => void; onDown?: () => void }) {
+function ReorderRow({ title, handle }: { title: string; handle: DragHandle | undefined }) {
   return (
     <View style={{ background: colors.paper }}>
-      <View layout={{ height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center' }}>
-        <MoveButton icon="chevron-up" onPress={onUp} />
-        <MoveButton icon="chevron-down" onPress={onDown} />
-        <View layout={{ flex: 1, height: ROW_HEIGHT, justifyContent: 'center', paddingRight: spacing.md }}>
+      <View layout={{ height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg }}>
+        <View layout={{ flex: 1, height: ROW_HEIGHT, justifyContent: 'center' }}>
           <Text variant="cardTitle" numberOfLines={1}>
             {title}
           </Text>
+        </View>
+        {/* The whole right end of the row drags it, not just the icon. */}
+        <View
+          {...handle}
+          layout={{ width: HANDLE_WIDTH, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Icon name="reorder-three" size={22} color={handle ? colors.inkSoft : colors.inkFaint} />
         </View>
       </View>
       <Divider />
