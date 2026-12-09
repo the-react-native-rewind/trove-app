@@ -172,7 +172,7 @@ has the full list with the reason for each.
 | Expo app | NitroUI app |
 |---|---|
 | Swipe a row for In progress, Done, Reopen | Hold the row for a sheet with the same actions |
-| Drag to reorder | Move up / move down buttons |
+| Drag to reorder | Drag by the handle, built in the app (`nitro/src/ui/DragList.tsx`); no scrolling while a row is held |
 | Header collapses on scroll | Fixed header |
 | Custom fade-and-slide modals | Native sheets sized to their content |
 | Slide-over drawer with edge swipe | Drawer opened by a button |

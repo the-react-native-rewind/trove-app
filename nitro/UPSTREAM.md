@@ -61,7 +61,7 @@ Ordered by how much work each gap caused.
 | A `Pressable` | Used in every file | `src/ui/Pressable.tsx`: a tap recognizer plus a zero-length long press for pressed feedback |
 | Arbitration between nested recognizers | A tap on a button inside a tappable row fired both handlers | Candidates are collected for one timer tick and only the innermost runs. Holds are not arbitrated; `TaskCard` carries its own guard |
 | Swipe actions | Rows lost "In progress / Done / Reopen" | A sheet on long press. On the completed lists this is now the only way to reopen |
-| Drag to reorder | Today's lines and the circle list | Move up / move down buttons that call the same rank function the drag did |
+| A drag-to-reorder list | Today's lines and the circle list | `src/ui/DragList.tsx`: a pan recognizer on each row's handle, a translation on the dragged row (raised with z) and on the rows it passes. Rows are plain views in a scroll view, not `List` cells. It cannot scroll while a row is held, and it starts from the handle only |
 | Touch location on a tap or pan | A slider cannot jump to the finger | The priority slider drags relative to where the thumb is; the track is not tappable |
 | Hit slop | Small icon buttons | Padding on the pressable |
 
@@ -219,6 +219,15 @@ Each was hit on Android with 0.2.1.
     itself. Getting that wrong left a gap under a sheet's content whenever a
     field was focused. A built-in "fit content" detent would be simpler
     still.
+18. **A Release build cannot start on a Mac.** The app builds for Mac
+    Catalyst once the target allows it, but `NitroUIAppDelegate` loads the
+    bundle from `Bundle.main.bundleURL`, and a Mac app keeps its resources
+    in `Contents/Resources`. The bundle script already writes `main.hbc`
+    there, so the app quits at launch with "Could not open main.hbc". (Mac
+    Catalyst, verified.) Fixed in `patches/nitro-ui-runtime@0.2.1.patch`,
+    which reads from `Bundle.main.resourceURL`. The open Mac Catalyst pull
+    request (#1299) reads the same path; whether its Release build has the
+    same fault was not run.
 
 ## 4. Toolchain notes
 
@@ -231,6 +240,12 @@ Each was hit on Android with 0.2.1.
 - In a repository that also holds an Expo app, TypeScript resolves types for
   unlisted packages from the parent `node_modules`. It hides a missing
   dependency until bundling.
+- **The app runs on a Mac from the iOS target**, as a Mac Catalyst app, on
+  0.2.1: `SUPPORTS_MACCATALYST = YES` on the Debug and Release
+  configurations, the patch for bug 18, and an ad-hoc signature
+  (`bun run mac`). Every native dependency builds from source for the Mac,
+  Hermes included. The Store configuration is left as it was, so the App
+  Store archive is unchanged.
 - There is no JS debugger. Errors were read from `adb logcat` and the in-app
   error sheet, which is good.
 
@@ -249,7 +264,9 @@ Ranked by how useful it is to someone else and how ready it is.
 | A controlled input wrapper | `src/ui/Input.tsx` | Documents the race with fast typing |
 | Documentation: `tsconfig` paths, Supabase and TanStack Query setup, the Xcode 27 reason | Sections 1 and 4 | Ready to write up |
 | The navigation patch: batched iOS stack updates, sheet heights in points | `patches/nitro-ui-navigation@0.2.1.patch` | Bugs 16 and 17. Small; iOS verified, Android compiled only |
-| Bug reports 1, 2, 4, 6, 7, 10 to 17 | Section 3 | Each needs a minimal reproduction outside Trove. 15 and 16 are the most likely to bite others |
+| The runtime patch: load the bundle from the resources folder | `patches/nitro-ui-runtime@0.2.1.patch` | Bug 18. One line; Mac Catalyst verified, iOS unchanged |
+| A drag-to-reorder column built on the pan recognizer | `src/ui/DragList.tsx` | iOS verified. Would be simpler with a touch location and a scroll offset |
+| Bug reports 1, 2, 4, 6, 7, 10 to 18 | Section 3 | Each needs a minimal reproduction outside Trove. 15 and 16 are the most likely to bite others |
 
 The Swift in `Modules/` compiles on Xcode 27.3 but has barely run. Each
 module needs exercising on iOS before it is offered.

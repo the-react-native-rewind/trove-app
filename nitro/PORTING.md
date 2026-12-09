@@ -145,8 +145,10 @@ useEffect(() => {
 - A row's React state belongs to the recycled cell, not the item. Keep
   per-row state in the item's `data` or in a store keyed by id.
 - `renderers` must be a stable object (module scope, or `useMemo`).
-- There are no section headers, sticky headers, swipe actions or
-  drag-to-reorder. Model a heading as its own item type.
+- There are no section headers, sticky headers or swipe actions. Model a
+  heading as its own item type.
+- `List` rows cannot be dragged. A list the user reorders goes in a `Scroll`
+  with `DragList` (`src/ui/DragList.tsx`); see `features/TaskReorderList.tsx`.
 - `List` is the only way to get pull-to-refresh.
 - Short or mixed content (forms, a detail page) goes in `Scroll`.
 
@@ -196,6 +198,18 @@ ref.current?.animate(0.2, AnimationCurve.EaseOut, () => {
 - Entering and layout animations from Reanimated have no equivalent. Leave
   them out unless the screen is wrong without them.
 
+## Running on a Mac
+
+`bun run mac` builds the iOS target for Mac Catalyst (Release, signed to run
+locally) and opens it. The window is phone-shaped: `SceneDelegate.swift`
+limits its size, because the screens are the phone layout.
+
+- Only the Debug and Release configurations allow Mac Catalyst. Store does
+  not, so the App Store archive is the iPhone app it was.
+- Haptics do nothing on a Mac. There is no hover, right-click or keyboard
+  shortcut handling.
+- The Mac app signs in on its own: it does not share the simulator's session.
+
 ## Verified gotchas
 
 - `clearTimeout(undefined)` throws. Guard it.
@@ -219,8 +233,8 @@ ref.current?.animate(0.2, AnimationCurve.EaseOut, () => {
 3. Phone layout only. Skip the `isWide` (tablet and desktop) branches and
    anything guarded by `Platform.OS === 'web'`.
 4. Drop accessibility props. NitroUI 0.2.1 has none.
-5. Where NitroUI cannot do something the original does (swipe actions, drag
-   reorder, collapsing header, pull-to-refresh in a scroll view, strikethrough),
+5. Where NitroUI cannot do something the original does (swipe actions,
+   collapsing header, pull-to-refresh in a scroll view, strikethrough),
    keep the feature reachable another way if it is cheap (a button, a
    long-press), otherwise leave it out. Never invent a replacement feature.
    Say what you dropped in a comment at the top of the file.
