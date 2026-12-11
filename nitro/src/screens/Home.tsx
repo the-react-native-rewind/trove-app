@@ -22,7 +22,7 @@
 
 import {
   AnimationCurve,
-  createListDataSource,
+  ListDataSource,
   List,
   useSafeAreaInsets,
   View,
@@ -495,7 +495,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
 
   const source = useMemo(
     () =>
-      createListDataSource<BoardRows>({
+      new ListDataSource<BoardRows>({
         isContentEqualByType: {
           task: ({ data: a }, { data: b }) =>
             a.task === b.task &&

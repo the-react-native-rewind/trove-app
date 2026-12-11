@@ -9,7 +9,7 @@
 //   the empty-state copy says "Hold" where it said "Swipe".
 
 import {
-  createListDataSource,
+  ListDataSource,
   List,
   useSafeAreaInsets,
   View,
@@ -90,7 +90,7 @@ export function SpaceCompleted() {
 
   const source = useMemo(
     () =>
-      createListDataSource<Rows>({
+      new ListDataSource<Rows>({
         isContentEqualByType: {
           task: (before, after) =>
             before.data.task === after.data.task &&

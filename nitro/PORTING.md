@@ -117,7 +117,7 @@ For a list that can grow without bound (tasks, completed actions, members),
 use NitroUI's native `List`, which recycles cells:
 
 ```tsx
-import { createListDataSource, List, type ListRenderers } from 'nitro-ui-renderer'
+import { List, ListDataSource, type ListRenderers } from 'nitro-ui-renderer'
 
 type Rows = { task: TaskWithRefs; heading: string }
 
@@ -126,7 +126,7 @@ const renderers: ListRenderers<Rows> = {
   heading: ({ item }) => <Text variant="label">{item.data}</Text>,
 }
 
-const source = useMemo(() => createListDataSource<Rows>(), [])
+const source = useMemo(() => new ListDataSource<Rows>(), [])
 useEffect(() => () => source.release(), [source])
 useEffect(() => {
   source.replaceData(tasks.map((task) => ({ type: 'task' as const, key: task.id, data: task })))

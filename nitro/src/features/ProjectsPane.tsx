@@ -8,7 +8,7 @@
 // "pull to refresh" still works on it.
 
 import {
-  createListDataSource,
+  ListDataSource,
   List,
   View,
   type EdgeInsets,
@@ -162,7 +162,7 @@ export function ProjectsPane({
 
   const source = useMemo(
     () =>
-      createListDataSource<Rows>({
+      new ListDataSource<Rows>({
         isContentEqualByType: {
           project: (a, b) => a.data.project === b.data.project && sameStat(a.data.stat, b.data.stat),
           empty: (a, b) => a.data.icon === b.data.icon && a.data.title === b.data.title && a.data.body === b.data.body,

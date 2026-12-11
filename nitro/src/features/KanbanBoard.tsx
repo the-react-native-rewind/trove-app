@@ -10,7 +10,7 @@
 // The Expo app only shows the board on wide screens (iPad and Mac), which the
 // NitroUI port does not lay out yet, so nothing mounts this on a phone.
 
-import { createListDataSource, List, View, type ListRenderers } from 'nitro-ui-renderer'
+import { List, ListDataSource, View, type ListRenderers } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef } from 'react'
 
 import type { Attachment } from '@/data/attachments'
@@ -99,7 +99,7 @@ export function KanbanBoard({
   const canWriteRef = useRef(canWriteTask)
   canWriteRef.current = canWriteTask
 
-  const source = useMemo(() => createListDataSource<Rows>(), [])
+  const source = useMemo(() => new ListDataSource<Rows>(), [])
   useEffect(() => () => source.release(), [source])
   useEffect(() => {
     source.replaceData(

@@ -1,8 +1,7 @@
 {
   "name": "TroveNitro",
   "modules": [
-    "Modules/*",
-    "node_modules/nitro-ui-glass"
+    "Modules/*"
   ],
   "expo": {
     "name": "Trove",

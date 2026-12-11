@@ -1,10 +1,10 @@
 // Opening links, and (not yet) receiving them.
 //
-// NitroUI 0.2.1 has no API for incoming links (upstream issue #902), so
+// NitroUI 0.6.0 has no API for incoming links (upstream issue #902), so
 // `getInitialURL` resolves null and `onURL` never fires until an app-local
 // module handles the launch intent and universal links.
 
-import { Linking } from 'nitro-ui-core'
+import { Linking } from 'nitro-links'
 
 export const scheme = 'trove-nitro'
 
