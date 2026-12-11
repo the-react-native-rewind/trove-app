@@ -26,8 +26,8 @@ revision did not change, so `nitro-ui upgrade` asked for nothing.
 
 Closed by the upgrade:
 
-- Scroll events. `ScrollView` and `List` take `onScroll` since 0.4.0. The
-  port's header is still fixed; the collapse has not been put back.
+- Scroll events. `ScrollView` and `List` take `onScroll` since 0.4.0. Today's
+  header collapses again (`src/features/CollapsingHeader.tsx`).
 - Bug 5, `clearTimeout(undefined)` throwing. Fixed in 0.3.0. The guards in
   the kit are harmless and were left.
 
@@ -147,11 +147,13 @@ Ordered by how much work each gap caused.
 | Missing | Effect | What the port does |
 |---|---|---|
 | Nested or styled text spans | Inline bold, links mid-sentence, "name **note**" lines | Adjacent `Text` views in a row; markdown renders block-level only |
-| Strikethrough, letter spacing, italic | Completed titles, label styling | Dropped; completed titles are only muted |
+| Strikethrough | Completed titles | `Text` takes `strikethrough`; `Modules/ViewTraits` adds the line to the platform label after each render |
+| Letter spacing, italic | Label styling | Dropped |
 | Controlled `TextInput` (`value`) | Every form | `src/ui/Input.tsx` drives `setText`, tracking edits the parent has not rendered back yet |
-| Secure entry | Password fields | Masked in `onBeforeTextChange`, real text kept in JS |
-| Submit, focus and blur events | Save-on-blur, return-to-add | A visible Save button; return is detected as a newline in a one-line multiline input |
-| Keyboard type, auto-capitalise off, return-key type | Email and number fields | Emails are lowercased before use; no numeric keypad |
+| Secure entry | Password fields | iOS: `Modules/ViewTraits` sets the field secure, so password managers can fill it. Android: masked in `onBeforeTextChange`, real text kept in JS |
+| Submit event | Return-to-add | `Input` takes `onSubmitEditing` and `blurOnSubmit`; `Modules/ViewTraits` answers the return key on single-line fields |
+| Focus and blur events | Save-on-blur | A visible Save button |
+| Keyboard type, content type for autofill, capitalisation, return-key type | Email, password and number fields | `Input` takes the React Native props and `Modules/ViewTraits` applies them to the platform field |
 | Text colour, font and size on inputs | Inputs draw in the system font at 17pt | Accepted |
 | Auto-growing input | Notes fields | Fixed heights |
 | Selectable text | Server URL, tokens | A copy button only |
@@ -160,9 +162,10 @@ Ordered by how much work each gap caused.
 
 | Missing | Effect | What the port does |
 |---|---|---|
-| Scroll events | The collapsing header | A fixed header |
+| Scroll events | The collapsing header | In the renderer since 0.4.0 (`onScroll`) |
 | `scrollTo` | Follow-the-list while capturing | Dropped |
-| Pull to refresh on `ScrollView` | Today, task detail | A "Try again" button on the error state; lists that could move to `List` did |
+| Pull to refresh on `ScrollView` | Today, task detail | iOS: `Scroll` takes `onRefresh`; `Modules/ViewTraits` adds a `UIRefreshControl`. Android and Mac: none. `List` has `refreshControl` in 0.6.0 |
+| Keyboard dismissal by dragging | Any list holding a field | `Modules/ViewTraits` sets it; `Scroll` defaults to on-drag. `Keyboard.dismiss()` runs when a screen or sheet opens |
 | Horizontal `ScrollView` | Media strip, segmented tabs | Wrapping rows; one horizontal `List` for the board |
 | Sections, sticky headers, empty component on `List` | Grouped lists | Headings and empty states as their own row types |
 
@@ -189,7 +192,7 @@ Ordered by how much work each gap caused.
 
 ### Platform services
 
-All absent in 0.2.1 and all needed by Trove:
+All absent in 0.2.1 and all needed by Trove. `Modules/ViewTraits` and `Modules/Media` were written against 0.6.0 and have run on iOS builds only; their Kotlin compiles and is otherwise unverified.
 
 | Need | Status in this repo |
 |---|---|
@@ -201,9 +204,11 @@ All absent in 0.2.1 and all needed by Trove:
 | `crypto` | `Modules/Crypto` plus a global. Kotlin verified, Swift compiles; the app starts on iOS, which needs it |
 | Standard `WebSocket` | `src/platform/WebSocket.ts`. Constructs; never connected |
 | Activity indicator, switch, date picker | Drawn in `src/ui` |
-| Image picker and resize | Not built. Adding photos shows "not available yet" |
-| Video playback | Not built. Videos open in the system player |
-| Audio | Not built. The Today chime is silent |
+| Image picker and resize | `Modules/Media`: the system photo picker, returning a scaled JPEG or the video file |
+| File upload | `Modules/Media.upload` streams a file to Supabase storage |
+| Incoming links | The native projects catch them and `Modules/AppState` hands them to `src/platform/linking.ts` |
+| Video playback | `Modules/Media.playVideo`: full screen in `AVPlayerViewController`; Android hands it to the device's player |
+| Audio | `Modules/Media.playSound`: the Today chime, pitch following rate |
 | Speech recognition | Not built. Microphones are hidden |
 | In-app purchases | Not built. The paywall points to the iPhone app |
 | Accessibility props | None exist. Not shippable to a store as it stands |

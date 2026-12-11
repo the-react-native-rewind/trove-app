@@ -8,7 +8,6 @@ import { useNav } from '@/nav/navigation'
 import { useWindowSize } from '@/platform/window'
 import { colors, spacing } from '@/theme/tokens'
 
-import { Divider } from './Divider'
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
 import { Scroll } from './Scroll'
@@ -18,6 +17,8 @@ import { Text } from './Text'
 export type SheetProps = {
   title: string
   children?: ReactNode
+  /** Shown in the title row, between the title and the close button. */
+  headerCenter?: ReactNode
   /** Pinned below the scrolling content, above the keyboard. */
   footer?: ReactNode
   /** Overrides the default, which dismisses the sheet. */
@@ -33,12 +34,16 @@ export type SheetProps = {
  * The sheet is as tall as what it holds, up to the full height, where the
  * content scrolls.
  */
-export function Sheet({ title, children, footer, onClose }: SheetProps) {
+export function Sheet({ title, children, headerCenter, footer, onClose }: SheetProps) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()
   const scrollTop = spacing.lg
-  const scrollBottom = spacing.xxl + (footer ? 0 : insets.bottom + keyboard)
+  const scrollBottom = footer ? spacing.lg : spacing.xxl + insets.bottom + keyboard
+  // With the keyboard up the footer rests a little above it. Flush against it,
+  // the keyboard's rounded top edge covers the bottom of a button.
+  const footerBottom =
+    keyboard > 0 ? insets.bottom + keyboard + spacing.md : Math.max(insets.bottom, spacing.md)
   const fitHeight = useFitSheetHeight(scrollTop + scrollBottom)
 
   return (
@@ -55,6 +60,9 @@ export function Sheet({ title, children, footer, onClose }: SheetProps) {
           }}
         >
           <Text variant="sectionHeading">{title}</Text>
+          {headerCenter ? (
+            <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{headerCenter}</View>
+          ) : null}
           <Pressable
             onPress={onClose ?? (() => nav.back())}
             layout={{
@@ -75,17 +83,11 @@ export function Sheet({ title, children, footer, onClose }: SheetProps) {
           </View>
         </Scroll>
         {footer ? (
-          <View ref={fitHeight.footer} style={{ background: colors.surface }}>
-            <Divider />
-            <View
-              layout={{
-                paddingHorizontal: spacing.lg,
-                paddingTop: spacing.md,
-                paddingBottom: Math.max(insets.bottom, spacing.md) + keyboard,
-              }}
-            >
-              {footer}
-            </View>
+          <View
+            ref={fitHeight.footer}
+            layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: footerBottom }}
+          >
+            {footer}
           </View>
         ) : null}
       </View>

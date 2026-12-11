@@ -13,22 +13,21 @@
 // - Swipe actions. There are none. Edit is a tap on the line; Tomorrow, Drop,
 //   Today (move to today) and Remove are all in the menu a long press opens,
 //   where the Expo app already had them.
-// - The header is fixed (see ./CollapsingHeader), so the list starts under it
-//   instead of scrolling behind it.
 // - The list is a Scroll with one row per line. A day is short (the free plan
 //   caps it), and NitroUI's List could not hold the inline add rows.
-// - No pull-to-refresh (only List has it). The "couldn't load" state gets a
-//   Try again button that runs what the pull ran, and its copy says so.
+// - Pull to refresh is iOS only (Modules/ViewTraits). The "couldn't load"
+//   state also gets a Try again button that runs what the pull runs.
 // - Sideways flicks step the day from the header only. On the list a pan
 //   recognizer would compete with scrolling; the chevrons do the same job.
-// - The edit sheet saves with its Save button: inputs have no submit event.
+// - Rows rise in, the date title enters letter by letter and the progress
+//   line's fill slides to its length, with the Expo app's timings. They are
+//   kit animations (src/ui/FadeIn.tsx, src/ui/GrowBar.tsx) in ./today.
 //
-// Dropped: the wide (tablet and desktop) layout and everything web-only (hover
-// menu, right-click menu, the focused row and its Delete key); row entering
-// and layout animations; the letter-by-letter date title; the animated fill
-// of the progress line; strikethrough on ticked lines (they stay faint, next
-// to a filled checkbox); the lifted row's shadow, which later rows would draw
-// over; dismissing the keyboard by dragging the list; accessibility props.
+// Dropped: everything web-only (hover menu, right-click menu, the focused row
+// and its Delete key); the layout
+// animation that carried a ticked row to the done run (it moves at once);
+// the lifted row's shadow, which later rows would draw over; accessibility
+// props.
 
 import {
   Keyboard,
@@ -65,6 +64,7 @@ import {
   useYesterdayList,
   type TodaySuggestion,
 } from '@/data/today'
+import { useIsWide } from '@/hooks/useIsWide'
 import { celebrate } from '@/lib/celebrate'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { formatDayLabel } from '@/lib/format'
@@ -162,6 +162,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()
   const windowSize = useWindowSize()
+  const isWide = useIsWide()
   const collapse = useCollapsingHeader(insets.top, 64)
   const today = localToday()
   const tomorrow = shiftDay(today, 1)
@@ -639,6 +640,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       <TodayLineRow
         key={line.id}
         line={line}
+        index={ordered.indexOf(line)}
         title={todayLineTitle(line)}
         checked={line.checkedAt !== null}
         canBringToday={viewingPast && canRescheduleTodayLine(line)}
@@ -749,28 +751,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       layout={{ flex: 1, paddingBottom: keyboard > 0 ? keyboard + insets.bottom : 0 }}
       style={{ background: colors.paper }}
     >
-      <CollapsingScreenHeader
-        topInset={insets.top}
-        onLayout={collapse.onLayout}
-        animatedStyle={collapse.animatedStyle}
-        pointerEvents={collapse.pointerEvents}
-      >
-        <View gestureRecognizers={headerPan}>
-          <DayHeader
-            label={dayLabel}
-            isToday={viewingToday}
-            canBack={dayOffset > -MAX_PAST}
-            canForward={dayOffset < MAX_FUTURE}
-            onBack={() => stepDay(-1)}
-            onForward={() => stepDay(1)}
-            onToday={goToToday}
-            onMenu={() => onOpenDrawer?.()}
-            onInsights={() => nav.push('Insights')}
-          />
-          <DayProgress done={doneCount} total={lines.length} viewingFuture={viewingFuture} />
-        </View>
-      </CollapsingScreenHeader>
-
       <View layout={{ flex: 1 }}>
         {activeQuery.data === undefined && !activeQuery.isError ? (
           <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -780,6 +760,14 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           <Scroll
             key={activeDay}
             contentLayout={{ paddingTop: collapse.contentOffset, paddingBottom: LIST_BOTTOM_PAD }}
+            onScroll={collapse.onScroll}
+            // The padding above already clears the status bar.
+            contentInsetAdjustmentBehavior="never"
+            onRefresh={refreshDay}
+            refreshing={refreshing}
+            // The list starts under the header, so the spinner is pushed down into view.
+            refreshOffset={collapse.contentOffset}
+            refreshTint={colors.brand}
           >
             {viewingToday ? <InboxSection /> : null}
             {ordered.length === 0 && suggestions.length === 0 ? empty : null}
@@ -797,6 +785,26 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           </Scroll>
         )}
       </View>
+
+      {/* After the list, so it draws over the rows it slides away from. */}
+      <CollapsingScreenHeader topInset={insets.top} collapse={collapse}>
+        <View gestureRecognizers={headerPan}>
+          <DayHeader
+            label={dayLabel}
+            isToday={viewingToday}
+            canBack={dayOffset > -MAX_PAST}
+            canForward={dayOffset < MAX_FUTURE}
+            onBack={() => stepDay(-1)}
+            onForward={() => stepDay(1)}
+            onToday={goToToday}
+            onMenu={() => onOpenDrawer?.()}
+            onInsights={() => nav.push('Insights')}
+            showMenu={!isWide}
+            wide={isWide}
+          />
+          <DayProgress done={doneCount} total={lines.length} viewingFuture={viewingFuture} wide={isWide} />
+        </View>
+      </CollapsingScreenHeader>
 
       {/*
         Lines are written inline, where you are looking, so nothing needs a bar
@@ -822,6 +830,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
 
       <FadeSheet
         visible={sheet !== null}
+        wide={isWide}
         // Follows the sheet that is on screen, so it does not change (and
         // remount the content) while the picker is sliding away.
         scroll={shown !== 'picker'}
@@ -947,7 +956,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           ) : null}
           {shown === 'edit' ? (
             <>
-              <SheetInput value={editDraft} onChangeText={setEditDraft} placeholder="The line" autoFocus />
+              <SheetInput value={editDraft} onChangeText={setEditDraft} placeholder="The line" autoFocus onSubmitEditing={saveEdit} />
               <SheetAction label="Save" onPress={saveEdit} />
               {editLine?.routineActive ? (
                 <SheetAction

@@ -6,6 +6,8 @@ import { GestureRecognizerState, PanGestureRecognizer, View } from 'nitro-ui-ren
 import { useMemo, useRef } from 'react'
 
 import { colors, spacing } from '@/theme/tokens'
+import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
+import { GrowBar } from '@/ui/GrowBar'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
@@ -50,6 +52,8 @@ export function DayHeader({
   onToday,
   onMenu,
   onInsights,
+  showMenu = true,
+  wide = false,
 }: {
   label: string
   isToday: boolean
@@ -60,6 +64,10 @@ export function DayHeader({
   onToday: () => void
   onMenu: () => void
   onInsights: () => void
+  /** False on wide windows, where the circles sidebar is always open. */
+  showMenu?: boolean
+  /** Wide windows: roomier padding. */
+  wide?: boolean
 }) {
   return (
     <View
@@ -69,12 +77,15 @@ export function DayHeader({
         gap: spacing.sm,
         paddingHorizontal: spacing.lg,
         paddingVertical: spacing.sm,
+        ...(wide ? { paddingHorizontal: spacing.xl, paddingTop: spacing.lg } : null),
       }}
     >
       <View layout={{ minWidth: 40, alignItems: 'flex-start', justifyContent: 'center' }}>
-        <Pressable onPress={onMenu} layout={{ padding: spacing.xs }}>
-          <Icon name="menu" size={26} color={colors.ink} />
-        </Pressable>
+        {showMenu ? (
+          <Pressable onPress={onMenu} layout={{ padding: spacing.xs }}>
+            <Icon name="menu" size={26} color={colors.ink} />
+          </Pressable>
+        ) : null}
       </View>
       <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
         <DayChevron icon="chevron-back" enabled={canBack} onPress={onBack} />
@@ -82,9 +93,7 @@ export function DayHeader({
           onPress={onToday}
           layout={{ flexShrink: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs }}
         >
-          <Text variant="sectionHeading" color={isToday ? colors.ink : colors.brandDeep} numberOfLines={1}>
-            {label}
-          </Text>
+          <DateLabel label={label} color={isToday ? colors.ink : colors.brandDeep} />
         </Pressable>
         <DayChevron icon="chevron-forward" enabled={canForward} onPress={onForward} />
       </View>
@@ -93,6 +102,32 @@ export function DayHeader({
           <Icon name="stats-chart-outline" size={22} color={colors.ink} />
         </Pressable>
       </View>
+    </View>
+  )
+}
+
+// Stands in for a space in the title: a text holding only a plain space can
+// measure as nothing wide.
+const NO_BREAK_SPACE = '\u00A0'
+
+/**
+ * The date title, re-animated letter-by-letter whenever the day changes.
+ *
+ * Each letter is a text of its own in a row, as in the Expo app. A title too
+ * long for the header runs past it instead of ending in an ellipsis.
+ */
+function DateLabel({ label, color }: { label: string; color: string }) {
+  const chars = useMemo(() => label.split(''), [label])
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center' }}>
+      {chars.map((ch, i) => (
+        // Keyed by the label, so a new day mounts new letters and they enter again.
+        <FadeIn key={`${label}-${i}`} delay={i * 14} duration={240} offsetY={FADE_IN_DOWN}>
+          <Text variant="sectionHeading" color={color}>
+            {ch === ' ' ? NO_BREAK_SPACE : ch}
+          </Text>
+        </FadeIn>
+      ))}
     </View>
   )
 }
@@ -119,11 +154,19 @@ function DayChevron({
 }
 
 /** Thin momentum line under the header: how much of the day is done. */
-export function DayProgress({ done, total, viewingFuture }: { done: number; total: number; viewingFuture: boolean }) {
+export function DayProgress({
+  done,
+  total,
+  viewingFuture,
+  wide = false,
+}: {
+  done: number
+  total: number
+  viewingFuture: boolean
+  /** Wide windows: lines up with the wide header. */
+  wide?: boolean
+}) {
   const target = total > 0 && !viewingFuture ? done / total : 0
-  // NitroUI cannot measure the track or animate a width, so the fill is a
-  // share of the track and moves to its new length at once.
-  const fill: `${number}%` = `${Math.round(target * 1000) / 10}%`
   const label = total === 0 ? '' : viewingFuture ? `${total} planned` : `${done} of ${total} done`
 
   return (
@@ -132,15 +175,12 @@ export function DayProgress({ done, total, viewingFuture }: { done: number; tota
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.sm,
-        paddingHorizontal: spacing.lg,
+        paddingHorizontal: wide ? spacing.xl : spacing.lg,
         paddingBottom: spacing.sm,
       }}
     >
-      <View layout={{ flex: 1, height: 4, overflow: 'hidden' }} style={{ background: colors.hairline, cornerRadius: 4 }}>
-        {target > 0 ? (
-          <View layout={{ width: fill, height: 4 }} style={{ background: colors.brand, cornerRadius: 4 }} />
-        ) : null}
-      </View>
+      {/* The fill slides to its new length over 340ms, as the Expo app's width did. */}
+      <GrowBar fraction={target} height={4} duration={340} layout={{ flex: 1, alignSelf: 'center' }} />
       {label ? (
         <Text variant="meta" color={colors.inkFaint} numberOfLines={1} align="end">
           {label}

@@ -1,8 +1,7 @@
 // Ported from src/app/(auth)/sign-up.tsx.
 //
 // Changed for NitroUI:
-// - Inputs have no keyboard type, auto-capitalise or autofill hints, so those
-//   props are gone. The email is trimmed and lowercased before use instead.
+// - The email is also trimmed and lowercased before use.
 // - KeyboardAvoidingView becomes keyboard padding on the scroll content.
 
 import { useKeyboardInset, View } from 'nitro-ui-renderer'
@@ -105,14 +104,31 @@ export function SignUp() {
         </View>
 
         <View layout={{ gap: spacing.lg }}>
-          <TextField label="Your name" value={name} onChangeText={setName} placeholder="Alex Rivera" />
-          <TextField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" />
+          <TextField
+            label="Your name"
+            value={name}
+            onChangeText={setName}
+            placeholder="Alex Rivera"
+            autoCapitalize="words"
+            autoComplete="name"
+          />
+          <TextField
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoComplete="email"
+          />
           <TextField
             label="Password"
             value={password}
             onChangeText={setPassword}
             placeholder="At least 6 characters"
             secure
+            autoComplete="new-password"
+            returnKeyType="go"
+            onSubmitEditing={() => void onSignUp()}
           />
 
           {error ? (

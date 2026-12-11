@@ -33,6 +33,8 @@ type Props = {
   onChange: (importance: number) => void
   /** Open ranks this action will be placed among. Drives the live label. */
   peerRanks: readonly string[]
+  /** Set false where a heading above already names the field. */
+  showLabel?: boolean
 }
 
 /**
@@ -40,7 +42,7 @@ type Props = {
  * The track uses the same heat ramp as the urgency dots: warm neutral,
  * then honey, then terracotta. Drag anywhere along the track to move the thumb.
  */
-export function PrioritySlider({ value, onChange, peerRanks }: Props) {
+export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }: Props) {
   const label = importanceLabel(value, peerRanks)
   const thumbColor = importanceColor(value)
   const track = useRef<ViewRef | null>(null)
@@ -120,7 +122,7 @@ export function PrioritySlider({ value, onChange, peerRanks }: Props) {
 
   return (
     <View layout={{ gap: spacing.sm }}>
-      <FieldLabel>Importance</FieldLabel>
+      {showLabel ? <FieldLabel>Importance</FieldLabel> : null}
       <View isUserInteractionEnabled={false} layout={{ height: 36, justifyContent: 'flex-end' }}>
         <View
           ref={tip}

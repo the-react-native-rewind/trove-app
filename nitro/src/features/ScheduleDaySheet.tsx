@@ -1,13 +1,14 @@
 // Ported from src/components/ScheduleDaySheet.tsx.
 //
-// Dropped: the wide (tablet and desktop) sheet, the accessibility props, and
-// `hitSlop` on the close button (it gets a fixed hit area instead). The date
-// row opens the kit's inline calendar where the original opened the native
-// date spinner; the calendar closes itself when a day is tapped.
+// Dropped: the accessibility props, and `hitSlop` on the close button (it
+// gets a fixed hit area instead). The date row opens the kit's inline
+// calendar where the original opened the native date spinner; the calendar
+// closes itself when a day is tapped.
 
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
+import { useIsWide } from '@/hooks/useIsWide'
 import { formatDayLabel } from '@/lib/format'
 import { hapticLight } from '@/lib/haptics'
 import { localToday, shiftDay } from '@/lib/today'
@@ -44,6 +45,7 @@ export function ScheduleDaySheet({
   onRemove: () => void
   onClose: () => void
 }) {
+  const isWide = useIsWide()
   const today = localToday()
   const tomorrow = shiftDay(today, 1)
   const [heldTitle, setHeldTitle] = useState(title)
@@ -58,7 +60,7 @@ export function ScheduleDaySheet({
   }
 
   return (
-    <FadeSheet visible={title !== null} scroll onClose={onClose}>
+    <FadeSheet visible={title !== null} wide={isWide} scroll onClose={onClose}>
       {/* Same surface as the planner's sheets. */}
       <SheetBottom
         layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}

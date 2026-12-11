@@ -5,8 +5,8 @@
 // - The scroll view does not move a focused field clear of the keyboard
 //   (`automaticallyAdjustKeyboardInsets`). The content gets bottom padding the
 //   height of the keyboard instead, so any field can be scrolled into view.
-// - The fades between stages and as a row joins the day are gone (no entering
-//   animations).
+// - The fades between stages and as a row joins the day are the kit's FadeIn,
+//   with the Expo durations.
 // - Hit slop is gone: the colour dot sits in a larger pressable instead.
 // - Finishing clears the onboarding draft, which now outlives the flow.
 
@@ -29,6 +29,7 @@ import { useNav } from '@/nav/navigation'
 import { colors, radii, resolveAccent, spaceAccentOrder, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
 import { Divider } from '@/ui/Divider'
+import { FadeIn } from '@/ui/FadeIn'
 import { Icon } from '@/ui/Icon'
 import { Input } from '@/ui/Input'
 import { Pressable } from '@/ui/Pressable'
@@ -58,7 +59,7 @@ function CircleName({
   onChangeText: (name: string) => void
 }) {
   return (
-    <Input value={value} onChangeText={onChangeText} placeholder="Circle name" layout={{ height: NAME_HEIGHT }} />
+    <Input value={value} onChangeText={onChangeText} placeholder="Circle name" returnKeyType="done" layout={{ height: NAME_HEIGHT }} />
   )
 }
 
@@ -255,200 +256,203 @@ export function OnboardingReview() {
         layout={{ flex: 1 }}
         contentLayout={{ paddingTop: spacing.sm, paddingBottom: spacing.xl + keyboard, gap: spacing.xl }}
       >
-        {stage === 'routines' ? (
-          <>
-            <View>
-              <Heading>When do you do these?</Heading>
-              <Sub>Tap the days for each routine.</Sub>
-            </View>
-            <View>
-              {plan.personal.routines.map((routine, ri) => (
-                <View key={ri}>
-                  <View layout={{ paddingVertical: spacing.sm }}>
-                    <RoutineRow
-                      routine={routine}
-                      onChangeText={(text) => edit((p) => { p.personal.routines[ri].text = text })}
-                      onChangeDays={(days) => edit((p) => { p.personal.routines[ri].days = days })}
-                      onRemove={() => edit((p) => { p.personal.routines.splice(ri, 1) })}
-                    />
-                  </View>
-                  <Divider />
-                </View>
-              ))}
-              {plan.personal.routines.length === 0 ? (
-                <Text color={colors.inkSoft}>No routines left. You can add some later.</Text>
-              ) : null}
-            </View>
-          </>
-        ) : null}
-
-        {stage === 'circles' ? (
-          <>
-            <View>
-              <Heading>Your circles</Heading>
-              <Sub>
-                Everything you listed, in the circle it belongs to. Rename a circle, or take out
-                anything that shouldn’t be there.
-              </Sub>
-            </View>
-
-            {plan.circles.map((circle, ci) => (
-              <View key={circle.source} layout={card} style={cardStyle}>
-                <View layout={cardHead}>
-                  <Pressable
-                    onPress={() => edit((p) => { p.circles[ci].color = nextColor(p.circles[ci].color) })}
-                    // Larger than the dot it holds, and pulled back by the
-                    // difference so the dot sits where it would on its own.
-                    layout={{
-                      width: DOT + DOT_SLOP * 2,
-                      height: DOT + DOT_SLOP * 2,
-                      marginTop: DOT_TOP - DOT_SLOP,
-                      marginHorizontal: -DOT_SLOP,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <View
-                      layout={{ width: DOT, height: DOT }}
-                      style={{ background: resolveAccent(circle.color), cornerRadius: DOT / 2 }}
-                    />
-                  </Pressable>
-                  <View layout={headText}>
-                    <CircleName
-                      value={circle.name}
-                      onChangeText={(name) => edit((p) => { p.circles[ci].name = name })}
-                    />
-                    <Text variant="meta" color={colors.inkFaint}>
-                      {actionSummary(circle.actions.length)}
-                    </Text>
-                  </View>
-                </View>
-
-                <Divider layout={{ marginVertical: spacing.sm }} />
-
-                {circle.actions.map((action, ai) => (
-                  <ActionRow
-                    key={`a${ai}`}
-                    action={action}
-                    onChangeTitle={(title) => edit((p) => { p.circles[ci].actions[ai].title = title })}
-                    onRemove={() => edit((p) => { p.circles[ci].actions.splice(ai, 1) })}
-                  />
-                ))}
+        {/* A new key for each stage, so it fades in as the last one goes. */}
+        <FadeIn key={stage} duration={220} layout={{ gap: spacing.xl }}>
+          {stage === 'routines' ? (
+            <>
+              <View>
+                <Heading>When do you do these?</Heading>
+                <Sub>Tap the days for each routine.</Sub>
               </View>
-            ))}
-
-            {plan.personal.actions.length > 0 ? (
-              <View layout={card} style={cardStyle}>
-                <View layout={cardHead}>
-                  <View
-                    layout={{ width: DOT, height: DOT, marginTop: DOT_TOP }}
-                    style={{ background: resolveAccent(PERSONAL_COLOR), cornerRadius: DOT / 2 }}
-                  />
-                  <View layout={headText}>
-                    <View layout={{ minHeight: NAME_HEIGHT, justifyContent: 'center' }}>
-                      <Text font="Fraunces_500Medium" size={20}>
-                        Personal
-                      </Text>
-                    </View>
-                    <Text variant="meta" color={colors.inkFaint}>
-                      {actionSummary(plan.personal.actions.length)}
-                    </Text>
-                  </View>
-                </View>
-
-                <Divider layout={{ marginVertical: spacing.sm }} />
-
-                {plan.personal.actions.map((action, ai) => (
-                  <ActionRow
-                    key={`pa${ai}`}
-                    action={action}
-                    onChangeTitle={(title) => edit((p) => { p.personal.actions[ai].title = title })}
-                    onRemove={() => edit((p) => { p.personal.actions.splice(ai, 1) })}
-                  />
-                ))}
-              </View>
-            ) : null}
-          </>
-        ) : null}
-
-        {stage === 'day' ? (
-          <>
-            <View>
-              <Heading>Here’s your {dayWord}</Heading>
-              <Sub>
-                {offDay.length > 0 || onDay.length > 0
-                  ? `Your routines are on it. Add anything else you want to do ${dayWord}.`
-                  : `Your routines for ${dayWord} are on it.`}
-              </Sub>
-            </View>
-
-            <View>
-              <Text variant="label" color={colors.inkFaint} layout={{ marginBottom: spacing.xs }}>
-                {dayLabel} · {formatDayLabel(planned.day)}
-              </Text>
-              {routinesOnDay.map((routine, i) => (
-                <View key={`r${i}`}>
-                  <View layout={dayRow}>
-                    <View layout={dayIcon}>
-                      <Icon name="repeat" size={16} color={colors.inkFaint} />
-                    </View>
-                    <Text layout={dayText}>{routine.text.trim()}</Text>
-                  </View>
-                  <Divider />
-                </View>
-              ))}
-              {onDay.map((action) => (
-                <View key={`${action.circle}-${action.index}`}>
-                  <View layout={dayRow}>
-                    <View layout={dayIcon}>
-                      <View
-                        layout={{ width: 9, height: 9 }}
-                        style={{ background: resolveAccent(action.color), cornerRadius: 5 }}
+              <View>
+                {plan.personal.routines.map((routine, ri) => (
+                  <View key={ri}>
+                    <View layout={{ paddingVertical: spacing.sm }}>
+                      <RoutineRow
+                        routine={routine}
+                        onChangeText={(text) => edit((p) => { p.personal.routines[ri].text = text })}
+                        onChangeDays={(days) => edit((p) => { p.personal.routines[ri].days = days })}
+                        onRemove={() => edit((p) => { p.personal.routines.splice(ri, 1) })}
                       />
                     </View>
-                    <Text layout={dayText}>{action.title.trim()}</Text>
-                    <Pressable
-                      onPress={() => setOnDay(action, false)}
-                      layout={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                    >
-                      <Icon name="close" size={18} color={colors.inkFaint} />
-                    </Pressable>
-                  </View>
-                  <Divider />
-                </View>
-              ))}
-              {routinesOnDay.length === 0 && onDay.length === 0 ? (
-                <Text color={colors.inkSoft} layout={{ paddingVertical: spacing.sm }}>
-                  Nothing on it yet.
-                </Text>
-              ) : null}
-            </View>
-
-            {offDay.length > 0 ? (
-              <View>
-                <Text variant="label" color={colors.inkFaint} layout={{ marginBottom: spacing.xs }}>
-                  Add from your circles
-                </Text>
-                {offDay.map((action) => (
-                  <View key={`${action.circle}-${action.index}`}>
-                    <Pressable onPress={() => setOnDay(action, true)} layout={dayRow}>
-                      <View layout={dayIcon}>
-                        <Icon name="add" size={20} color={colors.brand} />
-                      </View>
-                      <Text color={colors.inkSoft} layout={dayText}>
-                        {action.title.trim()}
-                      </Text>
-                      <Text variant="meta" color={colors.inkFaint} numberOfLines={1} layout={{ maxWidth: 110 }}>
-                        {action.circleName}
-                      </Text>
-                    </Pressable>
                     <Divider />
                   </View>
                 ))}
+                {plan.personal.routines.length === 0 ? (
+                  <Text color={colors.inkSoft}>No routines left. You can add some later.</Text>
+                ) : null}
               </View>
-            ) : null}
-          </>
-        ) : null}
+            </>
+          ) : null}
+
+          {stage === 'circles' ? (
+            <>
+              <View>
+                <Heading>Your circles</Heading>
+                <Sub>
+                  Everything you listed, in the circle it belongs to. Rename a circle, or take out
+                  anything that shouldn’t be there.
+                </Sub>
+              </View>
+
+              {plan.circles.map((circle, ci) => (
+                <View key={circle.source} layout={card} style={cardStyle}>
+                  <View layout={cardHead}>
+                    <Pressable
+                      onPress={() => edit((p) => { p.circles[ci].color = nextColor(p.circles[ci].color) })}
+                      // Larger than the dot it holds, and pulled back by the
+                      // difference so the dot sits where it would on its own.
+                      layout={{
+                        width: DOT + DOT_SLOP * 2,
+                        height: DOT + DOT_SLOP * 2,
+                        marginTop: DOT_TOP - DOT_SLOP,
+                        marginHorizontal: -DOT_SLOP,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <View
+                        layout={{ width: DOT, height: DOT }}
+                        style={{ background: resolveAccent(circle.color), cornerRadius: DOT / 2 }}
+                      />
+                    </Pressable>
+                    <View layout={headText}>
+                      <CircleName
+                        value={circle.name}
+                        onChangeText={(name) => edit((p) => { p.circles[ci].name = name })}
+                      />
+                      <Text variant="meta" color={colors.inkFaint}>
+                        {actionSummary(circle.actions.length)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Divider layout={{ marginVertical: spacing.sm }} />
+
+                  {circle.actions.map((action, ai) => (
+                    <ActionRow
+                      key={`a${ai}`}
+                      action={action}
+                      onChangeTitle={(title) => edit((p) => { p.circles[ci].actions[ai].title = title })}
+                      onRemove={() => edit((p) => { p.circles[ci].actions.splice(ai, 1) })}
+                    />
+                  ))}
+                </View>
+              ))}
+
+              {plan.personal.actions.length > 0 ? (
+                <View layout={card} style={cardStyle}>
+                  <View layout={cardHead}>
+                    <View
+                      layout={{ width: DOT, height: DOT, marginTop: DOT_TOP }}
+                      style={{ background: resolveAccent(PERSONAL_COLOR), cornerRadius: DOT / 2 }}
+                    />
+                    <View layout={headText}>
+                      <View layout={{ minHeight: NAME_HEIGHT, justifyContent: 'center' }}>
+                        <Text font="Fraunces_500Medium" size={20}>
+                          Personal
+                        </Text>
+                      </View>
+                      <Text variant="meta" color={colors.inkFaint}>
+                        {actionSummary(plan.personal.actions.length)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Divider layout={{ marginVertical: spacing.sm }} />
+
+                  {plan.personal.actions.map((action, ai) => (
+                    <ActionRow
+                      key={`pa${ai}`}
+                      action={action}
+                      onChangeTitle={(title) => edit((p) => { p.personal.actions[ai].title = title })}
+                      onRemove={() => edit((p) => { p.personal.actions.splice(ai, 1) })}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : null}
+
+          {stage === 'day' ? (
+            <>
+              <View>
+                <Heading>Here’s your {dayWord}</Heading>
+                <Sub>
+                  {offDay.length > 0 || onDay.length > 0
+                    ? `Your routines are on it. Add anything else you want to do ${dayWord}.`
+                    : `Your routines for ${dayWord} are on it.`}
+                </Sub>
+              </View>
+
+              <View>
+                <Text variant="label" color={colors.inkFaint} layout={{ marginBottom: spacing.xs }}>
+                  {dayLabel} · {formatDayLabel(planned.day)}
+                </Text>
+                {routinesOnDay.map((routine, i) => (
+                  <View key={`r${i}`}>
+                    <View layout={dayRow}>
+                      <View layout={dayIcon}>
+                        <Icon name="repeat" size={16} color={colors.inkFaint} />
+                      </View>
+                      <Text layout={dayText}>{routine.text.trim()}</Text>
+                    </View>
+                    <Divider />
+                  </View>
+                ))}
+                {onDay.map((action) => (
+                  <FadeIn key={`${action.circle}-${action.index}`} duration={160}>
+                    <View layout={dayRow}>
+                      <View layout={dayIcon}>
+                        <View
+                          layout={{ width: 9, height: 9 }}
+                          style={{ background: resolveAccent(action.color), cornerRadius: 5 }}
+                        />
+                      </View>
+                      <Text layout={dayText}>{action.title.trim()}</Text>
+                      <Pressable
+                        onPress={() => setOnDay(action, false)}
+                        layout={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Icon name="close" size={18} color={colors.inkFaint} />
+                      </Pressable>
+                    </View>
+                    <Divider />
+                  </FadeIn>
+                ))}
+                {routinesOnDay.length === 0 && onDay.length === 0 ? (
+                  <Text color={colors.inkSoft} layout={{ paddingVertical: spacing.sm }}>
+                    Nothing on it yet.
+                  </Text>
+                ) : null}
+              </View>
+
+              {offDay.length > 0 ? (
+                <View>
+                  <Text variant="label" color={colors.inkFaint} layout={{ marginBottom: spacing.xs }}>
+                    Add from your circles
+                  </Text>
+                  {offDay.map((action) => (
+                    <View key={`${action.circle}-${action.index}`}>
+                      <Pressable onPress={() => setOnDay(action, true)} layout={dayRow}>
+                        <View layout={dayIcon}>
+                          <Icon name="add" size={20} color={colors.brand} />
+                        </View>
+                        <Text color={colors.inkSoft} layout={dayText}>
+                          {action.title.trim()}
+                        </Text>
+                        <Text variant="meta" color={colors.inkFaint} numberOfLines={1} layout={{ maxWidth: 110 }}>
+                          {action.circleName}
+                        </Text>
+                      </Pressable>
+                      <Divider />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : null}
+        </FadeIn>
       </Scroll>
     </OnboardingScaffold>
   )

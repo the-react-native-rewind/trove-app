@@ -1,9 +1,6 @@
 // Changed from the Expo version:
-// - Return on the keyboard no longer continues. NitroUI inputs have no submit
-//   event or return-key type, so the Continue button is the only way forward.
-// - The name field draws in the system font at 17 points and does not ask for
-//   word capitalisation; NitroUI inputs take neither a font nor a keyboard
-//   setting.
+// - The name field draws in the system font at 17 points; NitroUI inputs take
+//   no font.
 // - KeyboardAvoidingView becomes bottom padding from `useKeyboardInset`.
 // - Leaving through the back arrow also clears the onboarding draft. The draft
 //   used to go when the onboarding group unmounted; it now outlives the flow.
@@ -102,6 +99,10 @@ export function OnboardingName() {
             onChangeText={setName}
             placeholder="Your first name"
             autoFocus
+            autoCapitalize="words"
+            autoComplete="name"
+            returnKeyType="done"
+            onSubmitEditing={() => void onContinue()}
             layout={{ height: 52 }}
           />
         </View>

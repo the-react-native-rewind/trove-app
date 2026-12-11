@@ -1,12 +1,8 @@
 // Ported from src/components/InlineAddRow.tsx.
 //
-// Changed: NitroUI inputs have no submit event and no blur event.
-// - Return still adds the line. The box is a multiline input only so that the
-//   return key reaches it as a newline: a draft that gains one is committed
-//   and the box is cleared, which keeps the keyboard up for the next line.
-// - A button at the end of the open row does what the keyboard used to do on
-//   its own. With text in the box it adds the line; with the box empty it
-//   closes the row, which is what leaving it empty (blur) did.
+// Changed: NitroUI inputs report no blur. Leaving the box empty used to close
+// the row; an X at the end of the empty row does that instead. Return adds
+// the line and keeps the keyboard up for the next, as before.
 //
 // Dropped: the accessibility label. `label` is still accepted so callers
 // keep the same props.
@@ -22,9 +18,6 @@ import { Input } from '@/ui/Input'
 import { Pressable } from '@/ui/Pressable'
 
 const ROW_HEIGHT = 44
-// NitroUI inputs draw 17pt system text. A multiline one starts at the top, so
-// this pads a single line down to the middle of the row.
-const INPUT_PAD_TOP = 12
 
 /**
  * A short, quiet seam between rows that opens a text box in place.
@@ -100,26 +93,23 @@ export function InlineAddRow({
         <Gutter color={colors.inkSoft} />
         <Input
           value={draft}
-          onChangeText={(next) => {
-            // The return key. There is no submit event to listen for.
-            if (next.includes('\n')) submit(next)
-            else setDraft(next)
-          }}
+          onChangeText={setDraft}
+          onSubmitEditing={() => submit(draft)}
           placeholder={placeholder}
-          multiline
+          returnKeyType="done"
+          // Keep the keyboard up between lines.
+          blurOnSubmit={false}
           autoFocus
-          layout={{ flex: 1, height: ROW_HEIGHT, paddingTop: INPUT_PAD_TOP }}
+          layout={{ flex: 1, height: ROW_HEIGHT }}
         />
-        <Pressable
-          onPress={() => submit(draft)}
-          layout={{ width: ROW_HEIGHT, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
-        >
-          {hasText ? (
-            <Icon name="arrow-up-circle" size={24} color={colors.brand} />
-          ) : (
+        {hasText ? null : (
+          <Pressable
+            onPress={() => submit('')}
+            layout={{ width: ROW_HEIGHT, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
+          >
             <Icon name="close" size={18} color={colors.inkFaint} />
-          )}
-        </Pressable>
+          </Pressable>
+        )}
       </View>
       <Divider />
     </View>

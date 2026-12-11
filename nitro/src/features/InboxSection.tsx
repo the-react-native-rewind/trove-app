@@ -1,8 +1,9 @@
 // Ported from src/components/InboxSection.tsx.
 //
-// Dropped: the fade-in of each row as the section opens (no entering
-// animations in NitroUI), the accessibility props, and `hitSlop` (the icon
-// buttons already have a 36 by 44 hit area).
+// Each row fades in as the section opens, through the kit's FadeIn.
+//
+// Dropped: the accessibility props, and `hitSlop` (the icon buttons already
+// have a 36 by 44 hit area).
 
 import { View } from 'nitro-ui-renderer'
 import { useState, type ReactNode } from 'react'
@@ -13,6 +14,7 @@ import { sourceLabel, type InboxItem } from '@/lib/inbox'
 import { useNav } from '@/nav/navigation'
 import { colors, spacing } from '@/theme/tokens'
 import { Divider } from '@/ui/Divider'
+import { FadeIn } from '@/ui/FadeIn'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
@@ -96,29 +98,31 @@ export function InboxSection() {
               // Mirrors Today's line rows: flat, hairline divider, 44pt left
               // gutter so text lines up with the day's lines, and plain icon
               // buttons (no fills).
-              <View key={item.id} style={{ background: colors.paper }}>
-                <View layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.sm }}>
-                  <Gutter />
-                  <View layout={{ flex: 1, paddingVertical: spacing.sm, gap: 2 }}>
-                    <Text variant="body" color={colors.ink} numberOfLines={3}>
-                      {item.text}
-                    </Text>
-                    {tag ? (
-                      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                        <Icon name="sparkles-outline" size={12} color={colors.inkFaint} />
-                        <Text variant="meta" color={colors.inkFaint} numberOfLines={1} layout={{ flexShrink: 1 }}>
-                          {tag}
-                        </Text>
-                      </View>
-                    ) : null}
+              <FadeIn key={item.id} duration={160}>
+                <View style={{ background: colors.paper }}>
+                  <View layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.sm }}>
+                    <Gutter />
+                    <View layout={{ flex: 1, paddingVertical: spacing.sm, gap: 2 }}>
+                      <Text variant="body" color={colors.ink} numberOfLines={3}>
+                        {item.text}
+                      </Text>
+                      {tag ? (
+                        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                          <Icon name="sparkles-outline" size={12} color={colors.inkFaint} />
+                          <Text variant="meta" color={colors.inkFaint} numberOfLines={1} layout={{ flexShrink: 1 }}>
+                            {tag}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <IconButton icon="arrow-down" onPress={() => addToToday(item)} />
+                    {/* Same + as the day's lines use to become an action. */}
+                    <IconButton icon="add-circle-outline" onPress={() => accept(item)} />
+                    <IconButton icon="close" onPress={() => decline(item)} />
                   </View>
-                  <IconButton icon="arrow-down" onPress={() => addToToday(item)} />
-                  {/* Same + as the day's lines use to become an action. */}
-                  <IconButton icon="add-circle-outline" onPress={() => accept(item)} />
-                  <IconButton icon="close" onPress={() => decline(item)} />
+                  <Divider />
                 </View>
-                <Divider />
-              </View>
+              </FadeIn>
             )
           })
         : null}

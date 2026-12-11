@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "viewtraits"
+  ],
+  "apple": {
+    "moduleName": "ViewTraits"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "viewtraits"
+    ],
+    "cxxLibName": "ViewTraits"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

@@ -7,8 +7,8 @@
 // - Cross-column moves used the card's swipe actions. They are now on the
 //   card's hold sheet (see TaskRow).
 //
-// The Expo app only shows the board on wide screens (iPad and Mac), which the
-// NitroUI port does not lay out yet, so nothing mounts this on a phone.
+// As in the Expo app, the home screen shows the board for My Actions on wide
+// windows (iPad and Mac) only. Phones get the list.
 
 import { List, ListDataSource, View, type ListRenderers } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef } from 'react'

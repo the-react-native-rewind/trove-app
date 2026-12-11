@@ -1,7 +1,7 @@
 // Ported from src/components/SelectionChrome.tsx.
 //
-// Dropped: the `wide` prop on `SelectionHeader` (phone layout only), the
-// accessibility props, and `hitSlop` (the header buttons get padding instead).
+// Dropped: the accessibility props, and `hitSlop` (the header buttons get
+// padding instead).
 //
 // The original also left selection mode on Android's Back button. In NitroUI
 // that is the screen's `onAndroidBackPress` navigation option, which has to be
@@ -32,7 +32,7 @@ import { Toast } from '@/ui/toast'
 
 const DISABLED_OPACITY = 0.45
 
-export function SelectionHeader({ listIds }: { listIds: readonly string[] }) {
+export function SelectionHeader({ listIds, wide }: { listIds: readonly string[]; wide?: boolean }) {
   const { count, exit, selectAll, isSelected } = useSelection()
   const allSelected = listIds.length > 0 && listIds.every((id) => isSelected(id))
   const label = count === 1 ? '1 selected' : `${count} selected`
@@ -46,6 +46,7 @@ export function SelectionHeader({ listIds }: { listIds: readonly string[] }) {
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
         gap: spacing.sm,
+        ...(wide ? { paddingHorizontal: spacing.xl, paddingTop: spacing.lg } : null),
       }}
     >
       <Pressable onPress={exit} layout={{ minWidth: 76, paddingVertical: spacing.sm }}>

@@ -20,7 +20,9 @@
     "nitro-ui-glass": "0.6.0",
     "nitro-ui-navigation": "0.6.0",
     "nitro-ui-renderer": "0.6.0",
-    "react": "19.3.0"
+    "react": "19.3.0",
+    "app-viewtraits": "workspace:*",
+    "app-media": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

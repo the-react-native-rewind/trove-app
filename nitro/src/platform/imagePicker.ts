@@ -1,9 +1,12 @@
-// Picking photos and videos from the device library.
+// Picking photos and videos from the device library, through the app-local
+// Media module (the system photo picker on iOS, the document picker on
+// Android).
 //
-// Not ported yet: NitroUI 0.2.1 ships no picker. Until the app-local module
-// exists, picking explains that and returns null, the same as a cancel.
+// Changed from the Expo app: a picked photo comes back already scaled down
+// and saved as a JPEG, and `squareCrop` takes the centre square instead of
+// offering a crop step.
 
-import { alertDialog } from '@/lib/dialog'
+import { media } from './media'
 
 export type PickedAsset = {
   uri: string
@@ -15,11 +18,24 @@ export type PickedAsset = {
 export type PickOptions = {
   /** Which kinds of media to offer. */
   media: ('image' | 'video')[]
-  /** Offer a square crop step after picking. */
+  /** Crop a picked image to its centre square. */
   squareCrop?: boolean
 }
 
-export async function pickFromLibrary(_options: PickOptions): Promise<PickedAsset | null> {
-  alertDialog('Not available yet', 'Adding photos and videos is not part of this NitroUI build yet.')
-  return null
+/** Resolves null when the picker is cancelled. */
+export async function pickFromLibrary(options: PickOptions): Promise<PickedAsset | null> {
+  const [asset] = await media.pick({
+    images: options.media.includes('image'),
+    videos: options.media.includes('video'),
+    square: options.squareCrop === true,
+    maxDimension: 2048,
+    quality: 0.8,
+  })
+  if (!asset) return null
+  return {
+    uri: asset.uri,
+    type: asset.kind,
+    width: asset.width > 0 ? asset.width : undefined,
+    height: asset.height > 0 ? asset.height : undefined,
+  }
 }

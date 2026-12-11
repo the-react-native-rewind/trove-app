@@ -2,6 +2,7 @@
 
 import { CommonActions, createNavigationContainerRef, useRoute } from '@react-navigation/core'
 import { StackActions } from '@react-navigation/routers'
+import { Keyboard } from 'nitro-ui-renderer'
 
 import { resolveHref, sheetRoutes, type RouteName, type Routes } from './routes'
 
@@ -25,8 +26,18 @@ export function flushQueuedNavigation() {
   for (const command of queued.splice(0)) command()
 }
 
+/** Puts the keyboard away. A screen or sheet arriving should not find one left up by the last. */
+export function dismissKeyboard() {
+  try {
+    void Keyboard.dismiss().catch(() => {})
+  } catch {
+    // No keyboard to dismiss.
+  }
+}
+
 export const nav = {
   push<Name extends RouteName>(name: Name, ...[params]: ParamsArg<Name>) {
+    dismissKeyboard()
     run(() => navigationRef.dispatch(StackActions.push(name, params)))
   },
   replace<Name extends RouteName>(name: Name, ...[params]: ParamsArg<Name>) {
@@ -73,6 +84,7 @@ export const nav = {
   open(href: string, options: { replace?: boolean } = {}): boolean {
     const resolved = resolveHref(href)
     if (resolved === null) return false
+    dismissKeyboard()
     const action = options.replace
       ? StackActions.replace(resolved.name, resolved.params)
       : StackActions.push(resolved.name, resolved.params)

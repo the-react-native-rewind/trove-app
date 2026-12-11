@@ -2,12 +2,11 @@
 //
 // Changed: the drawer is opened through the `onOpenDrawer` prop instead of
 // `useNavigation().openDrawer()`, because the home screen owns its drawer.
-// Dropped: the strikethrough on a reached goal's title (NitroUI text has
-// none); the softer colour, the muted card and the tick still mark it.
 
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 
 import { useGoals } from '@/data/goals'
+import { useIsWide } from '@/hooks/useIsWide'
 import { goalProgress, goalResultLabel, isGoalAchieved, type Goal } from '@/lib/goals'
 import { hapticLight } from '@/lib/haptics'
 import { useNav } from '@/nav/navigation'
@@ -28,6 +27,7 @@ import { Text } from '@/ui/Text'
 export function GoalsView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
+  const isWide = useIsWide()
   const { data: goals = [], isLoading, isError } = useGoals()
 
   const open = goals.filter((goal) => !isGoalAchieved(goal))
@@ -44,9 +44,11 @@ export function GoalsView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           paddingBottom: spacing.md,
         }}
       >
-        <Pressable onPress={() => onOpenDrawer?.()} layout={{ padding: spacing.xs }}>
-          <Icon name="menu" size={26} color={colors.ink} />
-        </Pressable>
+        {!isWide ? (
+          <Pressable onPress={() => onOpenDrawer?.()} layout={{ padding: spacing.xs }}>
+            <Icon name="menu" size={26} color={colors.ink} />
+          </Pressable>
+        ) : null}
         <View layout={{ flex: 1, gap: 2 }}>
           <Text variant="screenTitle">Goals</Text>
           <Text variant="meta" color={colors.inkFaint}>
@@ -124,6 +126,7 @@ function GoalCard({ goal, onPress }: { goal: Goal; onPress: () => void }) {
         <Text
           variant="bodyMedium"
           color={reached ? colors.inkSoft : colors.ink}
+          strikethrough={reached}
           numberOfLines={2}
           layout={{ flex: 1 }}
         >

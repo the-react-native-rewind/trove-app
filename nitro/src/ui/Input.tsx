@@ -10,6 +10,8 @@ import {
   type Ref,
 } from 'react'
 
+import { viewTraits } from '@/platform/viewTraits'
+
 import { InSheetContext } from './sheetContext'
 
 type TextInputProps = ComponentProps<typeof TextInput>
@@ -31,12 +33,53 @@ export type InputProps = {
   /** Set false to show the value without allowing edits. */
   editable?: boolean
   autoFocus?: boolean
+  /** Which keyboard opens. Defaults to the ordinary text keyboard. */
+  keyboardType?: 'default' | 'email-address' | 'number-pad' | 'numeric' | 'decimal-pad' | 'phone-pad' | 'url'
+  /**
+   * What the field holds, so the system and password managers can offer to
+   * fill it. A `secure` field with none set counts as a password.
+   */
+  autoComplete?: 'off' | 'email' | 'username' | 'password' | 'new-password' | 'one-time-code' | 'name' | 'url'
+  /** Defaults to `sentences`, or `none` for email, URL and secure fields. */
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
+  /** Defaults to true, or false for email, URL and secure fields. */
+  autoCorrect?: boolean
+  returnKeyType?: 'default' | 'done' | 'go' | 'next' | 'search' | 'send'
+  /** The return key was pressed. Single-line fields only. */
+  onSubmitEditing?: () => void
+  /** Whether the return key also puts the keyboard away. Defaults to true. */
+  blurOnSubmit?: boolean
   layout?: TextInputProps['layout']
   style?: TextInputProps['style']
   ref?: Ref<InputHandle>
 }
 
 const BULLET = '•'
+
+// iOS hides a secure field's text itself, which is also what lets password
+// managers fill it. Android still shows bullets drawn here.
+const NATIVE_SECURE = Platform.OS === 'ios'
+
+const KEYBOARDS = {
+  default: 'default',
+  'email-address': 'email',
+  'number-pad': 'number',
+  numeric: 'decimal',
+  'decimal-pad': 'decimal',
+  'phone-pad': 'phone',
+  url: 'url',
+} as const
+
+const CONTENT = {
+  off: 'none',
+  email: 'email',
+  username: 'username',
+  password: 'password',
+  'new-password': 'newpassword',
+  'one-time-code': 'onetimecode',
+  name: 'name',
+  url: 'url',
+} as const
 
 /**
  * A text field driven by `value` and `onChangeText`.
@@ -45,8 +88,12 @@ const BULLET = '•'
  * changed afterwards through its ref. This keeps the native field in step
  * with `value` when the parent changes it, for example to clear a form.
  *
- * NitroUI 0.2.1 also has no secure entry. `secure` gets the same effect by
- * showing bullets in the field while tracking the real text here.
+ * Keyboard type, autofill, capitalisation and the return key are not part of
+ * NitroUI 0.6.0's TextInput. They are applied to the platform field through
+ * the app-local ViewTraits module (see `platform/viewTraits`).
+ *
+ * On Android `secure` shows bullets in the field while the real text is
+ * tracked here.
  */
 export function Input({
   value,
@@ -57,6 +104,13 @@ export function Input({
   maxLength,
   editable = true,
   autoFocus = false,
+  keyboardType = 'default',
+  autoComplete,
+  autoCapitalize,
+  autoCorrect,
+  returnKeyType = 'default',
+  onSubmitEditing,
+  blurOnSubmit = true,
   layout,
   style,
   ref,
@@ -68,10 +122,44 @@ export function Input({
   // arrive faster than React re-renders, so `value` may briefly trail the
   // field; a trailing value must not be written back over newer typing.
   const unacknowledged = useRef<string[]>([])
-  const latest = useRef({ onChangeText, maxLength, editable, secure })
-  latest.current = { onChangeText, maxLength, editable, secure }
+  const bullets = secure && !NATIVE_SECURE
+  const latest = useRef({ onChangeText, maxLength, editable, secure: bullets, onSubmitEditing })
+  latest.current = { onChangeText, maxLength, editable, secure: bullets, onSubmitEditing }
 
-  const shown = (text: string) => (secure ? BULLET.repeat(text.length) : text)
+  const shown = (text: string) => (bullets ? BULLET.repeat(text.length) : text)
+
+  const plain = secure || keyboardType === 'email-address' || keyboardType === 'url'
+  const keyboard = KEYBOARDS[keyboardType]
+  const content = CONTENT[autoComplete ?? (secure ? 'password' : 'off')]
+  const capitalization = autoCapitalize ?? (plain ? 'none' : 'sentences')
+  const autocorrect = autoCorrect ?? !plain
+  useLayoutEffect(() => {
+    const field = native.current
+    if (!field) return
+    try {
+      viewTraits.setTextInputTraits(field, {
+        keyboard,
+        content,
+        capitalization,
+        autocorrect,
+        secure: secure && NATIVE_SECURE,
+        returnKey: returnKeyType,
+        blurOnSubmit,
+      })
+    } catch {
+      // The field keeps the default keyboard.
+    }
+  }, [keyboard, content, capitalization, autocorrect, secure, returnKeyType, blurOnSubmit])
+
+  useLayoutEffect(() => {
+    const field = native.current
+    if (!field || multiline) return
+    try {
+      viewTraits.setOnSubmit(field, () => latest.current.onSubmitEditing?.())
+    } catch {
+      // The return key keeps its default behaviour.
+    }
+  }, [multiline])
 
   useImperativeHandle(ref, () => ({
     focus: () => void native.current?.focus(),
@@ -136,6 +224,16 @@ export function Input({
       multiline={multiline}
       layout={layout}
       style={style}
+      onTextChanged={(change) => {
+        // Text the system put in without asking first, such as a password
+        // manager filling the field, never reaches onBeforeTextChange.
+        const options = latest.current
+        if (options.secure || !options.editable) return
+        if (change.text === current.current) return
+        current.current = change.text
+        unacknowledged.current.push(change.text)
+        options.onChangeText(change.text)
+      }}
       onBeforeTextChange={(edit) => {
         const options = latest.current
         if (!options.editable) return edit.text

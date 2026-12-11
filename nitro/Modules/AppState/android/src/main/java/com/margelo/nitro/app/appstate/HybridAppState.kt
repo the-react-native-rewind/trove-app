@@ -13,11 +13,24 @@ object AppStateModule : NitroActivityInitializer, Application.ActivityLifecycleC
   private var registered = false
   private var startedActivities = 0
   internal val observers = mutableSetOf<(AppStateStatus) -> Unit>()
+  internal val urlObservers = mutableSetOf<(String) -> Unit>()
+  internal var initialURL = ""
+  internal var urlScheme = ""
 
   internal val status: AppStateStatus
     get() = if (startedActivities > 0) AppStateStatus.ACTIVE else AppStateStatus.BACKGROUND
 
   override fun onCreate(activity: NitroActivity) {
+    // Each new activity can be opened by a link, and later be handed more.
+    val launch = activity.intent?.dataString
+    if (!launch.isNullOrEmpty() && initialURL.isEmpty()) initialURL = launch
+    activity.addOnNewIntentListener { intent ->
+      val url = intent.dataString
+      if (!url.isNullOrEmpty()) for (observer in urlObservers.toList()) observer(url)
+    }
+    val scheme = activity.resources.getIdentifier("app_url_scheme", "string", activity.packageName)
+    if (scheme != 0) urlScheme = activity.getString(scheme)
+
     if (registered) return
     registered = true
     activity.application.registerActivityLifecycleCallbacks(this)
@@ -55,6 +68,22 @@ class HybridAppState : HybridAppStateSpec() {
     val remove: Callback<() -> Unit> =
       Callback.native {
         AppStateModule.observers.remove(observer)
+        Unit
+      }
+    return AppStateSubscription(remove)
+  }
+
+  override val urlScheme: String
+    get() = AppStateModule.urlScheme
+
+  override fun getInitialURL(): String = AppStateModule.initialURL
+
+  override fun addOnURLListener(listener: Callback<(String) -> Unit>): AppStateSubscription {
+    val observer: (String) -> Unit = { url -> listener.callAndForget(url) }
+    AppStateModule.urlObservers.add(observer)
+    val remove: Callback<() -> Unit> =
+      Callback.native {
+        AppStateModule.urlObservers.remove(observer)
         Unit
       }
     return AppStateSubscription(remove)

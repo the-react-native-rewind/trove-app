@@ -1,8 +1,9 @@
 // Ported from src/app/space/[id]/analytics.tsx.
 //
-// Dropped: the staggered fade-in of each block (Reanimated entering
-// animations have no NitroUI equivalent) and the letter spacing on the
-// "Completed" kicker.
+// Each block fades in and rises, one after the other, through the kit's
+// FadeIn with the Expo screen's delays and durations.
+//
+// Dropped: the letter spacing on the "Completed" kicker.
 
 import { View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
@@ -16,6 +17,7 @@ import { useParams } from '@/nav/navigation'
 import { colors, radii, spacing } from '@/theme/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { EmptyState } from '@/ui/EmptyState'
+import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
 import { Spinner } from '@/ui/Spinner'
 import { StackScreen } from '@/ui/StackScreen'
 import { Text } from '@/ui/Text'
@@ -80,34 +82,49 @@ export function SpaceAnalytics() {
         />
       ) : (
         <>
-          <View
-            layout={{ paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, alignItems: 'center', gap: spacing.xs }}
-            style={{ background: colors.surfaceAlt, cornerRadius: radii.lg }}
-          >
-            <Text variant="meta" color={colors.inkSoft} uppercase>
-              Completed
-            </Text>
-            <Text font="Fraunces_600SemiBold" size={64} lineHeight={72} color={colors.brand}>
-              {pct(rate)}
-            </Text>
-            <View layout={{ alignSelf: 'stretch', marginTop: spacing.sm, marginBottom: spacing.sm }}>
-              <Bar fraction={rate} />
+          <FadeIn duration={360} offsetY={FADE_IN_DOWN}>
+            <View
+              layout={{
+                paddingVertical: spacing.xl,
+                paddingHorizontal: spacing.lg,
+                alignItems: 'center',
+                gap: spacing.xs,
+              }}
+              style={{ background: colors.surfaceAlt, cornerRadius: radii.lg }}
+            >
+              <Text variant="meta" color={colors.inkSoft} uppercase>
+                Completed
+              </Text>
+              <Text font="Fraunces_600SemiBold" size={64} lineHeight={72} color={colors.brand}>
+                {pct(rate)}
+              </Text>
+              <View layout={{ alignSelf: 'stretch', marginTop: spacing.sm, marginBottom: spacing.sm }}>
+                <Bar fraction={rate} />
+              </View>
+              <Text variant="body" color={colors.inkSoft} center>
+                {done} of {total} actions in this circle are done.
+              </Text>
             </View>
-            <Text variant="body" color={colors.inkSoft} center>
-              {done} of {total} actions in this circle are done.
-            </Text>
-          </View>
+          </FadeIn>
 
-          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Tile value={`${open}`} label="open" />
-            <Tile value={`${done}`} label="done" />
-            <Tile value={`${roster.length}`} label={roster.length === 1 ? 'member' : 'members'} />
-          </View>
+          <FadeIn delay={100} duration={360} offsetY={FADE_IN_DOWN}>
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Tile value={`${open}`} label="open" />
+              <Tile value={`${done}`} label="done" />
+              <Tile value={`${roster.length}`} label={roster.length === 1 ? 'member' : 'members'} />
+            </View>
+          </FadeIn>
 
           {byMember.length > 0 ? (
-            <Section title="By member" hint="Actions done, out of what they’re assigned">
-              {byMember.map((row) => (
-                <View key={row.key} layout={{ gap: spacing.xs }}>
+            <Section title="By member" hint="Actions done, out of what they’re assigned" delay={180}>
+              {byMember.map((row, i) => (
+                <FadeIn
+                  key={row.key}
+                  delay={220 + i * 60}
+                  duration={340}
+                  offsetY={FADE_IN_DOWN}
+                  layout={{ gap: spacing.xs }}
+                >
                   <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                     <Avatar name={row.name} uri={row.avatar} size={24} />
                     <Text variant="body" color={colors.ink} numberOfLines={1} layout={{ flex: 1 }}>
@@ -119,7 +136,7 @@ export function SpaceAnalytics() {
                     </Text>
                   </View>
                   <Bar fraction={row.total ? row.done / row.total : 0} />
-                </View>
+                </FadeIn>
               ))}
             </Section>
           ) : null}
@@ -160,9 +177,19 @@ function Tile({ value, label }: { value: string; label: string }) {
   )
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Section({
+  title,
+  hint,
+  delay,
+  children,
+}: {
+  title: string
+  hint?: string
+  delay: number
+  children: ReactNode
+}) {
   return (
-    <View layout={{ gap: spacing.xs }}>
+    <FadeIn delay={delay} duration={360} offsetY={FADE_IN_DOWN} layout={{ gap: spacing.xs }}>
       <Text variant="sectionHeading" color={colors.ink}>
         {title}
       </Text>
@@ -172,6 +199,6 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
         </Text>
       ) : null}
       <View layout={{ marginTop: spacing.sm, gap: spacing.md }}>{children}</View>
-    </View>
+    </FadeIn>
   )
 }

@@ -81,11 +81,14 @@ export function SheetInput({
   onChangeText,
   placeholder,
   autoFocus,
+  onSubmitEditing,
 }: {
   value: string
   onChangeText: (text: string) => void
   placeholder: string
   autoFocus?: boolean
+  /** The return key was pressed. Without it the key just puts the keyboard away. */
+  onSubmitEditing?: () => void
 }) {
   return (
     <Input
@@ -93,6 +96,8 @@ export function SheetInput({
       onChangeText={onChangeText}
       placeholder={placeholder}
       autoFocus={autoFocus}
+      returnKeyType={onSubmitEditing ? 'done' : 'search'}
+      onSubmitEditing={onSubmitEditing}
       layout={{ height: 44, paddingHorizontal: spacing.md }}
       style={{ background: colors.paper, cornerRadius: radii.button }}
     />

@@ -1,8 +1,6 @@
 // Ported from src/app/space-new.tsx.
 //
-// Dropped: creating the circle from the keyboard's done key (NitroUI inputs
-// have no submit event; the footer button does it) and word capitalisation
-// on the name field.
+// Nothing changed beyond the kit swap.
 
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
@@ -87,6 +85,9 @@ export function SpaceNew() {
           onChangeText={setName}
           placeholder="Home, Garden, Community..."
           autoFocus
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={() => void onCreate()}
         />
         <Text variant="meta" color={colors.inkFaint} layout={{ marginLeft: 2, marginTop: spacing.xs }}>
           Yours alone until you add someone.

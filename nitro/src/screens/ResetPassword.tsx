@@ -1,7 +1,6 @@
 // Ported from src/app/reset-password.tsx.
 //
 // Changed for NitroUI:
-// - Inputs have no auto-capitalise or autofill hints, so those props are gone.
 // - The centred form is padded by the keyboard height so the field and the
 //   save button stay above it (Android resized the window for the Expo app).
 
@@ -91,6 +90,9 @@ export function ResetPassword() {
           onChangeText={setPassword}
           placeholder="At least 6 characters"
           secure
+          autoComplete="new-password"
+          returnKeyType="done"
+          onSubmitEditing={() => void onSave()}
         />
         {error ? (
           <Text variant="meta" color={colors.priorityHigh}>

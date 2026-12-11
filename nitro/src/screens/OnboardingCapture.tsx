@@ -1,13 +1,10 @@
 // Changed from the Expo version:
-// - NitroUI inputs have no submit event. The box is a multi-line input, so
-//   return arrives as a newline in the text, and that newline is taken as the
-//   submit. The arrow button adds a line as before.
 // - The list no longer scrolls to follow new lines: NitroUI's scroll view has
 //   no `scrollTo` and reports no content size. A long list is scrolled by hand.
-// - Dragging the list does not put the keyboard away (no interactive keyboard
-//   dismissal). The Done link and return on an empty box still do.
-// - The fades as a list step or a line appears are gone (no entering
-//   animations).
+// - Dragging the list puts the keyboard away as soon as it moves, rather than
+//   following the finger down.
+// - The fades as a list step or a line appears are the kit's FadeIn, with the
+//   Expo durations.
 // - The box draws in the system font at 17 points; NitroUI inputs take no font.
 // - KeyboardAvoidingView becomes bottom padding from `useKeyboardInset`, which
 //   also says whether the keyboard is up.
@@ -36,6 +33,7 @@ import { useNav } from '@/nav/navigation'
 import { colors, radii, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
 import { Divider } from '@/ui/Divider'
+import { FadeIn } from '@/ui/FadeIn'
 import { Icon } from '@/ui/Icon'
 import { Input } from '@/ui/Input'
 import { Pressable } from '@/ui/Pressable'
@@ -143,15 +141,7 @@ export function OnboardingCapture() {
   }
 
   function onChangeBox(next: string) {
-    if (next.includes('\n')) {
-      // Return was pressed. The newline is the submit, not part of the line.
-      submitLine(next.replace(/\n+/g, ' '))
-      resyncBox()
-      return
-    }
     setText(next.slice(0, ONBOARDING_LINE_MAX))
-    // The input's own `maxLength` would also swallow a return typed at the
-    // limit, so the limit is kept here instead.
     if (next.length > ONBOARDING_LINE_MAX) resyncBox()
   }
 
@@ -232,56 +222,59 @@ export function OnboardingCapture() {
         }
       >
         <Scroll layout={{ flex: 1 }} contentLayout={{ paddingTop: spacing.sm, paddingBottom: spacing.md }}>
-          <Text font="Fraunces_600SemiBold" size={32} lineHeight={39}>
-            {copy.title}
-          </Text>
-          <Text font="HankenGrotesk_500Medium" size={18} lineHeight={25} layout={{ marginTop: spacing.sm }}>
-            {copy.instruction}
-          </Text>
-          <Text color={colors.inkSoft} layout={{ marginTop: spacing.sm }}>
-            {copy.note}
-          </Text>
+          {/* A new key for each list, so the step fades in again. */}
+          <FadeIn key={category} duration={220}>
+            <Text font="Fraunces_600SemiBold" size={32} lineHeight={39}>
+              {copy.title}
+            </Text>
+            <Text font="HankenGrotesk_500Medium" size={18} lineHeight={25} layout={{ marginTop: spacing.sm }}>
+              {copy.instruction}
+            </Text>
+            <Text color={colors.inkSoft} layout={{ marginTop: spacing.sm }}>
+              {copy.note}
+            </Text>
 
-          {suggestions.length > 0 ? (
-            <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg }}>
-              {suggestions.map((suggestion) => (
-                <Pressable
-                  key={suggestion}
-                  onPress={() => add(suggestion)}
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: spacing.xs,
-                    minHeight: 40,
-                    paddingLeft: spacing.md,
-                    paddingRight: spacing.lg,
-                    borderWidth: 1,
-                  }}
-                  style={{ background: colors.surface, borderColor: colors.hairline, cornerRadius: radii.pill }}
-                >
-                  <Icon name="add" size={18} color={colors.inkSoft} />
-                  <Text variant="bodyMedium">{suggestion}</Text>
-                </Pressable>
+            {suggestions.length > 0 ? (
+              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg }}>
+                {suggestions.map((suggestion) => (
+                  <Pressable
+                    key={suggestion}
+                    onPress={() => add(suggestion)}
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: spacing.xs,
+                      minHeight: 40,
+                      paddingLeft: spacing.md,
+                      paddingRight: spacing.lg,
+                      borderWidth: 1,
+                    }}
+                    style={{ background: colors.surface, borderColor: colors.hairline, cornerRadius: radii.pill }}
+                  >
+                    <Icon name="add" size={18} color={colors.inkSoft} />
+                    <Text variant="bodyMedium">{suggestion}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+
+            <View layout={{ marginTop: spacing.lg }}>
+              {lines.map((line) => (
+                <FadeIn key={line} duration={160}>
+                  <View layout={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <Text layout={{ flex: 1, paddingVertical: spacing.sm }}>{line}</Text>
+                    <Pressable
+                      onPress={() => remove(line)}
+                      layout={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Icon name="close" size={18} color={colors.inkFaint} />
+                    </Pressable>
+                  </View>
+                  <Divider />
+                </FadeIn>
               ))}
             </View>
-          ) : null}
-
-          <View layout={{ marginTop: spacing.lg }}>
-            {lines.map((line) => (
-              <View key={line}>
-                <View layout={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <Text layout={{ flex: 1, paddingVertical: spacing.sm }}>{line}</Text>
-                  <Pressable
-                    onPress={() => remove(line)}
-                    layout={{ width: 32, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Icon name="close" size={18} color={colors.inkFaint} />
-                  </Pressable>
-                </View>
-                <Divider />
-              </View>
-            ))}
-          </View>
+          </FadeIn>
         </Scroll>
 
         <View
@@ -299,10 +292,12 @@ export function OnboardingCapture() {
             value={text}
             onChangeText={onChangeBox}
             placeholder={lines.length === 0 ? `e.g. ${copy.example}` : 'Add another'}
-            // Multi-line only so that return reaches `onChangeBox`. The box is
-            // one line tall; the padding centres that line in it.
-            multiline
-            layout={{ flex: 1, height: 50, paddingVertical: spacing.md + 2 }}
+            autoCapitalize="sentences"
+            returnKeyType="done"
+            // Keep the keyboard up between lines; return on an empty box puts it away.
+            blurOnSubmit={false}
+            onSubmitEditing={() => submitLine()}
+            layout={{ flex: 1, height: 50 }}
           />
           <Pressable
             onPress={() => submitLine()}
