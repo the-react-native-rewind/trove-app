@@ -137,15 +137,16 @@ export function Input({
     const field = native.current
     if (!field) return
     try {
-      viewTraits.setTextInputTraits(field, {
+      viewTraits.setTextInputTraits(
+        field,
         keyboard,
         content,
         capitalization,
         autocorrect,
-        secure: secure && NATIVE_SECURE,
-        returnKey: returnKeyType,
+        secure && NATIVE_SECURE,
+        returnKeyType,
         blurOnSubmit,
-      })
+      )
     } catch {
       // The field keeps the default keyboard.
     }

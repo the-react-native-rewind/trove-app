@@ -1,5 +1,5 @@
 import { Android, iOS, type HybridObject } from 'nitro-core'
-import type { TextInput, View } from 'nitro-ui-renderer/hybrids'
+import type { View } from 'nitro-ui-renderer/hybrids'
 
 export * from '#nitro/ViewTraits'
 
@@ -9,18 +9,6 @@ export type ContentKind = 'none' | 'email' | 'username' | 'password' | 'newpassw
 export type Capitalization = 'none' | 'sentences' | 'words' | 'characters'
 export type ReturnKey = 'default' | 'done' | 'go' | 'next' | 'search' | 'send'
 export type KeyboardDismiss = 'none' | 'ondrag' | 'interactive'
-
-export interface TextInputTraits {
-  keyboard: KeyboardKind
-  content: ContentKind
-  capitalization: Capitalization
-  autocorrect: boolean
-  /** Hide what is typed. iOS only; Android ignores it. */
-  secure: boolean
-  returnKey: ReturnKey
-  /** Give up focus when the return key is pressed. Single-line fields only. */
-  blurOnSubmit: boolean
-}
 
 /**
  * Settings NitroUI 0.6.0's own views do not expose yet, applied to the
@@ -32,11 +20,24 @@ export interface TextInputTraits {
 export declare class ViewTraits extends HybridObject {
   public constructor()
 
-  /** Keyboard, autofill and return key of a TextInput. */
-  setTextInputTraits(input: TextInput, traits: TextInputTraits): void
+  /**
+   * Keyboard, autofill and return key of a TextInput (or of the first text
+   * field inside the given view). The settings are separate arguments: a
+   * struct argument reached Swift with its arguments out of place and crashed.
+   */
+  setTextInputTraits(
+    input: View,
+    keyboard: KeyboardKind,
+    content: ContentKind,
+    capitalization: Capitalization,
+    autocorrect: boolean,
+    secure: boolean,
+    returnKey: ReturnKey,
+    blurOnSubmit: boolean,
+  ): void
 
   /** Called when the return key is pressed in a single-line TextInput. */
-  setOnSubmit(input: TextInput, onSubmit?: () => void): void
+  setOnSubmit(input: View, onSubmit?: () => void): void
 
   /** Draws a line through a Text. Call again after its text or style changes. */
   setStrikethrough(label: View, enabled: boolean): void

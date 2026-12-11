@@ -9,6 +9,7 @@ import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -16,7 +17,6 @@ import android.widget.TextView
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.HybridViewSpec
-import com.margelo.nitro.renderer.HybridTextInputSpec
 import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitroui.runtime.NitroActivity
 import com.margelo.nitroui.runtime.NitroActivityInitializer
@@ -59,12 +59,33 @@ class HybridViewTraits : HybridViewTraitsSpec() {
 
   private fun native(view: HybridViewSpec): View? = (view as? NativeView)?.nativeState?.view
 
-  override fun setTextInputTraits(input: HybridTextInputSpec, traits: TextInputTraits) {
-    val edit = native(input) as? EditText ?: return
+  /** The first EditText in `root`, searched breadth first. */
+  private fun firstField(root: View?): EditText? {
+    val queue = ArrayDeque<View>()
+    root?.let { queue.add(it) }
+    while (queue.isNotEmpty()) {
+      val view = queue.removeFirst()
+      if (view is EditText) return view
+      if (view is ViewGroup) for (index in 0 until view.childCount) queue.add(view.getChildAt(index))
+    }
+    return null
+  }
+
+  override fun setTextInputTraits(
+    input: HybridViewSpec,
+    keyboard: KeyboardKind,
+    content: ContentKind,
+    capitalization: Capitalization,
+    autocorrect: Boolean,
+    secure: Boolean,
+    returnKey: ReturnKey,
+    blurOnSubmit: Boolean,
+  ) {
+    val edit = firstField(native(input)) ?: return
     val multiline = (edit.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
 
     var type =
-      when (traits.keyboard) {
+      when (keyboard) {
         KeyboardKind.EMAIL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         KeyboardKind.URL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         KeyboardKind.NUMBER -> InputType.TYPE_CLASS_NUMBER
@@ -75,7 +96,7 @@ class HybridViewTraits : HybridViewTraitsSpec() {
     if ((type and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT) {
       type =
         type or
-          when (traits.capitalization) {
+          when (capitalization) {
             Capitalization.SENTENCES -> InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             Capitalization.WORDS -> InputType.TYPE_TEXT_FLAG_CAP_WORDS
             Capitalization.CHARACTERS -> InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
@@ -83,7 +104,7 @@ class HybridViewTraits : HybridViewTraitsSpec() {
           }
       type =
         type or
-          if (traits.autocorrect) InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+          if (autocorrect) InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
           else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
       if (multiline) type = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE
     }
@@ -97,7 +118,7 @@ class HybridViewTraits : HybridViewTraitsSpec() {
 
     if (!multiline) {
       edit.imeOptions =
-        when (traits.returnKey) {
+        when (returnKey) {
           ReturnKey.DONE -> EditorInfo.IME_ACTION_DONE
           ReturnKey.GO -> EditorInfo.IME_ACTION_GO
           ReturnKey.NEXT -> EditorInfo.IME_ACTION_NEXT
@@ -109,7 +130,7 @@ class HybridViewTraits : HybridViewTraitsSpec() {
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val hint =
-        when (traits.content) {
+        when (content) {
           ContentKind.EMAIL -> View.AUTOFILL_HINT_EMAIL_ADDRESS
           ContentKind.USERNAME -> View.AUTOFILL_HINT_USERNAME
           ContentKind.PASSWORD -> View.AUTOFILL_HINT_PASSWORD
@@ -120,11 +141,11 @@ class HybridViewTraits : HybridViewTraitsSpec() {
         }
       if (hint == null) edit.setAutofillHints() else edit.setAutofillHints(hint)
     }
-    edit.setTag(BLUR_ON_SUBMIT_TAG, traits.blurOnSubmit)
+    edit.setTag(BLUR_ON_SUBMIT_TAG, blurOnSubmit)
   }
 
-  override fun setOnSubmit(input: HybridTextInputSpec, onSubmit: Callback<() -> Unit>?) {
-    val edit = native(input) as? EditText ?: return
+  override fun setOnSubmit(input: HybridViewSpec, onSubmit: Callback<() -> Unit>?) {
+    val edit = firstField(native(input)) ?: return
     if (onSubmit == null) {
       edit.setOnEditorActionListener(null)
       return

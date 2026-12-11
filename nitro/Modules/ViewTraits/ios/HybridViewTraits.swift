@@ -109,11 +109,19 @@ final class HybridViewTraits: HybridViewTraitsSpec {
     }
   }
 
-  func setTextInputTraits(input: any HybridTextInputSpec, traits: TextInputTraits) throws {
-    let native: UIView = input.view
-    guard let target = native as? any TraitTarget else { return }
+  func setTextInputTraits(
+    input: any HybridViewSpec,
+    keyboard: KeyboardKind,
+    content: ContentKind,
+    capitalization: Capitalization,
+    autocorrect: Bool,
+    secure: Bool,
+    returnKey: ReturnKey,
+    blurOnSubmit: Bool
+  ) throws {
+    guard let target = Self.firstField(in: input.view) else { return }
 
-    switch traits.keyboard {
+    switch keyboard {
     case .default: target.keyboardType = .default
     case .email: target.keyboardType = .emailAddress
     case .number: target.keyboardType = .numberPad
@@ -122,7 +130,7 @@ final class HybridViewTraits: HybridViewTraitsSpec {
     case .url: target.keyboardType = .URL
     }
 
-    switch traits.content {
+    switch content {
     case .none: target.textContentType = nil
     case .email: target.textContentType = .emailAddress
     case .username: target.textContentType = .username
@@ -133,20 +141,20 @@ final class HybridViewTraits: HybridViewTraitsSpec {
     case .url: target.textContentType = .URL
     }
 
-    switch traits.capitalization {
+    switch capitalization {
     case .none: target.autocapitalizationType = .none
     case .sentences: target.autocapitalizationType = .sentences
     case .words: target.autocapitalizationType = .words
     case .characters: target.autocapitalizationType = .allCharacters
     }
 
-    target.autocorrectionType = traits.autocorrect ? .default : .no
-    target.spellCheckingType = traits.autocorrect ? .default : .no
-    if target.isSecureTextEntry != traits.secure {
-      target.isSecureTextEntry = traits.secure
+    target.autocorrectionType = autocorrect ? .default : .no
+    target.spellCheckingType = autocorrect ? .default : .no
+    if target.isSecureTextEntry != secure {
+      target.isSecureTextEntry = secure
     }
 
-    switch traits.returnKey {
+    switch returnKey {
     case .default: target.returnKeyType = .default
     case .done: target.returnKeyType = .done
     case .go: target.returnKeyType = .go
@@ -155,23 +163,33 @@ final class HybridViewTraits: HybridViewTraitsSpec {
     case .send: target.returnKeyType = .send
     }
 
-    if let field = native as? UITextField {
-      returnKeyDelegate(for: field).blurOnSubmit = traits.blurOnSubmit
+    if let field = target as? UITextField {
+      returnKeyDelegate(for: field).blurOnSubmit = blurOnSubmit
     }
-    if native.isFirstResponder {
-      native.reloadInputViews()
+    if target.isFirstResponder {
+      target.reloadInputViews()
     }
   }
 
-  func setOnSubmit(input: any HybridTextInputSpec, onSubmit: (any Callback<(), Void>)?) throws {
-    let native: UIView = input.view
-    guard let field = native as? UITextField else { return }
+  func setOnSubmit(input: any HybridViewSpec, onSubmit: (any Callback<(), Void>)?) throws {
+    guard let field = Self.firstField(in: input.view) as? UITextField else { return }
     let delegate = returnKeyDelegate(for: field)
     if let onSubmit {
       delegate.onSubmit = { try? onSubmit.callSync() }
     } else {
       delegate.onSubmit = nil
     }
+  }
+
+  /// The first text field or text view in `root`, searched breadth first.
+  private static func firstField(in root: UIView) -> (any TraitTarget)? {
+    var queue: [UIView] = [root]
+    while !queue.isEmpty {
+      let view = queue.removeFirst()
+      if let field = view as? any TraitTarget { return field }
+      queue.append(contentsOf: view.subviews)
+    }
+    return nil
   }
 
   func setStrikethrough(label: any HybridViewSpec, enabled: Bool) throws {
