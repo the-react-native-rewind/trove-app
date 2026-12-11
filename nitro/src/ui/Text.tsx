@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, type ComponentProps } fr
 import { viewTraits, type NativeViewHandle } from '@/platform/viewTraits'
 import { colors, type as typeScale } from '@/theme/tokens'
 
+import { useFontScale } from './fontScale'
 import { fontAssets, type FontName } from './fonts'
 
 type NativeTextProps = ComponentProps<typeof NativeText>
@@ -70,6 +71,9 @@ export function Text({
   style,
 }: TextProps) {
   const scale = typeScale[variant]
+  // Sizes follow the system text size setting, as React Native text does.
+  const fontScale = useFontScale()
+  const lineSpacing = lineHeight ?? (size === undefined ? scale.lineHeight : undefined)
   const upper = uppercase ?? ('textTransform' in scale && scale.textTransform === 'uppercase')
   const content = flatten(children)
 
@@ -107,8 +111,8 @@ export function Text({
     <NativeText
       ref={attach}
       font={fontAssets[font ?? scale.fontFamily]}
-      fontSize={size ?? scale.fontSize}
-      lineHeight={lineHeight ?? (size === undefined ? scale.lineHeight : undefined)}
+      fontSize={(size ?? scale.fontSize) * fontScale}
+      lineHeight={lineSpacing === undefined ? undefined : lineSpacing * fontScale}
       color={color}
       textAlign={align ?? (center ? 'center' : undefined)}
       numberOfLines={numberOfLines}

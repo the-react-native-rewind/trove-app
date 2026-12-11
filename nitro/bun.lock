@@ -10,6 +10,7 @@
         "@supabase/supabase-js": "2.117.2",
         "@tanstack/react-query": "^5.101.2",
         "app-appstate": "workspace:*",
+        "app-billing": "workspace:*",
         "app-clipboard": "workspace:*",
         "app-crypto": "workspace:*",
         "app-dialog": "workspace:*",
@@ -36,6 +37,13 @@
     },
     "Modules/AppState": {
       "name": "app-appstate",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Billing": {
+      "name": "app-billing",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -270,6 +278,8 @@
     "ansi-styles": ["ansi-styles@6.2.3", "", {}, "sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg=="],
 
     "app-appstate": ["app-appstate@workspace:Modules/AppState"],
+
+    "app-billing": ["app-billing@workspace:Modules/Billing"],
 
     "app-clipboard": ["app-clipboard@workspace:Modules/Clipboard"],
 

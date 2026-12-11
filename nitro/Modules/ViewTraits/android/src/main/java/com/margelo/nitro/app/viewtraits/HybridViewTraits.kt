@@ -1,6 +1,8 @@
 package com.margelo.nitro.app.viewtraits
 
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.os.Build
 import android.text.InputType
@@ -14,13 +16,50 @@ import android.widget.TextView
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.HybridViewSpec
+import com.margelo.nitro.renderer.HybridTextInputSpec
 import com.margelo.nitro.renderer.NativeView
+import com.margelo.nitroui.runtime.NitroActivity
+import com.margelo.nitroui.runtime.NitroActivityInitializer
 import kotlin.math.abs
 
+object ViewTraitsModule : NitroActivityInitializer {
+  internal var context: Context? = null
+
+  override fun onCreate(activity: NitroActivity) {
+    context = activity.applicationContext
+  }
+}
+
 class HybridViewTraits : HybridViewTraitsSpec() {
+  private var fontScaleCallbacks: ComponentCallbacks? = null
+
+  override fun fontScale(): Double =
+    ViewTraitsModule.context?.resources?.configuration?.fontScale?.toDouble() ?: 1.0
+
+  override fun setOnFontScaleChange(onChange: Callback<(scale: Double) -> Unit>?) {
+    val context = ViewTraitsModule.context ?: return
+    fontScaleCallbacks?.let { context.unregisterComponentCallbacks(it) }
+    fontScaleCallbacks = null
+    if (onChange == null) return
+    var last = fontScale()
+    val callbacks = object : ComponentCallbacks {
+      override fun onConfigurationChanged(newConfig: Configuration) {
+        val scale = newConfig.fontScale.toDouble()
+        if (scale == last) return
+        last = scale
+        onChange.callAndForget(scale)
+      }
+
+      @Deprecated("Required by ComponentCallbacks")
+      override fun onLowMemory() = Unit
+    }
+    context.registerComponentCallbacks(callbacks)
+    fontScaleCallbacks = callbacks
+  }
+
   private fun native(view: HybridViewSpec): View? = (view as? NativeView)?.nativeState?.view
 
-  override fun setTextInputTraits(input: HybridViewSpec, traits: TextInputTraits) {
+  override fun setTextInputTraits(input: HybridTextInputSpec, traits: TextInputTraits) {
     val edit = native(input) as? EditText ?: return
     val multiline = (edit.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
 
@@ -84,7 +123,7 @@ class HybridViewTraits : HybridViewTraitsSpec() {
     edit.setTag(BLUR_ON_SUBMIT_TAG, traits.blurOnSubmit)
   }
 
-  override fun setOnSubmit(input: HybridViewSpec, onSubmit: Callback<() -> Unit>?) {
+  override fun setOnSubmit(input: HybridTextInputSpec, onSubmit: Callback<() -> Unit>?) {
     val edit = native(input) as? EditText ?: return
     if (onSubmit == null) {
       edit.setOnEditorActionListener(null)

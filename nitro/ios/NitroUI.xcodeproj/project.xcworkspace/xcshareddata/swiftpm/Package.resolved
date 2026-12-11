@@ -11,6 +11,15 @@
       }
     },
     {
+      "identity" : "purchases-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RevenueCat/purchases-ios-spm.git",
+      "state" : {
+        "revision" : "351a5a8d3105398993d33a6e2794392973f63fbd",
+        "version" : "5.105.0"
+      }
+    },
+    {
       "identity" : "simdutf-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/margelo/simdutf-swift.git",

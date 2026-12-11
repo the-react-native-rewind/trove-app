@@ -62,8 +62,54 @@ private final class OffsetRefreshControl: UIRefreshControl {
 private var returnKeyDelegateKey: UInt8 = 0
 private let refreshActionIdentifier = UIAction.Identifier("app.viewtraits.refresh")
 
+/// The multipliers React Native applies for each text size setting, so text
+/// comes out at the same size as in the React Native app.
+private func textSizeMultiplier(for category: UIContentSizeCategory) -> Double {
+  switch category {
+  case .extraSmall: return 0.823
+  case .small: return 0.882
+  case .medium: return 0.941
+  case .extraLarge: return 1.118
+  case .extraExtraLarge: return 1.235
+  case .extraExtraExtraLarge: return 1.353
+  case .accessibilityMedium: return 1.786
+  case .accessibilityLarge: return 2.143
+  case .accessibilityExtraLarge: return 2.643
+  case .accessibilityExtraExtraLarge: return 3.143
+  case .accessibilityExtraExtraExtraLarge: return 3.571
+  default: return 1
+  }
+}
+
 final class HybridViewTraits: HybridViewTraitsSpec {
-  func setTextInputTraits(input: any HybridViewSpec, traits: TextInputTraits) throws {
+  private var fontScaleObserver: (any NSObjectProtocol)?
+
+  deinit {
+    if let fontScaleObserver {
+      NotificationCenter.default.removeObserver(fontScaleObserver)
+    }
+  }
+
+  func fontScale() throws -> Double {
+    return textSizeMultiplier(for: UIApplication.shared.preferredContentSizeCategory)
+  }
+
+  func setOnFontScaleChange(onChange: (any Callback<(Double), Void>)?) throws {
+    if let fontScaleObserver {
+      NotificationCenter.default.removeObserver(fontScaleObserver)
+      self.fontScaleObserver = nil
+    }
+    guard let onChange else { return }
+    fontScaleObserver = NotificationCenter.default.addObserver(
+      forName: UIContentSizeCategory.didChangeNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      try? onChange.callSync(textSizeMultiplier(for: UIApplication.shared.preferredContentSizeCategory))
+    }
+  }
+
+  func setTextInputTraits(input: any HybridTextInputSpec, traits: TextInputTraits) throws {
     let native: UIView = input.view
     guard let target = native as? any TraitTarget else { return }
 
@@ -117,7 +163,7 @@ final class HybridViewTraits: HybridViewTraitsSpec {
     }
   }
 
-  func setOnSubmit(input: any HybridViewSpec, onSubmit: (any Callback<(), Void>)?) throws {
+  func setOnSubmit(input: any HybridTextInputSpec, onSubmit: (any Callback<(), Void>)?) throws {
     let native: UIView = input.view
     guard let field = native as? UITextField else { return }
     let delegate = returnKeyDelegate(for: field)

@@ -1,5 +1,5 @@
 import { Android, iOS, type HybridObject } from 'nitro-core'
-import type { View } from 'nitro-ui-renderer/hybrids'
+import type { TextInput, View } from 'nitro-ui-renderer/hybrids'
 
 export * from '#nitro/ViewTraits'
 
@@ -33,10 +33,10 @@ export declare class ViewTraits extends HybridObject {
   public constructor()
 
   /** Keyboard, autofill and return key of a TextInput. */
-  setTextInputTraits(input: View, traits: TextInputTraits): void
+  setTextInputTraits(input: TextInput, traits: TextInputTraits): void
 
   /** Called when the return key is pressed in a single-line TextInput. */
-  setOnSubmit(input: View, onSubmit?: () => void): void
+  setOnSubmit(input: TextInput, onSubmit?: () => void): void
 
   /** Draws a line through a Text. Call again after its text or style changes. */
   setStrikethrough(label: View, enabled: boolean): void
@@ -53,4 +53,13 @@ export declare class ViewTraits extends HybridObject {
 
   /** Hides the pull-to-refresh spinner. */
   endRefreshing(scroll: View): void
+
+  /**
+   * The system text size setting as a multiplier of the default size: 1 at
+   * the default, more when the user picks larger text.
+   */
+  fontScale(): number
+
+  /** Called with the new multiplier when the text size setting changes. */
+  setOnFontScaleChange(onChange?: (scale: number) => void): void
 }

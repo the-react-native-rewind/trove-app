@@ -22,7 +22,8 @@
     "nitro-ui-renderer": "0.6.0",
     "react": "19.3.0",
     "app-viewtraits": "workspace:*",
-    "app-media": "workspace:*"
+    "app-media": "workspace:*",
+    "app-billing": "workspace:*"
   },
   "workspaces": [
     "Modules/*"
