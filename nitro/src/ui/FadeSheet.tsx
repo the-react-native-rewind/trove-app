@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 
 import { spacing } from '@/theme/tokens'
 
+import { afterAnimation, onNextFrame } from './animation'
 import { Overlay } from './Overlay'
 import { Pressable } from './Pressable'
 import { Scroll } from './Scroll'
@@ -34,6 +35,12 @@ export function SheetBottom({
 }
 
 const SLIDE = 420
+
+// The two views are created hidden, so no frame shows the sheet open before
+// it slides in. The animations then move them, and these never change, so a
+// re-render does not put the views back.
+const backdropHidden = { background: 'rgba(43, 38, 32, 0.45)', opacity: 0 } as const
+const sheetHidden = { translateY: SLIDE } as const
 
 /**
  * A sheet over a dimmed backdrop, inside the current screen. The backdrop
@@ -97,7 +104,6 @@ function SheetLayer({
   const sheet = useRef<ViewRef | null>(null)
   const onHiddenRef = useRef(onHidden)
   onHiddenRef.current = onHidden
-  const mounted = useRef(false)
 
   useEffect(() => {
     const dim = backdrop.current
@@ -105,11 +111,6 @@ function SheetLayer({
     if (dim === null || panel === null) return
 
     if (visible) {
-      if (!mounted.current) {
-        dim.opacity = 0
-        panel.setTranslation(0, SLIDE, 0)
-      }
-      mounted.current = true
       dim.animate(0.28, AnimationCurve.EaseOut, () => {
         dim.opacity = 1
       }).startAnimation()
@@ -117,13 +118,19 @@ function SheetLayer({
       return
     }
 
-    dim.animate(0.2, AnimationCurve.EaseIn, () => {
-      dim.opacity = 0
-    }).startAnimation()
-    panel.animate(0.2, AnimationCurve.EaseIn, () => panel.setTranslation(0, SLIDE, 0)).startAnimation()
-    // NitroUI animations report no completion (upstream issue #815).
-    const timer = setTimeout(() => onHiddenRef.current(), 210)
-    return () => clearTimeout(timer)
+    // The close waits a frame, so work started by the same tap does not eat it.
+    let cancelHidden: (() => void) | undefined
+    const cancelStart = onNextFrame(() => {
+      dim.animate(0.2, AnimationCurve.EaseIn, () => {
+        dim.opacity = 0
+      }).startAnimation()
+      panel.animate(0.2, AnimationCurve.EaseIn, () => panel.setTranslation(0, SLIDE, 0)).startAnimation()
+      cancelHidden = afterAnimation(0.2, () => onHiddenRef.current())
+    })
+    return () => {
+      cancelStart()
+      cancelHidden?.()
+    }
   }, [visible])
 
   return (
@@ -136,9 +143,9 @@ function SheetLayer({
         feedback="none"
         onPress={onClose}
         layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
-        style={{ background: 'rgba(43, 38, 32, 0.45)' }}
+        style={backdropHidden}
       />
-      <View ref={sheet} layout={{ paddingBottom: keyboard, maxHeight: '100%' }}>
+      <View ref={sheet} layout={{ paddingBottom: keyboard, maxHeight: '100%' }} style={sheetHidden}>
         {scroll ? (
           <Scroll layout={{ flex: 0, flexShrink: 1, maxHeight: '100%' }} contentLayout={{ paddingTop: insets.top }}>
             {children}

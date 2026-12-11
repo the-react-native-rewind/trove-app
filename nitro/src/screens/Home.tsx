@@ -80,6 +80,7 @@ import { useNav } from '@/nav/navigation'
 import { SelectionProvider, useSelection } from '@/providers/SelectionProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
 import { colors, radii, spacing } from '@/theme/tokens'
+import { afterAnimation, onNextFrame } from '@/ui/animation'
 import { EmptyState } from '@/ui/EmptyState'
 import { Icon, type IconName } from '@/ui/Icon'
 import { AccentDot } from '@/ui/Indicators'
@@ -120,6 +121,12 @@ export function Home() {
 
 const DRAWER_WIDTH = 300
 
+// The two views are created hidden, so no frame shows the drawer open before
+// it slides in. The animations then move them, and these never change, so a
+// re-render does not put the views back.
+const backdropHidden = { background: 'rgba(43, 38, 32, 0.45)', opacity: 0 } as const
+const panelHidden = { background: colors.surface, translateX: -DRAWER_WIDTH } as const
+
 /**
  * The slide-over panel holding the circles list. It is mounted only while it
  * is open or closing, like the kit's FadeSheet.
@@ -141,7 +148,6 @@ function DrawerLayer({ open, onClose, onHidden }: { open: boolean; onClose: () =
   const panel = useRef<ViewRef | null>(null)
   const onHiddenRef = useRef(onHidden)
   onHiddenRef.current = onHidden
-  const mounted = useRef(false)
 
   // The backdrop fades and the panel slides, natively on the two views.
   useEffect(() => {
@@ -150,11 +156,6 @@ function DrawerLayer({ open, onClose, onHidden }: { open: boolean; onClose: () =
     if (dim === null || sheet === null) return
 
     if (open) {
-      if (!mounted.current) {
-        dim.opacity = 0
-        sheet.setTranslation(-DRAWER_WIDTH, 0, 0)
-      }
-      mounted.current = true
       dim.animate(0.28, AnimationCurve.EaseOut, () => {
         dim.opacity = 1
       }).startAnimation()
@@ -162,13 +163,20 @@ function DrawerLayer({ open, onClose, onHidden }: { open: boolean; onClose: () =
       return
     }
 
-    dim.animate(0.2, AnimationCurve.EaseIn, () => {
-      dim.opacity = 0
-    }).startAnimation()
-    sheet.animate(0.2, AnimationCurve.EaseIn, () => sheet.setTranslation(-DRAWER_WIDTH, 0, 0)).startAnimation()
-    // NitroUI animations report no completion (upstream issue #815).
-    const timer = setTimeout(() => onHiddenRef.current(), 210)
-    return () => clearTimeout(timer)
+    // Picking a row closes the drawer and mounts the next view in one render.
+    // The close waits a frame, so it plays over that view once it is drawn.
+    let cancelHidden: (() => void) | undefined
+    const cancelStart = onNextFrame(() => {
+      dim.animate(0.2, AnimationCurve.EaseIn, () => {
+        dim.opacity = 0
+      }).startAnimation()
+      sheet.animate(0.2, AnimationCurve.EaseIn, () => sheet.setTranslation(-DRAWER_WIDTH, 0, 0)).startAnimation()
+      cancelHidden = afterAnimation(0.2, () => onHiddenRef.current())
+    })
+    return () => {
+      cancelStart()
+      cancelHidden?.()
+    }
   }, [open])
 
   return (
@@ -178,12 +186,12 @@ function DrawerLayer({ open, onClose, onHidden }: { open: boolean; onClose: () =
         feedback="none"
         onPress={onClose}
         layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
-        style={{ background: 'rgba(43, 38, 32, 0.45)' }}
+        style={backdropHidden}
       />
       <View
         ref={panel}
         layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: DRAWER_WIDTH }}
-        style={{ background: colors.surface }}
+        style={panelHidden}
       >
         <SpacesDrawer onClose={onClose} />
       </View>
