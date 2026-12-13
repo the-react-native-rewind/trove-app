@@ -13,5 +13,8 @@
     }
   },
   // Modules too, for the same reason as allowJs.
-  "include": ["src", "Modules"]
+  "include": ["src", "Modules"],
+  // Logic tests run under `bun test` with Node's test API, which this config
+  // has no types for.
+  "exclude": ["src/**/*.test.ts"]
 }

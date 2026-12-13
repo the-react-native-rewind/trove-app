@@ -268,7 +268,13 @@ export type TodayLine = {
   createdAt: string;
   /** Drawn from the routine schedule. Not a stored row, so it is not ticked. */
   virtual?: boolean;
+  /** Planner section of the routine this line belongs to. Null for non-routine lines. */
+  section?: PlannerSection | null;
+  /** Picked as one of the day's focus. A mark on the line; its place is its rank. */
+  focused?: boolean;
 };
+
+export type PlannerSection = 'morning' | 'evening';
 
 export function todayLineTitle(line: Pick<TodayLine, 'text' | 'taskTitle'>): string {
   const title = line.taskTitle?.trim() || line.text?.trim();
@@ -415,7 +421,9 @@ export function todayLineVisuallyEqual(a: TodayLine, b: TodayLine): boolean {
     a.routineActive === b.routineActive &&
     a.rank === b.rank &&
     checkedFlag(a) === checkedFlag(b) &&
-    Boolean(a.virtual) === Boolean(b.virtual)
+    Boolean(a.virtual) === Boolean(b.virtual) &&
+    (a.section ?? null) === (b.section ?? null) &&
+    Boolean(a.focused) === Boolean(b.focused)
   );
 }
 

@@ -29,7 +29,14 @@ const routeComponents = Object.fromEntries(
 ) as Record<RouteName, ComponentType>
 
 const signedOutRoutes: ReadonlySet<RouteName> = new Set(['Welcome', 'SignIn', 'SignUp'])
-const onboardingRoutes: ReadonlySet<RouteName> = new Set(['OnboardingName', 'OnboardingCapture', 'OnboardingReview'])
+const onboardingRoutes: ReadonlySet<RouteName> = new Set([
+  'OnboardingName',
+  'OnboardingMorningWhy',
+  'OnboardingMorning',
+  'OnboardingEvening',
+  'OnboardingNeedle',
+  'OnboardingYourDay',
+])
 // Reachable whether or not someone is signed in.
 const openRoutes: ReadonlySet<RouteName> = new Set(['Invite', 'OAuthConsent'])
 

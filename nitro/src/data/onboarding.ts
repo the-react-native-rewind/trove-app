@@ -1,128 +1,130 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { track } from '@/lib/analytics';
 import {
   daysToBitmask,
   onboardingPlanDay,
-  type OnboardingAction,
-  type OnboardingPlan,
+  type DayPlan,
+  type OnboardingRoutine,
 } from '@/lib/onboarding';
 import { qk } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
-import { localToday } from '@/lib/today';
+import { EVERY_DAY, WEEKDAYS, localToday, type PlannerSection } from '@/lib/today';
 import type { Profile } from '@/lib/types';
 import { resolveAccent } from '@/theme/tokens';
 import { useAuth } from '@/providers/AuthProvider';
-import { useCreateSpace, useSpaces } from './spaces';
+import { useSpaces } from './spaces';
 import { useCreateTask } from './tasks';
-import { useAddTodayTask, useAddTodayText, useSetTodayRepeat } from './today';
+import { useAddTodayTask } from './today';
 
-export type ApplyOnboardingResult = { created: number; failed: number };
+export type ApplyOnboardingResult = {
+  created: number;
+  failed: number;
+  planDay: string;
+  isTomorrow: boolean;
+};
+
+function daysLabel(mask: number): 'every' | 'weekdays' | 'custom' {
+  if (mask === EVERY_DAY) return 'every';
+  if (mask === WEEKDAYS) return 'weekdays';
+  return 'custom';
+}
 
 /**
- * Turn a reviewed onboarding plan into real data: a circle (space) per plan
- * circle, a task per action, and a today routine per routine. Actions marked
- * `today` are also placed on the planned day (today, or tomorrow when onboarding
- * happens in the evening). Loose "personal" items go into the default
- * Personal circle. Each step is best-effort — a single failure never aborts the
- * whole build — and `profiles.onboarded_at` is stamped at the end so the gate
- * never sends them back through onboarding.
+ * Write the built day: the evening start, morning and evening routines in list
+ * order, the needle actions in Personal on the plan day, and those actions as
+ * the day's focus picks. Each step is best-effort — one failure never stops the rest — and
+ * `profiles.onboarded_at` is stamped at the end so the gate lets them through.
+ * No circles are made here; Personal holds everything to start with.
  */
 export function useApplyOnboarding() {
   const { userId } = useAuth();
   const qc = useQueryClient();
-  const day = localToday();
   // Read once, so the hooks below keep the same day for the whole visit.
-  const [planDay] = useState(() => onboardingPlanDay().day);
+  const [{ day: planDay, isTomorrow }] = useState(() => onboardingPlanDay());
   const { data: spaces = [] } = useSpaces();
-  const createSpace = useCreateSpace();
   const createTask = useCreateTask();
   const addPlannedTask = useAddTodayTask(planDay);
-  const addTodayText = useAddTodayText(day);
-  const setRepeat = useSetTodayRepeat();
 
   return useMutation({
-    mutationFn: async (plan: OnboardingPlan): Promise<ApplyOnboardingResult> => {
+    mutationFn: async (plan: DayPlan): Promise<ApplyOnboardingResult> => {
       let created = 0;
       let failed = 0;
+      const today = localToday();
 
-      async function addAction(
-        action: OnboardingAction,
-        circle: { id: string; name: string; color: string },
-      ) {
+      if (userId) {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ evening_starts_at: plan.eveningStartsAt })
+          .eq('id', userId);
+        if (error) failed += 1;
+      }
+
+      async function addRoutine(routine: OnboardingRoutine, section: PlannerSection) {
+        const days = daysToBitmask(routine.days);
         try {
-          const task = await createTask.mutateAsync({
-            space_id: circle.id,
-            title: action.title,
-            status: 'todo',
-            priority: null,
-            due_date: action.due_date,
+          const { error } = await supabase.rpc('add_today_routine', {
+            p_text: routine.text,
+            p_section: section,
+            p_days: days,
+            p_day: planDay,
+            p_as_of: today,
           });
+          if (error) throw error;
           created += 1;
-          if (action.today) {
-            try {
-              await addPlannedTask.mutateAsync({
-                taskId: task.id,
-                title: task.title,
-                spaceName: circle.name,
-                spaceColor: circle.color,
-              });
-            } catch {
-              // Task still exists on the board even if the today line failed.
-            }
-          }
+          track('routine_created', { section, source: 'onboarding', days: daysLabel(days) });
         } catch {
           failed += 1;
         }
       }
 
-      async function addRoutine(text: string, days: number) {
-        try {
-          const lineId = (await addTodayText.mutateAsync({ text })) as string | null;
-          if (lineId) await setRepeat.mutateAsync({ id: lineId, days });
-          created += 1;
-        } catch {
-          failed += 1;
-        }
-      }
+      for (const routine of plan.morning) await addRoutine(routine, 'morning');
+      for (const routine of plan.evening) await addRoutine(routine, 'evening');
 
-      // Circles → spaces, with their actions and routines.
-      for (const circle of plan.circles) {
-        let target: { id: string; name: string; color: string };
-        try {
-          const space = await createSpace.mutateAsync({ name: circle.name, color: circle.color });
-          target = { id: space.id, name: space.name, color: resolveAccent(space.color) };
-          created += 1;
-        } catch {
-          failed += 1;
-          continue; // no circle means its actions have nowhere to go
-        }
-        for (const action of circle.actions) await addAction(action, target);
-        for (const routine of circle.routines) await addRoutine(routine.text, daysToBitmask(routine.days));
-      }
-
-      // Loose items → the existing Personal circle.
       const personal = spaces.find((space) => space.is_default) ?? spaces[0];
+      const picks: string[] = [];
       if (personal) {
-        const target = {
-          id: personal.id,
-          name: personal.name,
-          color: resolveAccent(personal.color),
-        };
-        for (const action of plan.personal.actions) await addAction(action, target);
+        for (const title of plan.needle) {
+          try {
+            const task = await createTask.mutateAsync({
+              space_id: personal.id,
+              title,
+              status: 'todo',
+              priority: null,
+              due_date: null,
+            });
+            created += 1;
+            const itemId = await addPlannedTask.mutateAsync({
+              taskId: task.id,
+              title: task.title,
+              spaceName: personal.name,
+              spaceColor: resolveAccent(personal.color),
+            });
+            if (itemId) picks.push(itemId);
+          } catch {
+            failed += 1;
+          }
+        }
+      } else {
+        failed += plan.needle.length;
       }
-      for (const routine of plan.personal.routines) {
-        await addRoutine(routine.text, daysToBitmask(routine.days));
+
+      if (picks.length > 0) {
+        const { error } = await supabase.rpc('set_focus_picks', { p_day: planDay, p_item_ids: picks });
+        if (error) failed += 1;
       }
 
       await markOnboarded(userId, qc);
-      return { created, failed };
+      return { created, failed, planDay, isTomorrow };
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: qk.spaces });
       qc.invalidateQueries({ queryKey: ['tasks'] });
       if (userId) {
         qc.invalidateQueries({ queryKey: ['today', userId] });
+        qc.invalidateQueries({ queryKey: ['today-day-state', userId] });
+        qc.invalidateQueries({ queryKey: ['today-routines', userId] });
         qc.invalidateQueries({ queryKey: qk.profile(userId) });
       }
     },

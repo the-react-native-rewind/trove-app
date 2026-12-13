@@ -17,6 +17,7 @@ import {
   withRoutinePatch,
   withoutTodayLine,
   withoutVirtualRoutine,
+  type PlannerSection,
   type TodayLine,
 } from '@/lib/today';
 import type { TaskStatus, TaskWithRefs } from '@/lib/types';
@@ -32,7 +33,8 @@ type TaskJoin = {
     | null;
 };
 
-type RoutineJoin = { days: number; active: boolean } | { days: number; active: boolean }[] | null;
+type RoutineJoinRow = { days: number; active: boolean; section?: string | null };
+type RoutineJoin = RoutineJoinRow | RoutineJoinRow[] | null;
 
 type TodayRow = {
   id: string;
@@ -44,12 +46,17 @@ type TodayRow = {
   checked_at: string | null;
   dismissed_at: string | null;
   created_at: string;
+  focused_at?: string | null;
   task: TaskJoin | TaskJoin[] | null;
   routine: RoutineJoin;
 };
 
 const TODAY_SELECT =
-  'id, day, text, task_id, routine_id, rank, checked_at, dismissed_at, created_at, task:tasks(id, title, status, space:spaces(id, name, color)), routine:today_routines(days, active)';
+  'id, day, text, task_id, routine_id, rank, checked_at, dismissed_at, created_at, focused_at, task:tasks(id, title, status, space:spaces(id, name, color)), routine:today_routines(days, active, section)';
+
+function toSection(value: string | null | undefined): PlannerSection {
+  return value === 'evening' ? 'evening' : 'morning';
+}
 
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) return value[0] ?? null;
@@ -76,6 +83,8 @@ export function mapTodayRow(row: TodayRow): TodayLine {
     rank: row.rank,
     checkedAt: row.checked_at,
     createdAt: row.created_at,
+    section: row.routine_id ? toSection(routine?.section) : null,
+    focused: !row.routine_id && Boolean(row.focused_at),
   };
 }
 
@@ -334,11 +343,12 @@ type RoutineRow = {
   rank: string;
   active: boolean;
   created_at: string;
+  section?: string | null;
   task: TaskJoin | TaskJoin[] | null;
 };
 
 const ROUTINE_SELECT =
-  'id, text, task_id, days, rank, active, created_at, task:tasks(id, title, status, space:spaces(id, name, color))';
+  'id, text, task_id, days, rank, active, created_at, section, task:tasks(id, title, status, space:spaces(id, name, color))';
 
 async function fetchActiveRoutines(): Promise<RoutineRow[]> {
   const { data, error } = await supabase.from('today_routines').select(ROUTINE_SELECT).eq('active', true);
@@ -366,6 +376,8 @@ function routineLine(day: string, routine: RoutineRow): TodayLine {
     checkedAt: null,
     createdAt: routine.created_at,
     virtual: true,
+    section: toSection(routine.section),
+    focused: false,
   };
 }
 
@@ -1023,10 +1035,11 @@ export function useSetTodayRepeat() {
   const qc = useQueryClient();
   const refresh = useRefreshToday();
   return useMutation({
-    mutationFn: async (input: { id: string; days: number }) => {
+    mutationFn: async (input: { id: string; days: number; section?: PlannerSection }) => {
       const { error } = await supabase.rpc('set_today_repeat', {
         p_item_id: input.id,
         p_days: input.days,
+        p_section: input.section ?? null,
       });
       if (error) throw error;
     },
@@ -1045,7 +1058,15 @@ export function useSetTodayRepeat() {
           if (line && line.checkedAt === null && !dayMatches(input.days, line.day)) {
             return withoutTodayLine(lines, input.id);
           }
-          return withLinePatch(lines, input.id, { repeatDays: input.days, routineActive: true });
+          return withLinePatch(lines, input.id, {
+            repeatDays: input.days,
+            routineActive: true,
+            // Until the refetch brings the routine id, mark it as a routine so it
+            // moves into its section straight away.
+            routineId: line?.routineId ?? `pending-routine:${input.id}`,
+            section: input.section ?? line?.section ?? 'morning',
+            focused: false,
+          });
         });
       });
       return { snapshot, editing: true };
@@ -1374,5 +1395,260 @@ export function useConvertTodayItem() {
       qc.invalidateQueries({ queryKey: qk.spaces });
     },
     onSettled: (_result, _error, _variables, context) => refresh(context?.editing === true),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Planner: focus picks, routine sections, guardrail stats
+
+export type DayState = { pickedAt: string | null };
+
+function dayStateKey(userId: string, day: string) {
+  return ['today-day-state', userId, day] as const;
+}
+
+/** Per-day Planner state. picked_at means the Pick step is done for that day. */
+export function useDayState(day: string, enabled = true) {
+  const { userId } = useAuth();
+  return useQuery({
+    queryKey: dayStateKey(userId ?? '', day),
+    enabled: !!userId && !!day && enabled,
+    refetchOnWindowFocus: false,
+    queryFn: async (): Promise<DayState> => {
+      const { data, error } = await supabase
+        .from('today_day_state')
+        .select('picked_at')
+        .eq('day', day)
+        .maybeSingle();
+      if (error) throw error;
+      return { pickedAt: data?.picked_at ?? null };
+    },
+  });
+}
+
+function withDayPicks(
+  lines: readonly TodayLine[],
+  day: string,
+  picks: readonly string[],
+  ranks: Readonly<Record<string, string>>,
+): TodayLine[] {
+  const picked = new Set(picks);
+  let changed = false;
+  const next = lines.map((line) => {
+    if (line.day !== day || line.routineId) return line;
+    const focused = picked.has(line.id);
+    const rank = ranks[line.id] ?? line.rank;
+    if (Boolean(line.focused) === focused && rank === line.rank) return line;
+    changed = true;
+    return { ...line, focused, rank };
+  });
+  return changed ? next : (lines as TodayLine[]);
+}
+
+export type FocusPicksDraft = {
+  day: string;
+  /** Every line picked on the day after this change. Empty clears them. */
+  picks: string[];
+  /** New ranks for lines that rise to the top as they are picked. */
+  ranks?: Record<string, string>;
+};
+
+/** Set the day's focus picks. Optimistic: the marks and new places show before the write lands. */
+export function useSetFocusPicks() {
+  const { userId } = useAuth();
+  const qc = useQueryClient();
+  const refresh = useRefreshToday();
+  return useMutation({
+    mutationFn: async (input: FocusPicksDraft) => {
+      const ranks = input.ranks ?? {};
+      const { error } = await supabase.rpc('set_focus_picks', {
+        p_day: input.day,
+        p_item_ids: input.picks,
+        p_ranks: input.picks.map((id) => ranks[id] ?? ''),
+      });
+      if (error) throw error;
+    },
+    onMutate: async (input) => {
+      if (!userId) return { snapshot: undefined, state: undefined, editing: false };
+      const stateKey = dayStateKey(userId, input.day);
+      const state = qc.getQueryData<DayState>(stateKey);
+      const snapshot = await beginTodayEdit(qc, userId, () => {
+        mapTodayLists(qc, userId, (lines) => {
+          return withDayPicks(lines, input.day, input.picks, input.ranks ?? {});
+        });
+        if (input.picks.length > 0 && !state?.pickedAt) {
+          qc.setQueryData<DayState>(stateKey, { pickedAt: new Date().toISOString() });
+        }
+      });
+      return { snapshot, state, editing: true };
+    },
+    onError: (_error, input, context) => {
+      restoreTodayLists(qc, context?.snapshot);
+      if (userId && context) qc.setQueryData(dayStateKey(userId, input.day), context.state);
+    },
+    onSettled: (_result, _error, input, context) => {
+      refresh(context?.editing === true);
+      if (userId) void qc.invalidateQueries({ queryKey: dayStateKey(userId, input.day) });
+    },
+  });
+}
+
+export type RoutineDraft = {
+  text: string;
+  section: PlannerSection;
+  days?: number;
+};
+
+/** Add a routine straight into the Morning or Evening section of a day. */
+export function useAddTodayRoutine(day: string) {
+  const { userId } = useAuth();
+  const qc = useQueryClient();
+  const refresh = useRefreshToday();
+  const asOf = localToday();
+  return useMutation({
+    mutationFn: async (input: RoutineDraft) => {
+      const { data, error } = await supabase.rpc('add_today_routine', {
+        p_text: input.text,
+        p_section: input.section,
+        p_days: input.days ?? 127,
+        p_day: day,
+        p_as_of: asOf,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onMutate: async (input) => {
+      if (!userId) return { snapshot: undefined, editing: false };
+      const days = input.days ?? 127;
+      const snapshot = await beginTodayEdit(qc, userId, () => {
+        if (!dayMatches(days, day)) return;
+        const current = qc.getQueryData<TodayLine[]>(dayQueryKey(userId, day, asOf)) ?? [];
+        const tempId = nextPendingLineId();
+        placeOptimisticLine(qc, userId, day, asOf, {
+          ...blankLine(day, tempId, bottomTodayRank(current), new Date().toISOString()),
+          text: input.text,
+          routineId: `pending-routine:${tempId}`,
+          routineActive: true,
+          repeatDays: days,
+          section: input.section,
+          virtual: day > asOf ? true : undefined,
+        });
+      });
+      return { snapshot, editing: true };
+    },
+    onError: (_error, _input, context) => restoreTodayLists(qc, context?.snapshot),
+    onSettled: (_result, _error, _variables, context) => {
+      refresh(context?.editing === true);
+      if (userId) void qc.invalidateQueries({ queryKey: ['today-routines', userId] });
+    },
+  });
+}
+
+/** Move a routine between Morning and Evening. It lands at the bottom of the new section. */
+export function useSetRoutineSection() {
+  const { userId } = useAuth();
+  const qc = useQueryClient();
+  const refresh = useRefreshToday();
+  return useMutation({
+    mutationFn: async (input: { routineId: string; section: PlannerSection }) => {
+      const { error } = await supabase.rpc('set_today_routine_section', {
+        p_routine_id: input.routineId,
+        p_section: input.section,
+      });
+      if (error) throw error;
+    },
+    onMutate: async (input) => {
+      if (!userId) return { snapshot: undefined, editing: false };
+      const snapshot = await beginTodayEdit(qc, userId, () => {
+        mapTodayLists(qc, userId, (lines) => withRoutinePatch(lines, input.routineId, { section: input.section }));
+      });
+      return { snapshot, editing: true };
+    },
+    onError: (_error, _input, context) => restoreTodayLists(qc, context?.snapshot),
+    onSettled: (_result, _error, _variables, context) => {
+      refresh(context?.editing === true);
+      if (userId) void qc.invalidateQueries({ queryKey: ['today-routines', userId] });
+    },
+  });
+}
+
+export type ActiveRoutine = {
+  id: string;
+  title: string;
+  section: PlannerSection;
+  days: number;
+  rank: string;
+};
+
+/** Every active routine, for the one-time Morning/Evening review. */
+export function useActiveRoutines(enabled: boolean) {
+  const { userId } = useAuth();
+  return useQuery({
+    queryKey: ['today-routines', userId ?? ''],
+    enabled: !!userId && enabled,
+    refetchOnWindowFocus: false,
+    queryFn: async (): Promise<ActiveRoutine[]> => {
+      const rows = await fetchActiveRoutines();
+      return rows
+        .map((row) => ({
+          id: row.id,
+          title: (one(row.task)?.title ?? row.text ?? '').trim() || 'Routine',
+          section: toSection(row.section),
+          days: row.days,
+          rank: row.rank,
+        }))
+        .sort((a, b) => compareRank(a.rank, b.rank));
+    },
+  });
+}
+
+/** Tick times of routine rows over the last 60 days, grouped by routine. */
+export async function fetchRoutineTickTimes(): Promise<Map<string, string[]>> {
+  const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase
+    .from('today_items')
+    .select('routine_id, checked_at')
+    .not('routine_id', 'is', null)
+    .not('checked_at', 'is', null)
+    .gte('checked_at', since);
+  if (error) throw error;
+  const byRoutine = new Map<string, string[]>();
+  for (const row of data ?? []) {
+    if (!row.routine_id || !row.checked_at) continue;
+    const list = byRoutine.get(row.routine_id) ?? [];
+    list.push(row.checked_at);
+    byRoutine.set(row.routine_id, list);
+  }
+  return byRoutine;
+}
+
+export type FinishStatsRow = {
+  sampleDays: number;
+  p25: number | null;
+  median: number | null;
+  p75: number | null;
+};
+
+/** The guardrail's personal baseline for this kind of day. Fetched at most hourly. */
+export function usePlannerFinishStats(day: string, enabled: boolean) {
+  const { userId } = useAuth();
+  return useQuery({
+    queryKey: ['planner-finish-stats', userId ?? '', day],
+    enabled: !!userId && !!day && enabled,
+    staleTime: 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    queryFn: async (): Promise<FinishStatsRow> => {
+      const { data, error } = await supabase.rpc('planner_finish_stats', { p_day: day });
+      if (error) throw error;
+      const row = (data ?? [])[0];
+      const num = (value: number | string | null | undefined) =>
+        value === null || value === undefined ? null : Number(value);
+      return {
+        sampleDays: row?.sample_days ?? 0,
+        p25: num(row?.p25_done),
+        median: num(row?.median_done),
+        p75: num(row?.p75_done),
+      };
+    },
   });
 }

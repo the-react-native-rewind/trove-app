@@ -8,49 +8,53 @@ const ALL_DAYS: Weekday[] = [...WEEKDAY_ORDER];
 const WORK_DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 const WEEKEND_DAYS: Weekday[] = ['sat', 'sun'];
 
-export type OnboardingAction = {
-  title: string;
-  /** On the day onboarding is planning (today, or tomorrow in the evening). */
-  today: boolean;
-  due_date: string | null;
-};
-
 export type OnboardingRoutine = {
   text: string;
   days: Weekday[];
 };
 
-export type OnboardingCircle = {
-  /** Which list the circle came from. Its name can be changed; this cannot. */
-  source: 'work' | 'home';
-  name: string;
-  /** A circle accent name from the theme. */
-  color: string;
-  actions: OnboardingAction[];
-  routines: OnboardingRoutine[];
+/** What onboarding builds: a morning, the things that matter today, an evening. */
+export type OnboardingDay = {
+  /** Lines as typed, in order. Days are read out of each with parseHabit. */
+  morning: string[];
+  evening: string[];
+  /** The things that would move the needle: the day's first focus picks. As many as they like. */
+  needle: string[];
+  /** HH:MM, when the evening routine opens. */
+  eveningStartsAt: string;
 };
 
-export type OnboardingPlan = {
-  circles: OnboardingCircle[];
-  personal: {
-    actions: OnboardingAction[];
-    routines: OnboardingRoutine[];
-  };
-};
+export const EMPTY_DAY: OnboardingDay = { morning: [], evening: [], needle: [], eveningStartsAt: '18:00' };
 
-/** The four lists onboarding asks for, one line per thing. */
-export type OnboardingLists = {
-  habits: string[];
-  work: string[];
-  home: string[];
-  other: string[];
-};
+/** Routine lists stay short; more can be added in the Planner. */
+export const ONBOARDING_ROUTINE_MAX = 8;
 
-export type OnboardingCategory = keyof OnboardingLists;
+export const MORNING_CHIPS = [
+  'Glass of water',
+  'Make the bed',
+  'Stretch',
+  'Walk outside',
+  'Exercise',
+  'Meditate',
+  'Journal',
+  'Read',
+];
 
-export const ONBOARDING_CATEGORY_ORDER: OnboardingCategory[] = ['habits', 'work', 'home', 'other'];
+export const EVENING_CHIPS = [
+  'Plan tomorrow',
+  'Tidy up for 10 minutes',
+  'Screens off',
+  'Read',
+  'Stretch',
+  'Journal',
+  'Lay out clothes',
+];
 
-export const EMPTY_LISTS: OnboardingLists = { habits: [], work: [], home: [], other: [] };
+/** How many lines came from tapping a chip rather than typing. */
+export function chipsUsed(lines: readonly string[], chips: readonly string[]): number {
+  const set = new Set(chips.map((chip) => chip.toLowerCase()));
+  return lines.filter((line) => set.has(line.toLowerCase())).length;
+}
 
 export const ONBOARDING_LINE_MAX = 80;
 
@@ -219,88 +223,57 @@ export function parseHabit(raw: string): OnboardingRoutine {
   return { text: line, days: ALL_DAYS };
 }
 
-function toAction(line: string): OnboardingAction {
-  return { title: cleanLine(line), today: false, due_date: null };
+export type DayPlan = {
+  morning: OnboardingRoutine[];
+  evening: OnboardingRoutine[];
+  needle: string[];
+  eveningStartsAt: string;
+};
+
+function routinesFrom(lines: readonly string[]): OnboardingRoutine[] {
+  const seen = new Set<string>();
+  const routines: OnboardingRoutine[] = [];
+  for (const line of lines) {
+    const routine = parseHabit(line);
+    const key = routine.text.toLowerCase();
+    if (!routine.text || seen.has(key)) continue;
+    seen.add(key);
+    routines.push(routine);
+    if (routines.length >= ONBOARDING_ROUTINE_MAX) break;
+  }
+  return routines;
 }
 
-function circleFor(
-  source: OnboardingCircle['source'],
-  name: string,
-  color: string,
-  lines: readonly string[],
-): OnboardingCircle | null {
-  const actions = lines.map(toAction).filter((action) => action.title.length > 0);
-  if (actions.length === 0) return null;
-  return { source, name, color, actions, routines: [] };
-}
-
-/**
- * Turn the four lists into a plan. Which list a line was typed under says what
- * it is, so nothing is guessed: habits are routines, Work and Home are circles
- * holding their lines as actions, and anything else goes to Personal.
- */
-export function buildPlan(lists: OnboardingLists): OnboardingPlan {
-  const circles = [
-    circleFor('work', 'Work', 'dusk', lists.work),
-    circleFor('home', 'Home', 'terracotta', lists.home),
-  ].filter((circle): circle is OnboardingCircle => circle !== null);
-  return {
-    circles,
-    personal: {
-      actions: lists.other.map(toAction).filter((action) => action.title.length > 0),
-      routines: lists.habits.map(parseHabit).filter((routine) => routine.text.length > 0),
-    },
-  };
+/** A valid HH:MM between 15:00 and 23:00, or 18:00. */
+export function cleanEveningStart(value: string): string {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return '18:00';
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+  if (!Number.isFinite(minutes) || minutes < 15 * 60 || minutes > 23 * 60) return '18:00';
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
 }
 
 /**
- * Rebuild a plan from edited lists without losing what was already chosen on the
- * review screens: a routine's days, an action's place on the day, and a circle's
- * name and colour. Things are matched by their text, so a reworded line starts fresh.
+ * Turn what was typed into what gets written: routines with their days, in the
+ * order they were listed, and the needle actions with repeats dropped.
  */
-export function keepChoices(previous: OnboardingPlan | null, next: OnboardingPlan): OnboardingPlan {
-  if (!previous) return next;
-  const key = (text: string) => text.trim().toLowerCase();
-  const days = new Map(
-    [...previous.personal.routines, ...previous.circles.flatMap((c) => c.routines)].map((r) => [
-      key(r.text),
-      r.days,
-    ]),
-  );
-  const onDay = new Set(
-    [...previous.personal.actions, ...previous.circles.flatMap((c) => c.actions)]
-      .filter((a) => a.today)
-      .map((a) => key(a.title)),
-  );
-  const routines = (list: OnboardingRoutine[]) =>
-    list.map((r) => ({ ...r, days: days.get(key(r.text)) ?? r.days }));
-  const actions = (list: OnboardingAction[]) =>
-    list.map((a) => ({ ...a, today: a.today || onDay.has(key(a.title)) }));
+export function buildDayPlan(day: OnboardingDay): DayPlan {
+  const needle: string[] = [];
+  for (const line of day.needle) {
+    const title = cleanLine(line);
+    if (title && !needle.some((item) => item.toLowerCase() === title.toLowerCase())) needle.push(title);
+  }
   return {
-    circles: next.circles.map((circle) => {
-      const before = previous.circles.find((c) => c.source === circle.source);
-      return {
-        ...circle,
-        name: before?.name.trim() ? before.name : circle.name,
-        color: before?.color ?? circle.color,
-        actions: actions(circle.actions),
-        routines: routines(circle.routines),
-      };
-    }),
-    personal: {
-      actions: actions(next.personal.actions),
-      routines: routines(next.personal.routines),
-    },
+    morning: routinesFrom(day.morning),
+    evening: routinesFrom(day.evening),
+    needle,
+    eveningStartsAt: cleanEveningStart(day.eveningStartsAt),
   };
 }
 
-/** True when a plan has nothing worth creating. */
-export function isEmptyPlan(plan: OnboardingPlan): boolean {
-  return (
-    plan.circles.every((circle) => circle.actions.length + circle.routines.length === 0) &&
-    plan.personal.actions.length === 0 &&
-    plan.personal.routines.length === 0
-  );
+/** True when there is nothing to create. */
+export function isEmptyDay(plan: DayPlan): boolean {
+  return plan.morning.length + plan.evening.length + plan.needle.length === 0;
 }
 
 /** From this hour, onboarding plans tomorrow: today is nearly over. */

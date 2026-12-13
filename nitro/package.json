@@ -34,7 +34,8 @@
     "ios": "bun run env && nitro-ui ios",
     "android": "bun run env && nitro-ui android",
     "mac": "bun run env && nitro-ui prepare && xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Release -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath .nitro/build DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- build && open .nitro/build/Build/Products/Release-maccatalyst/NitroUI.app",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src/lib"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

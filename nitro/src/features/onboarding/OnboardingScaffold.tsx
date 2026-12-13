@@ -9,8 +9,8 @@ import { colors, spacing } from '@/theme/tokens'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 
-// Name, four lists, then routines, circles and the day.
-const TOTAL_STEPS = 8
+// Name, why mornings, morning, evening, the needle, then the day.
+const TOTAL_STEPS = 6
 
 /**
  * The calm frame every onboarding step shares: cream background, generous

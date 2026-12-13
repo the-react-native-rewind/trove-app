@@ -55,7 +55,7 @@ export function OnboardingName() {
         if (signInError) throw signInError
       }
       draft.setName(trimmed)
-      nav.push('OnboardingCapture')
+      nav.push('OnboardingMorningWhy')
     } catch {
       setError('Something went wrong starting you off. Please try again.')
     } finally {

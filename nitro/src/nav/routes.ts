@@ -12,8 +12,11 @@ export type Routes = {
   SignUp: undefined
   ResetPassword: undefined
   OnboardingName: undefined
-  OnboardingCapture: undefined
-  OnboardingReview: undefined
+  OnboardingMorningWhy: undefined
+  OnboardingMorning: undefined
+  OnboardingEvening: undefined
+  OnboardingNeedle: undefined
+  OnboardingYourDay: undefined
   Insights: undefined
   MineCompleted: undefined
   Task: { id: string }
@@ -69,8 +72,11 @@ const hrefPatterns: [pattern: string, route: RouteName][] = [
   ['/sign-up', 'SignUp'],
   ['/reset-password', 'ResetPassword'],
   ['/name', 'OnboardingName'],
-  ['/capture', 'OnboardingCapture'],
-  ['/review', 'OnboardingReview'],
+  ['/morning-why', 'OnboardingMorningWhy'],
+  ['/morning', 'OnboardingMorning'],
+  ['/evening', 'OnboardingEvening'],
+  ['/needle', 'OnboardingNeedle'],
+  ['/your-day', 'OnboardingYourDay'],
   ['/insights', 'Insights'],
   ['/mine/completed', 'MineCompleted'],
   ['/task-new', 'TaskNew'],

@@ -9,9 +9,14 @@ import { GoalNew } from '@/screens/GoalNew'
 import { Insights } from '@/screens/Insights'
 import { Invite } from '@/screens/Invite'
 import { OAuthConsent } from '@/screens/OAuthConsent'
-import { OnboardingCapture } from '@/screens/OnboardingCapture'
 import { OnboardingName } from '@/screens/OnboardingName'
-import { OnboardingReview } from '@/screens/OnboardingReview'
+import {
+  OnboardingEvening,
+  OnboardingMorning,
+  OnboardingMorningWhy,
+  OnboardingNeedle,
+  OnboardingYourDay,
+} from '@/screens/OnboardingSteps'
 import { Paywall } from '@/screens/Paywall'
 import { Home } from '@/screens/Home'
 import { MineCompleted } from '@/screens/MineCompleted'
@@ -40,8 +45,11 @@ export const screens: Record<RouteName, ComponentType> = {
   SignUp,
   ResetPassword,
   OnboardingName,
-  OnboardingCapture,
-  OnboardingReview,
+  OnboardingMorningWhy,
+  OnboardingMorning,
+  OnboardingEvening,
+  OnboardingNeedle,
+  OnboardingYourDay,
   Insights,
   MineCompleted,
   Task,

@@ -32,6 +32,8 @@ type ProfilePatch = {
   avatar_url?: string | null;
   my_week_enabled?: boolean;
   goals_enabled?: boolean;
+  evening_starts_at?: string;
+  focus_minutes?: number;
 };
 
 export function useUpdateProfile() {
@@ -44,6 +46,8 @@ export function useUpdateProfile() {
       if (input.avatar_url !== undefined) patch.avatar_url = input.avatar_url;
       if (input.my_week_enabled !== undefined) patch.my_week_enabled = input.my_week_enabled;
       if (input.goals_enabled !== undefined) patch.goals_enabled = input.goals_enabled;
+      if (input.evening_starts_at !== undefined) patch.evening_starts_at = input.evening_starts_at;
+      if (input.focus_minutes !== undefined) patch.focus_minutes = input.focus_minutes;
       const { error } = await supabase.from('profiles').update(patch).eq('id', userId!);
       if (error) throw error;
     },
@@ -60,6 +64,8 @@ export function useUpdateProfile() {
           ...(input.avatar_url !== undefined ? { avatar_url: input.avatar_url } : {}),
           ...(input.my_week_enabled !== undefined ? { my_week_enabled: input.my_week_enabled } : {}),
           ...(input.goals_enabled !== undefined ? { goals_enabled: input.goals_enabled } : {}),
+          ...(input.evening_starts_at !== undefined ? { evening_starts_at: input.evening_starts_at } : {}),
+          ...(input.focus_minutes !== undefined ? { focus_minutes: input.focus_minutes } : {}),
         };
       });
       return { previous };
