@@ -34,6 +34,8 @@ On the hosted project, migrations 0001–0011 are already applied. Apply `0012_a
 
 `0019_task_rank_admin.sql` lets only an owner or admin change `tasks.rank`. Members can still edit the other columns. A new task and a move between circles still receive a rank from the database.
 
+`0042_repeat_after_completion.sql` changes how repeating actions come back. A repeat with no due date (the usual chore) is not re-inserted when it is ticked. The done row gets `next_occurrence_at` (tick time plus N days, weeks or months), and `spawn_due_occurrences()` inserts the next occurrence once that time passes, with no due date and the done row's rank (a fresh key just above it if another open action now holds that rank). A repeat with a due date is still inserted straight away, on the first date after today, with the same rank. Re-opening the done row cancels a pending occurrence. On the hosted project the migration enables `pg_cron` and schedules `trove-spawn-repeats` every minute; plain Postgres skips that and the tests call the function directly. Deploy the `mcp` function after it so task results include `next_occurrence_at`.
+
 Migrations `0020` through `0027` follow in filename order. `0026_today.sql` adds the private Today list (`today_routines`, `today_items`, `today_days`) and `ensure_today`. `0027_today_tomorrow.sql` lets a future day be planned without preparing it, and places rolled-over lines under routines and plans when that day arrives. Apply `0027` before deploying the MCP function so `list_today` and `add_today_item` follow those rules:
 
 ```bash

@@ -207,6 +207,67 @@ export type Database = {
         }
         Relationships: []
       }
+      task_substeps: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          done: boolean
+          done_at: string | null
+          done_by: string | null
+          id: string
+          instruction: string | null
+          position: number
+          space_id: string
+          task_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          done?: boolean
+          done_at?: string | null
+          done_by?: string | null
+          id?: string
+          instruction?: string | null
+          position?: number
+          space_id: string
+          task_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          done?: boolean
+          instruction?: string | null
+          position?: number
+          title?: string
+        }
+        Relationships: []
+      }
+      task_substep_media: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          media_type: string
+          path: string
+          space_id: string
+          substep_id: string
+          task_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          media_type: string
+          path: string
+          space_id: string
+          substep_id: string
+          task_id: string
+        }
+        Update: Record<string, never>
+        Relationships: []
+      }
       agent_log_entries: {
         Row: {
           author_id: string | null
@@ -299,6 +360,7 @@ export type Database = {
           due_date: string | null
           external_id: string | null
           id: string
+          next_occurrence_at: string | null
           position: number
           priority: string | null
           rank: string
@@ -309,6 +371,8 @@ export type Database = {
           repeat_weekday: number | null
           space_id: string
           status: string
+          substep_count: number
+          substep_done_count: number
           title: string
           updated_at: string
           project_id: string | null
@@ -320,6 +384,7 @@ export type Database = {
           due_date?: string | null
           external_id?: string | null
           id?: string
+          next_occurrence_at?: string | null
           position?: number
           priority?: string | null
           rank?: string
@@ -330,6 +395,8 @@ export type Database = {
           repeat_weekday?: number | null
           space_id: string
           status?: string
+          substep_count?: number
+          substep_done_count?: number
           title: string
           updated_at?: string
           project_id?: string | null
@@ -341,6 +408,7 @@ export type Database = {
           due_date?: string | null
           external_id?: string | null
           id?: string
+          next_occurrence_at?: string | null
           position?: number
           priority?: string | null
           rank?: string
@@ -351,6 +419,8 @@ export type Database = {
           repeat_weekday?: number | null
           space_id?: string
           status?: string
+          substep_count?: number
+          substep_done_count?: number
           title?: string
           updated_at?: string
           project_id?: string | null
@@ -491,6 +561,7 @@ export type Database = {
           outcome: string | null
           rank: string
           result_kind: string
+          space_id: string | null
           target_value: number | null
           title: string
           unit: string | null
@@ -507,6 +578,7 @@ export type Database = {
           outcome?: string | null
           rank?: string
           result_kind?: string
+          space_id?: string | null
           target_value?: number | null
           title: string
           unit?: string | null
@@ -523,6 +595,7 @@ export type Database = {
           outcome?: string | null
           rank?: string
           result_kind?: string
+          space_id?: string | null
           target_value?: number | null
           title?: string
           unit?: string | null
@@ -707,6 +780,10 @@ export type Database = {
         Returns: boolean
       }
       current_space_role: { Args: { p_space_id: string }; Returns: string }
+      substep_media_path_in_use: {
+        Args: { p_except_id: string; p_path: string }
+        Returns: boolean
+      }
       delete_account_data: { Args: { p_user_id: string }; Returns: undefined }
       is_space_member: { Args: { p_space_id: string }; Returns: boolean }
       bulk_update_tasks: {

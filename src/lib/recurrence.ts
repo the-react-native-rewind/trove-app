@@ -9,8 +9,14 @@
  *
  * Weekdays are 0 = Sunday … 6 = Saturday (JavaScript getUTCDay / Postgres dow).
  *
- * From an anchor date (the previous due date, or the completion date when
- * there is no due date):
+ * A repeat with no due date (the usual chore) does not use dates at all:
+ * ticking it hides it, and the server brings the next occurrence back, with
+ * no due date and the same place in the list, once the gap has passed since
+ * it was ticked (N days, N weeks, or N months). See
+ * supabase/migrations/0042_repeat_after_completion.sql.
+ *
+ * A repeat with a due date comes back straight away, on the first date after
+ * today that the rule gives, counted from the previous due date:
  * - day: anchor plus N days
  * - month: anchor plus N calendar months, clamped to the last day of the
  *   target month. 31 Jan plus one month is 28 Feb (29 in a leap year). The
@@ -110,21 +116,63 @@ export function describeRepeat(rule: RepeatRule): string | null {
 
 /**
  * One line for the task screen. `nextLabel` is an already-formatted date
- * ("8 Oct", "Tomorrow"). When there is no due date, the server counts from
- * the UTC completion date.
+ * ("8 Oct", "Tomorrow"). Without a due date the next one comes back a set
+ * time after this one is ticked.
  */
 export function repeatScheduleCopy(
   rule: RepeatRule,
   nextLabel: string | null,
   hasDueDate: boolean,
 ): string | null {
+  if (!hasDueDate) {
+    const phrase = describeRepeat({ ...rule, weekday: null });
+    const gap = describeGap(rule);
+    if (!phrase || !gap) return null;
+    return `${phrase}. Comes back ${gap} after you tick it.`;
+  }
   const phrase = describeRepeat(rule);
   if (!phrase) return null;
-  if (!hasDueDate) {
-    return `${phrase}. The next date is counted from the day this is completed.`;
-  }
   if (!nextLabel) return phrase;
   return `${phrase}. Next is ${nextLabel}.`;
+}
+
+/** How long a ticked undated repeat stays away: "a day", "3 days", "a week", "2 months". */
+export function describeGap(rule: RepeatRule): string | null {
+  if (!rule.unit) return null;
+  const interval = clampInterval(rule.interval);
+  const word = rule.unit;
+  if (interval === 1) return `a ${word}`;
+  return `${interval} ${word}s`;
+}
+
+/**
+ * When a ticked repeat is due back, from the server's next_occurrence_at:
+ * "Back later today", "Back tomorrow", "Back in 6 days". Calendar days in the
+ * device's time zone. Null when nothing is pending.
+ */
+export function backInLabel(nextOccurrenceAt: string | null | undefined, now: Date = new Date()): string | null {
+  if (!nextOccurrenceAt) return null;
+  const at = new Date(nextOccurrenceAt);
+  if (Number.isNaN(at.getTime())) return null;
+  if (at.getTime() <= now.getTime()) return 'Back any minute';
+  const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(at) - startOf(now)) / 86_400_000);
+  if (days <= 0) return 'Back later today';
+  if (days === 1) return 'Back tomorrow';
+  return `Back in ${days} days`;
+}
+
+/**
+ * The due date a dated repeat comes back with when ticked: the rule's next
+ * date after the previous due date, moved past `today` so it is never already
+ * late. Mirrors tasks_spawn_next_occurrence.
+ */
+export function nextOccurrenceDate(dueDate: string, rule: RepeatRule, today: string): string | null {
+  let next = nextRecurrenceDate(dueDate, rule);
+  for (let steps = 0; next !== null && next <= today && steps < 5000; steps += 1) {
+    next = nextRecurrenceDate(next, rule);
+  }
+  return next;
 }
 
 /** Next due date, or null when the rule or anchor is not usable. */

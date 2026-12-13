@@ -145,8 +145,8 @@ export default function Account() {
           <View style={styles.betaText}>
             <Text variant="bodyMedium">Goals</Text>
             <Text variant="meta" color={colors.inkFaint}>
-              A short list of results you are working towards, tied to the projects that serve
-              them. Adds Goals to the sidebar.
+              The results each circle is working towards, tied to the projects that serve them.
+              Adds a Goals tab to every circle, after Actions and Projects.
             </Text>
           </View>
           <Switch

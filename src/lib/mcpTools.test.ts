@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  checkSubstep,
+  listSubsteps,
   MCP_TOOL_NAMES,
   TASK_MEDIA_MAX_BYTES,
   OPEN_PAST_LIMIT,
@@ -14,9 +16,14 @@ import {
   type MoveResult,
   type Role,
   type TaskPatch,
+  type SubstepRecord,
   type TaskRecord,
   type TaskWrite,
   type TroveStore,
+  type GoalRecord,
+  createGoal,
+  listGoals,
+  updateGoal,
   addAgentLogEntry,
   addTaskAttachment,
   assignTask,
@@ -88,6 +95,8 @@ test('the tool catalog matches the handlers we ship', () => {
     'add_agent_log_entry',
     'list_agent_log',
     'get_task',
+    'list_substeps',
+    'check_substep',
     'move_task',
     'add_task_attachment',
     'list_members',
@@ -107,6 +116,9 @@ test('the tool catalog matches the handlers we ship', () => {
     'dismiss_today_suggestion',
     'convert_today_item_to_task',
     'add_inbox_item',
+    'list_goals',
+    'create_goal',
+    'update_goal',
   ]);
   assert.deepEqual(TASK_STATUSES, ['todo', 'in_progress', 'done']);
   assert.equal(/use handoff_task/.test(toolDescriptions.assign_task), true);
@@ -1393,6 +1405,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
   markTodayChecked: (itemId: string) => void;
   markAgent: (circleId: string, userId: string) => void;
   addMember: (circleId: string, member: Member) => void;
+  addSubstep: (step: SubstepRecord) => void;
 } {
   const circles: Circle[] = [
     {
@@ -1443,6 +1456,8 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     member_ids: string[];
   }[] = [];
   const projectMembers: { project_id: string; user_id: string }[] = [];
+  const goals: GoalRecord[] = [];
+  const substeps: SubstepRecord[] = [];
   const agentLogs: {
     id: string;
     task_id: string;
@@ -1551,10 +1566,35 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     markTodayChecked: (itemId: string) => void;
     markAgent: (circleId: string, userId: string) => void;
     addMember: (circleId: string, member: Member) => void;
+    addSubstep: (step: SubstepRecord) => void;
   } = {
     userId: ME,
     tasks,
     attachments,
+    addSubstep(step) {
+      substeps.push(step);
+    },
+    async listSubsteps(taskId) {
+      return substeps
+        .filter((step) => step.task_id === taskId)
+        .sort((a, b) => a.position - b.position)
+        .map((step) => ({ ...step }));
+    },
+    async getSubstep(substepId) {
+      const step = substeps.find((item) => item.id === substepId);
+      if (!step) return null;
+      // Only steps on tasks the caller can see.
+      return tasks.some((task) => task.id === step.task_id) ? { ...step } : null;
+    },
+    async setSubstepDone(substepId, done) {
+      const step = substeps.find((item) => item.id === substepId);
+      if (!step) return null;
+      step.done = done;
+      step.done_at = done ? '2026-12-01T10:00:00.000Z' : null;
+      const task = tasks.find((item) => item.id === step.task_id);
+      if (task) task.substep_done_count = substeps.filter((item) => item.task_id === task.id && item.done).length;
+      return { ...step };
+    },
     calls,
     membersOf(circleId) {
       return (members[circleId] ?? []).map((member) => ({ ...member }));
@@ -2110,6 +2150,54 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       resolveSuggestion(item.day, task.id);
       return { task, item: todayEntry(item) };
     },
+    async listGoals(filter) {
+      const visible = new Set(circles.map((circle) => circle.id));
+      return goals
+        .filter((goal) => goal.circle_id !== null && visible.has(goal.circle_id))
+        .filter((goal) => (filter?.circleId ? goal.circle_id === filter.circleId : true))
+        .map((goal) => ({ ...goal, project_ids: [...goal.project_ids] }));
+    },
+    async insertGoal(input) {
+      counter += 1;
+      const goal: GoalRecord = {
+        id: `00000000-0000-4000-9000-${String(counter).padStart(12, '0')}`,
+        circle_id: input.circleId,
+        title: input.title,
+        description: input.description,
+        result_kind: input.resultKind,
+        outcome: input.outcome,
+        target_value: input.targetValue,
+        current_value: input.currentValue,
+        unit: input.unit,
+        number_format: input.numberFormat,
+        achieved_at: null,
+        created_by: ME,
+        created_at: `2026-12-01T00:00:${String(counter % 60).padStart(2, '0')}.000Z`,
+        updated_at: '2026-12-01T00:00:00.000Z',
+        project_ids: [],
+      };
+      goals.push(goal);
+      return { ...goal };
+    },
+    async updateGoal(id, patch) {
+      const goal = goals.find((item) => item.id === id);
+      if (!goal) return null;
+      if (patch.circleId !== undefined) goal.circle_id = patch.circleId;
+      if (patch.title !== undefined) goal.title = patch.title;
+      if (patch.description !== undefined) goal.description = patch.description;
+      if (patch.outcome !== undefined) goal.outcome = patch.outcome;
+      if (patch.targetValue !== undefined) goal.target_value = patch.targetValue;
+      if (patch.currentValue !== undefined) goal.current_value = patch.currentValue;
+      if (patch.unit !== undefined) goal.unit = patch.unit;
+      if (patch.numberFormat !== undefined) goal.number_format = patch.numberFormat;
+      if (patch.achieved !== undefined) goal.achieved_at = patch.achieved ? '2026-12-01T12:00:00.000Z' : null;
+      return { ...goal, project_ids: [...goal.project_ids] };
+    },
+    async setGoalProjects(goalId, projectIds) {
+      const goal = goals.find((item) => item.id === goalId);
+      if (!goal) throw new TroveError('Goal not found');
+      goal.project_ids = [...projectIds];
+    },
     async addInboxItem(input) {
       const text = input.text.trim();
       if (!text) throw new TroveError('Write the line before adding it');
@@ -2155,3 +2243,193 @@ function mp4Bytes(): Uint8Array {
   bytes.set([0x69, 0x73, 0x6f, 0x6d], 8); // isom
   return bytes;
 }
+
+test('goals live in a circle: create, list, link projects and reach them', async () => {
+  const store = memoryStore();
+  const project = await createProject(store, { circle_id: HOUSE, name: 'GetYourGuide Engagement' });
+  assert.equal(project.ok, true);
+  const projectId = project.ok ? project.data.project.id : '';
+  const other = await createProject(store, { personal: true, name: 'Elsewhere' });
+  const otherId = other.ok ? other.data.project.id : '';
+
+  const money = await createGoal(store, {
+    circle_id: HOUSE,
+    title: 'Earn €12k before the end of February 2027',
+    target_value: 12000,
+    unit: '€',
+    number_format: 'currency',
+  });
+  assert.equal(money.ok, true);
+  if (!money.ok) return;
+  assert.equal(money.data.goal.circle_id, HOUSE);
+  assert.equal(money.data.goal.result_kind, 'number');
+  assert.equal(money.data.goal.target_value, 12000);
+  assert.equal(money.data.goal.current_value, 0);
+
+  const written = await createGoal(store, {
+    circle_id: HOUSE,
+    title: 'Get the contract extended',
+    outcome: 'The extension is signed',
+    project_ids: [projectId],
+  });
+  assert.equal(written.ok, true);
+  if (!written.ok) return;
+  assert.deepEqual(written.data.goal.project_ids, [projectId]);
+
+  const crossCircle = await createGoal(store, {
+    circle_id: HOUSE,
+    title: 'Wrong project',
+    outcome: 'x',
+    project_ids: [otherId],
+  });
+  assert.equal(crossCircle.ok, false);
+
+  const both = await createGoal(store, { circle_id: HOUSE, title: 'Both', outcome: 'x', target_value: 3 });
+  assert.equal(both.ok, false);
+  const neither = await createGoal(store, { circle_id: HOUSE, title: 'Neither' });
+  assert.equal(neither.ok, false);
+  const zero = await createGoal(store, { circle_id: HOUSE, title: 'Zero', target_value: 0 });
+  assert.equal(zero.ok, false);
+
+  await createGoal(store, { personal: true, title: 'Personal one', outcome: 'Done' });
+
+  const listed = await listGoals(store, { circle_id: HOUSE });
+  assert.equal(listed.ok, true);
+  if (!listed.ok) return;
+  assert.deepEqual(
+    listed.data.goals.map((goal) => goal.title),
+    ['Get the contract extended', 'Earn €12k before the end of February 2027'],
+  );
+
+  const moved = await updateGoal(store, { goal_id: money.data.goal.id, current_value: 2500 });
+  assert.equal(moved.ok, true);
+  if (moved.ok) assert.equal(moved.data.goal.current_value, 2500);
+
+  const wrongField = await updateGoal(store, { goal_id: money.data.goal.id, outcome: 'nope' });
+  assert.equal(wrongField.ok, false);
+
+  const reached = await updateGoal(store, { goal_id: written.data.goal.id, reached: true });
+  assert.equal(reached.ok, true);
+  const after = await listGoals(store, { circle_id: HOUSE });
+  if (after.ok) {
+    assert.deepEqual(
+      after.data.goals.map((goal) => goal.title),
+      ['Earn €12k before the end of February 2027', 'Get the contract extended'],
+    );
+  }
+
+  // Moving to another circle drops links to projects that stay behind.
+  const relocated = await updateGoal(store, { goal_id: written.data.goal.id, circle_id: PERSONAL });
+  assert.equal(relocated.ok, true);
+  if (relocated.ok) {
+    assert.equal(relocated.data.goal.circle_id, PERSONAL);
+    assert.deepEqual(relocated.data.goal.project_ids, []);
+  }
+});
+
+test('viewers read a circle\'s goals but cannot set or change them', async () => {
+  const store = memoryStore();
+  const goal = await createGoal(store, { circle_id: HOUSE, title: 'House goal', outcome: 'Done' });
+  assert.equal(goal.ok, true);
+  store.setRole(HOUSE, 'viewer');
+  const listed = await listGoals(store, { circle_id: HOUSE });
+  assert.equal(listed.ok && listed.data.goals.length, 1);
+  const refused = await createGoal(store, { circle_id: HOUSE, title: 'Nope', outcome: 'x' });
+  assert.equal(refused.ok, false);
+  if (goal.ok) {
+    const edit = await updateGoal(store, { goal_id: goal.data.goal.id, title: 'Changed' });
+    assert.equal(edit.ok, false);
+  }
+});
+
+test('agents read and tick sub-steps', async () => {
+  const store = memoryStore();
+  const created = await createTask(store, { title: 'Clean dishwasher', circle_id: HOUSE });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const taskId = created.data.task.id;
+  const step = (id: string, title: string, position: number, extra: Partial<SubstepRecord> = {}): SubstepRecord => ({
+    id,
+    task_id: taskId,
+    title,
+    instruction: null,
+    done: false,
+    done_at: null,
+    position,
+    media: [],
+    ...extra,
+  });
+  store.addSubstep(step('s2', 'Clean the filter', 2));
+  store.addSubstep(
+    step('s1', 'Replace the salt', 1, {
+      instruction: 'Under the bottom basket',
+      media: [{ id: 'm1', media_type: 'image', url: 'https://example.test/salt.jpg' }],
+    }),
+  );
+  store.addSubstep(step('s3', 'Run it on intensivo', 3));
+
+  const listed = await listSubsteps(store, { task_id: taskId });
+  assert.equal(listed.ok, true);
+  if (!listed.ok) return;
+  assert.deepEqual(
+    listed.data.substeps.map((item) => item.title),
+    ['Replace the salt', 'Clean the filter', 'Run it on intensivo'],
+  );
+  assert.equal(listed.data.substeps[0]?.instruction, 'Under the bottom basket');
+  assert.equal(listed.data.substeps[0]?.media[0]?.media_type, 'image');
+
+  const fetched = await getTask(store, { task_id: taskId });
+  assert.equal(fetched.ok, true);
+  if (fetched.ok) assert.equal(fetched.data.task.substeps.length, 3);
+
+  const ticked = await checkSubstep(store, { substep_id: 's1' });
+  assert.equal(ticked.ok, true);
+  if (!ticked.ok) return;
+  assert.equal(ticked.data.substep.done, true);
+  assert.equal(ticked.data.substep_count, 3);
+  assert.equal(ticked.data.substep_done_count, 1);
+
+  // Ticking again is a no-op; done: false unticks.
+  const again = await checkSubstep(store, { substep_id: 's1', done: true });
+  assert.equal(again.ok && again.data.substep_done_count, 1);
+  const unticked = await checkSubstep(store, { substep_id: 's1', done: false });
+  assert.equal(unticked.ok && unticked.data.substep.done, false);
+
+  // Ticking every step does not finish the task.
+  for (const id of ['s1', 's2', 's3']) await checkSubstep(store, { substep_id: id });
+  const after = await getTask(store, { task_id: taskId });
+  assert.equal(after.ok && after.data.task.status, 'todo');
+
+  const missing = await checkSubstep(store, { substep_id: 'nope' });
+  assert.deepEqual(missing, { ok: false, error: 'Sub-step not found' });
+  const noTask = await listSubsteps(store, { task_id: 'nope' });
+  assert.deepEqual(noTask, { ok: false, error: 'Task not found' });
+});
+
+test('viewers can read sub-steps but not tick them', async () => {
+  const store = memoryStore();
+  const created = await createTask(store, { title: 'Clean bathroom', circle_id: HOUSE });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  store.addSubstep({
+    id: 'v1',
+    task_id: created.data.task.id,
+    title: 'Light incense',
+    instruction: null,
+    done: false,
+    done_at: null,
+    position: 1,
+    media: [],
+  });
+  store.setRole(HOUSE, 'viewer');
+  const listed = await listSubsteps(store, { task_id: created.data.task.id });
+  assert.equal(listed.ok && listed.data.substeps.length, 1);
+  const blocked = await checkSubstep(store, { substep_id: 'v1' });
+  assert.deepEqual(blocked, { ok: false, error: "You can't edit this task" });
+});
+
+test('sub-step tool descriptions say sub-steps, not routines', () => {
+  assert.equal(/sub-steps/.test(toolDescriptions.list_substeps), true);
+  assert.equal(/sub-step/.test(toolDescriptions.check_substep), true);
+  assert.equal(/sub-steps/.test(toolDescriptions.get_task), true);
+});

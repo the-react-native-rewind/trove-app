@@ -7,14 +7,18 @@ import { plainTextFromMarkdown } from '@/lib/markdown';
 import type { TaskWithRefs } from '@/lib/types';
 import { dueBand, isDuePressing } from '@/lib/board';
 import { formatDueDate, isOverdue } from '@/lib/format';
-import { describeRepeat, repeatRuleFromTask } from '@/lib/recurrence';
+import { isUntouched, untouchedLabel } from '@/lib/desk';
+import { backInLabel, describeRepeat, repeatRuleFromTask } from '@/lib/recurrence';
 import { useSelection } from '@/providers/SelectionProvider';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
 import { HandoffNoteLine } from './TaskHandoff';
+import { UntouchedTag } from './ui/UntouchedTag';
 import { fullBleedMediaCorners, TaskMediaStrip } from './TaskMediaStrip';
 import { AvatarStack } from './ui/Avatar';
 import { InProgressTag, SpaceTag } from './ui/Indicators';
 import { Text } from './ui/Text';
+import { SubstepProgress } from './Substeps';
+import { substepProgressLabel } from '@/lib/substeps';
 
 type TaskCardProps = {
   task: TaskWithRefs;
@@ -73,6 +77,8 @@ export function TaskCard({
   const showTag = Boolean(showSpaceTag && task.space);
   const showProgress = showProgressTag && inProgress;
   const repeats = describeRepeat(repeatRuleFromTask(task));
+  const untouched = isUntouched(task);
+  const repeatLabel = (done ? backInLabel(task.next_occurrence_at) : null) ?? 'Repeats';
   const notes = plainTextFromMarkdown(task.description ?? '');
   const handoffNote = visibleHandoffNote(task);
   const handoffName = task.latest_handoff?.from_name ?? 'Former member';
@@ -111,6 +117,7 @@ export function TaskCard({
     inProgress ? 'In progress' : null,
     assigneeNames ? `Assigned to ${assigneeNames}` : null,
     repeats,
+    substepProgressLabel(task),
     handoffNote ? `${handoffName}: ${handoffNote}` : null,
   ]
     .filter(Boolean)
@@ -202,8 +209,10 @@ export function TaskCard({
         {(due ||
           task.assignees.length > 0 ||
           repeats ||
+          (task.substep_count ?? 0) > 0 ||
           showProgress ||
           task.project ||
+          untouched ||
           showTodayChip ||
           showDone) && (
           <View style={styles.meta}>
@@ -249,14 +258,16 @@ export function TaskCard({
                 </View>
               ) : null}
               {showProgress ? <InProgressTag reserveHeight={PROGRESS_TAG_HEIGHT} /> : null}
+              <SubstepProgress task={task} />
               {repeats ? (
                 <View style={styles.dueWrap}>
                   <Ionicons name="repeat" size={13} color={colors.inkFaint} />
                   <Text variant="meta" color={colors.inkFaint}>
-                    Repeats
+                    {repeatLabel}
                   </Text>
                 </View>
               ) : null}
+              {untouched ? <UntouchedTag label={untouchedLabel(task)} size="regular" /> : null}
               {due ? (
                 <View style={styles.dueWrap}>
                   <Ionicons

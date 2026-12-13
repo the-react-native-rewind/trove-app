@@ -172,7 +172,9 @@ Send the OAuth access token, or `Authorization: Bearer trove_…`. The public ho
 | `handoff_task` | Pass a task you are assigned to someone else. You are removed, they take your place, rank stays, and an optional note is saved. |
 | `add_agent_log_entry` | Append a short agent-only status update. Humans cannot write here. |
 | `list_agent_log` | Read a task's agent log, newest first. |
-| `get_task` | One task, including the latest handoff and the last 5 agent log entries. |
+| `get_task` | One task, including the latest handoff, the last 5 agent log entries, and its sub-steps. |
+| `list_substeps` | A task's sub-steps in order: title, done, instruction, and photos or videos (signed URLs). |
+| `check_substep` | Tick or untick one sub-step (`done` defaults to true). Writers only. |
 | `move_task` | Move a task to another circle. Tags from the old circle are removed, and people who are not in the new circle are unassigned. |
 | `add_task_attachment` | Attach an image or video to a task you can edit. A URL is downloaded by the server. Returns the attachment id. |
 | `list_members` | People in a circle: user id, display name, role, and whether they joined as an agent. No email addresses. |
@@ -191,6 +193,9 @@ Send the OAuth access token, or `Authorization: Bearer trove_…`. The public ho
 | `list_today_suggestions` | Up to three open Mine actions, in Mine's order, for today or tomorrow. Each day keeps its own frozen set. |
 | `dismiss_today_suggestion` | Hide one of those suggestions for the rest of that day. The action is unchanged. |
 | `convert_today_item_to_task` | Turn a plain Today line into an action in a circle. The line stays where it is. |
+| `list_goals` | Beta. The goals in one circle, open first. Each has `circle_id`, a written `outcome` or a `target_value` and `current_value`, `achieved_at`, and `project_ids`. Every member can read them. |
+| `create_goal` | Beta. Set a goal in a circle you can edit: a title plus exactly one result (an `outcome`, or a `target_value` with optional unit and format). Optional `project_ids` from the same circle. No due date by design. |
+| `update_goal` | Beta. Edit a goal, move its number along, mark it reached (`reached`), move it to another circle (`circle_id`), or replace its linked projects. Viewers cannot. |
 
 Each tool has a human title and explicit `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` values. Reads are not destructive. Completing a task is not destructive, because it can be undone. Updating, assigning, and moving can remove data, so those are marked destructive. Inviting someone and attaching a file from a URL reach outside Trove, so those are marked open-world. `list_today` prepares a day the first time you ask for it, so it is safe to retry but it is not a pure read.
 
@@ -237,6 +242,8 @@ A task can have several assignees. `assignee` is one member id, a display name (
 `assign_task` and the assignee fields on `update_task` are a plain assign. They do not record a note. To pass work you are assigned to someone else, call `handoff_task`. That removes you, gives them your place in the assignee list, leaves everyone else, and keeps the task's rank. `status` is `todo` or `in_progress`. Omit it to keep the current status. A done task reopens to `todo` unless you pass `in_progress`. Passing `done` fails: finish the task with `complete_task`. `to` is a member id or display name, not `"me"`. `note` is optional and at most 2000 characters.
 
 Every task result includes `latest_handoff` (or `null`) and `agent_log_count`. `get_task` also returns the last 5 agent log entries, newest first. `list_agent_log` returns more of them. Anyone who can see the task can read both.
+
+Every task result also includes `substep_count` and `substep_done_count`. Sub-steps are the action's own checklist (not Today routines). Ticking every sub-step does not complete the task. When a repeating task comes back, its sub-steps come back unticked, with the same instructions and media.
 
 `add_agent_log_entry` is for agents. A human member gets an error. Write one or two sentences about a milestone, with links, and do not put that progress in the task notes. A task holds at most 500 entries. The server instructions, the `trove_skill` prompt, and the `trove://skill` resource are the same short skill.
 

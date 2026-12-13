@@ -7,6 +7,7 @@ import Toast from 'react-native-toast-message';
 import { CirclePicker } from '@/components/form';
 import { AgentLogSection, HandoffSheet, TaskHandoffBlock } from '@/components/TaskHandoff';
 import { MarkdownNotes } from '@/components/MarkdownNotes';
+import { SubstepsSection } from '@/components/Substeps';
 import { TaskMedia } from '@/components/TaskMedia';
 import { fullBleedMediaCorners, TaskMediaStrip } from '@/components/TaskMediaStrip';
 import { Avatar } from '@/components/ui/Avatar';
@@ -22,9 +23,10 @@ import { useHandoffTask, useMoveTask, useTask, useUpdateTask } from '@/data/task
 import { confirmDialog } from '@/lib/dialog';
 import { canHandOff } from '@/lib/handoff';
 import { nextTaskStatus } from '@/lib/board';
-import { formatDueDate, isOverdue } from '@/lib/format';
+import { formatDueDate, isOverdue, toDateString } from '@/lib/format';
 import {
-  nextRecurrenceDate,
+  backInLabel,
+  nextOccurrenceDate,
   repeatRuleFromTask,
   repeatScheduleCopy,
 } from '@/lib/recurrence';
@@ -80,11 +82,16 @@ export default function TaskView() {
   const due = formatDueDate(task.due_date);
   const overdue = task.status !== 'done' && isOverdue(task.due_date);
   const repeatRule = repeatRuleFromTask(task);
-  const repeatCopy = repeatScheduleCopy(
+  const repeatSchedule = repeatScheduleCopy(
     repeatRule,
-    task.due_date ? formatDueDate(nextRecurrenceDate(task.due_date, repeatRule)) : null,
+    task.due_date
+      ? formatDueDate(nextOccurrenceDate(task.due_date, repeatRule, toDateString(new Date())))
+      : null,
     task.due_date != null,
   );
+  // A ticked chore says when it is back instead of how the rule works.
+  const backIn = task.status === 'done' ? backInLabel(task.next_occurrence_at) : null;
+  const repeatCopy = backIn && repeatSchedule ? `${backIn}. ${repeatSchedule}` : repeatSchedule;
 
   return (
     <StackScreen
@@ -242,6 +249,8 @@ export default function TaskView() {
           No notes yet.
         </Text>
       )}
+
+      <SubstepsSection taskId={task.id} spaceId={task.space_id} writable={writable} />
 
       <AgentLogSection taskId={task.id} userId={userId} canModerate={canManage(role)} />
 

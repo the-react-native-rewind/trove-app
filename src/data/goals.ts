@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import {
   cleanGoalValue,
+  goalsInCircle,
   normalizeGoalText,
   patchGoal,
   sortGoals,
@@ -26,6 +28,7 @@ type GoalRow = {
   number_format: string;
   achieved_at: string | null;
   created_at: string;
+  space_id: string | null;
   goal_projects: {
     project_id: string;
     projects: { id: string; name: string; color: string; space_id: string } | null;
@@ -35,7 +38,7 @@ type GoalRow = {
 // The linked projects ride along with the goal, so the list can show the work
 // behind a goal without a second round trip.
 const GOAL_SELECT =
-  'id, title, description, result_kind, outcome, target_value, current_value, unit, number_format, achieved_at, created_at, goal_projects(project_id, projects(id, name, color, space_id))';
+  'id, title, description, result_kind, outcome, target_value, current_value, unit, number_format, achieved_at, created_at, space_id, goal_projects(project_id, projects(id, name, color, space_id))';
 
 function numberFormatOf(value: string): GoalNumberFormat {
   return value === 'currency' || value === 'percent' ? value : 'plain';
@@ -54,6 +57,7 @@ function mapGoalRow(row: GoalRow): Goal {
     numberFormat: numberFormatOf(row.number_format),
     achievedAt: row.achieved_at,
     createdAt: row.created_at,
+    spaceId: row.space_id,
     projects: (row.goal_projects ?? []).flatMap((link) =>
       link.projects
         ? [
@@ -69,7 +73,10 @@ function mapGoalRow(row: GoalRow): Goal {
   };
 }
 
-/** Every goal this person has, open ones first. */
+/**
+ * Every goal in the person's circles, open ones first. One query feeds every
+ * circle's Goals tab; useCircleGoals picks one circle out of it.
+ */
 export function useGoals(enabled = true) {
   const { userId } = useAuth();
   return useQuery({
@@ -81,6 +88,16 @@ export function useGoals(enabled = true) {
       return sortGoals((data ?? []).map((row) => mapGoalRow(row as unknown as GoalRow)));
     },
   });
+}
+
+/** One circle's goals, for its Goals tab. */
+export function useCircleGoals(spaceId: string, enabled = true) {
+  const goals = useGoals(enabled);
+  const data = useMemo(
+    () => (goals.data ? goalsInCircle(goals.data, spaceId) : undefined),
+    [goals.data, spaceId],
+  );
+  return { ...goals, data };
 }
 
 export function useGoal(goalId: string) {
@@ -132,10 +149,11 @@ export function useCreateGoal() {
   const { userId } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (draft: GoalDraft): Promise<string> => {
+    mutationFn: async (input: GoalDraft & { spaceId: string }): Promise<string> => {
+      const { spaceId, ...draft } = input;
       const { data, error } = await supabase
         .from('goals')
-        .insert(draftToRow(draft))
+        .insert({ ...draftToRow(draft), space_id: spaceId })
         .select('id')
         .single();
       if (error) throw error;

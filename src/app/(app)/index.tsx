@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Toast from 'react-native-toast-message';
@@ -8,9 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CircleMenuSheet } from '@/components/CircleMenuSheet';
 import { CollapsingScreenHeader, useCollapsingHeader } from '@/components/CollapsingHeader';
-import { KanbanBoard } from '@/components/KanbanBoard';
+import { CircleBoard } from '@/components/desk/CircleBoard';
+import { DeskViewToggle } from '@/components/desk/DeskViewToggle';
+import { PeopleView } from '@/components/desk/PeopleView';
+import { TaskPanelOverlay } from '@/components/desk/TaskSidePanel';
 import { MineMenuSheet } from '@/components/MineMenuSheet';
-import { GoalsView } from '@/components/GoalsView';
+import { GoalsPane } from '@/components/GoalsPane';
 import { TodayView } from '@/components/TodayView';
 import { ProjectFormSheet } from '@/components/ProjectFormSheet';
 import { ProjectsPane, type ProjectStat } from '@/components/ProjectsPane';
@@ -25,7 +28,9 @@ import { Text } from '@/components/ui/Text';
 import { useTaskMediaForTasks } from '@/data/attachments';
 import { useRoster } from '@/data/members';
 import { useProjects } from '@/data/projects';
-import { useMoveTaskStatus, useTasks, useUpdateTaskRank } from '@/data/tasks';
+import { useMoveTaskStatus, useTasks, useUpdateTask, useUpdateTaskRank } from '@/data/tasks';
+import { useCircleGoals } from '@/data/goals';
+import { useProfile } from '@/data/profile';
 import {
   useScheduledTaskDays,
   useScheduleTaskOnDay,
@@ -34,18 +39,30 @@ import {
   useUnscheduleTask,
 } from '@/data/today';
 import { useSpaces } from '@/data/spaces';
+import { useDeskView } from '@/hooks/useDeskView';
 import { useIsWide } from '@/hooks/useIsWide';
 import { taskMatchesAssigneeFilter, UNASSIGNED_FILTER } from '@/lib/assignees';
 import { sortTasksByRank, sortTasksByUrgency } from '@/lib/board';
+import { deskViewFor, type DeskMember, MINE_DESK_VIEWS } from '@/lib/desk';
 import { rankAfterStepDown, rankAfterStepUp } from '@/lib/rank';
 import { hapticLight } from '@/lib/haptics';
 import { MINE_VIEW_ID } from '@/lib/mine';
-import { GOALS_VIEW_ID } from '@/lib/goals';
 import { localToday, TODAY_VIEW_ID } from '@/lib/today';
-import { canManage, canWrite, type ListStatus, type TaskWithRefs } from '@/lib/types';
+import {
+  canManage,
+  canWrite,
+  type ListStatus,
+  type TaskStatus,
+  type TaskWithRefs,
+} from '@/lib/types';
 import { useSelectedSpace } from '@/providers/SpaceProvider';
 import { SelectionProvider, useSelection } from '@/providers/SelectionProvider';
 import { colors, radii, shadows, spacing } from '@/theme/tokens';
+
+// A render error on the board shows a retry screen instead of closing the app.
+export { ErrorBoundary } from 'expo-router';
+
+type BoardTab = 'actions' | 'projects' | 'goals';
 
 const EMPTY_COPY: Record<ListStatus, { title: string; body: string }> = {
   todo: { title: 'All clear', body: 'Nothing to do right now. Tap the plus to add the next thing.' },
@@ -56,7 +73,6 @@ export default function Board() {
   const { selectedSpaceId } = useSelectedSpace();
 
   if (selectedSpaceId === TODAY_VIEW_ID) return <TodayView />;
-  if (selectedSpaceId === GOALS_VIEW_ID) return <GoalsView />;
 
   return (
     <SelectionProvider key={selectedSpaceId}>
@@ -109,6 +125,7 @@ function SpaceBoard() {
   const collapse = useCollapsingHeader(insets.top, 112);
   const moveStatus = useMoveTaskStatus();
   const updateRank = useUpdateTaskRank();
+  const updateTask = useUpdateTask();
   const { data: todayLinks = {} } = useTodayTaskLinks();
   const toggleToday = useToggleTodayTask();
   const { data: laterDays = {} } = useScheduledTaskDays();
@@ -117,13 +134,17 @@ function SpaceBoard() {
   // The action whose Today chip was held, while its day sheet is open.
   const [scheduling, setScheduling] = useState<TaskWithRefs | null>(null);
 
-  const [boardTab, setBoardTab] = useState<'actions' | 'projects'>('actions');
+  const [boardTab, setBoardTab] = useState<BoardTab>('actions');
   const [menuOpen, setMenuOpen] = useState(false);
   const [mineMenuOpen, setMineMenuOpen] = useState(false);
   const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [assigneeFilter, setAssigneeFilter] = useState<Set<string>>(new Set());
   const [showFilter, setShowFilter] = useState(false);
+  const [deskView, setDeskView] = useDeskView();
+  // Wide screens open a task beside the board instead of on its own page.
+  const [panelTaskId, setPanelTaskId] = useState<string | null>(null);
+  const [panelProjectId, setPanelProjectId] = useState<string | null>(null);
   const [filterSpaceId, setFilterSpaceId] = useState(selectedSpaceId);
   if (filterSpaceId !== selectedSpaceId) {
     setFilterSpaceId(selectedSpaceId);
@@ -134,12 +155,15 @@ function SpaceBoard() {
     setMineMenuOpen(false);
     setProjectFormOpen(false);
     setScheduling(null);
+    setPanelTaskId(null);
+    setPanelProjectId(null);
   }
 
   const visibleTasks = useMemo(() => {
     const byCircle =
       isMine && excluded.size ? tasks.filter((t) => !excluded.has(t.space_id)) : tasks;
-    const byAssignee = isMine
+    // Desktop has no assignee filter (the People view covers it), so it shows everyone.
+    const byAssignee = isMine || isWide
       ? byCircle
       : byCircle.filter((task) =>
           taskMatchesAssigneeFilter(
@@ -148,13 +172,19 @@ function SpaceBoard() {
           ),
         );
     return sortTasksByUrgency(byAssignee);
-  }, [tasks, isMine, excluded, assigneeFilter]);
+  }, [tasks, isMine, isWide, excluded, assigneeFilter]);
   const mediaTaskIds = useMemo(() => visibleTasks.map((task) => task.id), [visibleTasks]);
   const { data: mediaByTask } = useTaskMediaForTasks(mediaTaskIds);
 
   const openActions = visibleTasks.filter((task) => task.status !== 'done');
 
-  const showingProjects = !isMine && boardTab === 'projects';
+  // Goals (beta) is a circle tab after Projects. Neither is a task view, so
+  // "showingProjects" covers both: no desk views, filter or reorder there.
+  const { data: profile } = useProfile();
+  const goalsEnabled = !isMine && profile?.goals_enabled === true;
+  const { data: circleGoals = [] } = useCircleGoals(selectedSpaceId, goalsEnabled);
+  const showingGoals = goalsEnabled && boardTab === 'goals';
+  const showingProjects = !isMine && (boardTab === 'projects' || showingGoals);
   const items = openActions;
   // Reordering by hand is about the order you chose, so the list being dragged
   // shows rank order rather than the urgency order the board reads in. A drop
@@ -176,12 +206,136 @@ function SpaceBoard() {
     }
     return map;
   }, [tasks]);
+  // Desktop management views: Board, List or People, for a circle's actions.
+  // My Actions gets the same Board / List columns; People is circle-only.
+  const deskMode = isWide && !showingProjects;
+  const view = deskMode ? deskViewFor(deskView, isMine) : 'list';
+  const agentIds = useMemo(
+    () => new Set(roster.filter((member) => member.is_agent).map((member) => member.user_id)),
+    [roster],
+  );
+  const deskMembers = useMemo<DeskMember[]>(
+    () =>
+      roster.map((member) => ({
+        userId: member.user_id,
+        name: member.profile?.display_name ?? 'Member',
+        avatarUrl: member.profile?.avatar_url ?? null,
+        isAgent: member.is_agent,
+      })),
+    [roster],
+  );
+
+  const closePanel = useCallback(() => {
+    setPanelTaskId(null);
+    setPanelProjectId(null);
+  }, []);
+
+  function openTask(id: string) {
+    if (isWide) {
+      setPanelTaskId(id);
+      return;
+    }
+    router.push(`/task/${id}` as never);
+  }
+
+  /** A People-view drop: reassign, then set the shared rank the drop asked for. */
+  function dropPerson(id: string, assigneeIds: string[] | null, rank: string | null) {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    const setRank = () => {
+      if (rank && canReorderTask(task.space_id)) {
+        updateRank.mutate(
+          { id, rank },
+          {
+            onError: (error) =>
+              Toast.show({
+                type: 'error',
+                text1: 'Couldn’t reorder that action',
+                text2: error instanceof Error ? error.message : 'Try again.',
+              }),
+          },
+        );
+      }
+    };
+    if (assigneeIds === null) {
+      setRank();
+      return;
+    }
+    updateTask.mutate(
+      { id, assignee_ids: assigneeIds },
+      {
+        onSuccess: setRank,
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t reassign that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
+  }
+
+  function changeStatus(id: string, status: TaskStatus) {
+    moveStatus.mutate(
+      { id, status },
+      {
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t move that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
+  }
+
+  /** A board drop: change column, then set the shared rank the drop position asked for. */
+  function dropTask(id: string, status: TaskStatus, rank: string | null) {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    const setRank = () => {
+      if (rank && canReorderTask(task.space_id)) {
+        updateRank.mutate(
+          { id, rank },
+          {
+            onError: (error) =>
+              Toast.show({
+                type: 'error',
+                text1: 'Couldn’t reorder that action',
+                text2: error instanceof Error ? error.message : 'Try again.',
+              }),
+          },
+        );
+      }
+    };
+    if (task.status === status) {
+      setRank();
+      return;
+    }
+    moveStatus.mutate(
+      { id, status },
+      {
+        onSuccess: setRank,
+        onError: (error) =>
+          Toast.show({
+            type: 'error',
+            text1: 'Couldn’t move that action',
+            text2: error instanceof Error ? error.message : 'Try again.',
+          }),
+      },
+    );
+  }
+
   const selectableIds = (isWide && isMine ? visibleTasks : items)
     .filter((task) => canWriteTask(task.space_id))
     .map((task) => task.id);
 
   function openCreate() {
     hapticLight();
+    if (showingGoals) {
+      router.push(`/goal-new?spaceId=${encodeURIComponent(selectedSpaceId)}` as never);
+      return;
+    }
     if (showingProjects) {
       setProjectFormOpen(true);
       return;
@@ -191,7 +345,7 @@ function SpaceBoard() {
     router.push(`/task-new?${params.toString()}` as never);
   }
 
-  function selectBoardTab(next: 'actions' | 'projects') {
+  function selectBoardTab(next: BoardTab) {
     if (next === boardTab) return;
     hapticLight();
     selection.exit();
@@ -254,7 +408,7 @@ function SpaceBoard() {
         task={item}
         canWrite={rowWritable}
         showSpaceTag={isMine}
-        onOpen={() => router.push(`/task/${item.id}` as never)}
+        onOpen={() => openTask(item.id)}
         onMove={(next) => moveStatus.mutate({ id: item.id, status: next })}
         media={mediaByTask?.[item.id]}
         onComplete={
@@ -309,6 +463,9 @@ function SpaceBoard() {
         <View style={styles.headerActions}>
           {isMine ? (
             <>
+              {deskMode ? (
+                <DeskViewToggle value={view} onChange={setDeskView} views={MINE_DESK_VIEWS} />
+              ) : null}
               <Pressable
                 onPress={() => {
                   hapticLight();
@@ -362,12 +519,24 @@ function SpaceBoard() {
               options={[
                 { key: 'actions' as const, label: 'Actions', count: openActions.length },
                 { key: 'projects' as const, label: 'Projects', count: projects.length },
+                ...(goalsEnabled
+                  ? [{ key: 'goals' as const, label: 'Goals', count: circleGoals.length }]
+                  : []),
               ]}
               value={boardTab}
               onChange={selectBoardTab}
             />
           </View>
-          {showingProjects ? null : (
+          {deskMode && !isMine ? (
+            <View style={styles.deskToggle}>
+              <DeskViewToggle value={deskView} onChange={setDeskView} />
+            </View>
+          ) : null}
+          {deskMode ? (
+            // Desktop has no filter button; this keeps the toggle's right margin.
+            <View style={styles.filterSpacer} />
+          ) : null}
+          {showingProjects || isWide || view === 'people' ? null : (
             <Pressable
               onPress={() => {
                 hapticLight();
@@ -510,14 +679,41 @@ function SpaceBoard() {
         </CollapsingScreenHeader>
       )}
 
-      {isWide && isMine ? (
-        <KanbanBoard
+      <View style={styles.workArea}>
+      <View style={styles.listFlex}>
+      {deskMode && view === 'board' ? (
+        <CircleBoard
           tasks={visibleTasks}
+          agentIds={agentIds}
+          selectedId={panelTaskId}
+          mediaByTask={mediaByTask}
           showSpaceTag={isMine}
-          onOpen={(id) => router.push(`/task/${id}` as never)}
-          onMove={(id, next, position) => moveStatus.mutate({ id, status: next, position })}
           canWriteTask={canWriteTask}
-          mediaByTaskId={mediaByTask}
+          onOpen={openTask}
+          onChangeStatus={changeStatus}
+          canReorderTask={canReorderTask}
+          onDropTask={dropTask}
+          onAdd={writable ? openCreate : undefined}
+          onOpenCompleted={() =>
+            router.push((isMine ? '/mine/completed' : `/space/${selectedSpaceId}/completed`) as never)
+          }
+        />
+      ) : deskMode && view === 'people' && !isMine ? (
+        <PeopleView
+          tasks={tasks}
+          members={deskMembers}
+          selectedId={panelTaskId}
+          mediaByTask={mediaByTask}
+          canWriteTask={canWriteTask}
+          canReorderTask={canReorderTask}
+          onOpen={openTask}
+          onDropPerson={dropPerson}
+        />
+      ) : showingGoals ? (
+        <GoalsPane
+          spaceId={selectedSpaceId}
+          onScroll={collapse.onScroll}
+          contentContainerStyle={listContentStyle}
         />
       ) : showingProjects ? (
         <ProjectsPane
@@ -527,7 +723,12 @@ function SpaceBoard() {
           isError={projectsError}
           refreshing={projectsRefetching}
           onRefresh={() => void refetchProjects()}
-          onOpen={(project) => router.push(`/space/${selectedSpaceId}/project/${project.id}` as never)}
+          onOpen={(project) =>
+            // Desktop opens the project in the side panel; phones keep the full page.
+            isWide
+              ? setPanelProjectId(project.id)
+              : router.push(`/space/${selectedSpaceId}/project/${project.id}` as never)
+          }
           onScroll={collapse.onScroll}
           contentContainerStyle={listContentStyle}
         />
@@ -558,6 +759,18 @@ function SpaceBoard() {
           refreshControl={refreshControl}
         />
       )}
+      </View>
+      </View>
+
+      <TaskPanelOverlay
+        taskId={isWide ? panelTaskId : null}
+        project={
+          isWide && panelProjectId && selectedSpaceId
+            ? { id: panelProjectId, spaceId: selectedSpaceId }
+            : null
+        }
+        onClose={closePanel}
+      />
 
       <SelectionActionBar tasks={tasks} projects={isMine || showingProjects ? [] : projects} />
 
@@ -598,8 +811,12 @@ function SpaceBoard() {
         <Pressable
           onPress={openCreate}
           accessibilityRole="button"
-          accessibilityLabel={showingProjects ? 'Add project' : 'Add action'}
-          style={[styles.fab, styles.fabRight, { bottom: insets.bottom + spacing.lg }]}
+          accessibilityLabel={showingGoals ? 'Set a goal' : showingProjects ? 'Add project' : 'Add action'}
+          style={[
+            styles.fab,
+            styles.fabRight,
+            { bottom: insets.bottom + spacing.lg },
+          ]}
         >
           <Ionicons name="add" size={30} color={colors.onBrand} />
         </Pressable>
@@ -664,6 +881,9 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.brandSoft, borderColor: colors.brandSoft },
   chipOff: { backgroundColor: colors.surfaceAlt, borderColor: colors.hairline },
   listFlex: { flex: 1 },
+  workArea: { flex: 1, flexDirection: 'row', minHeight: 0 },
+  deskToggle: { paddingLeft: spacing.md },
+  filterSpacer: { width: spacing.xl },
   listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 120, flexGrow: 1 },
   reorderContent: { paddingHorizontal: 0 },
   fab: {

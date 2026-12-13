@@ -40,6 +40,8 @@ import {
   getTask,
   handoffTask,
   listAgentLog,
+  listSubsteps,
+  checkSubstep,
   inviteToCircle,
   listProjects,
   createProject,
@@ -65,6 +67,9 @@ import {
   toolDescriptions,
   type TaskMediaContentType,
   updateTask,
+  listGoals,
+  createGoal,
+  updateGoal,
   type ToolResult,
   type TroveStore,
 } from '../_shared/mcpTools.ts';
@@ -475,6 +480,27 @@ function buildServer(store: TroveStore, siteUrl: string): McpServer {
   );
 
   server.registerTool(
+    'list_substeps',
+    {
+      ...described('list_substeps'),
+      inputSchema: z.object({ task_id: z.string().uuid() }),
+    },
+    async (args) => asTool(await listSubsteps(store, args)),
+  );
+
+  server.registerTool(
+    'check_substep',
+    {
+      ...described('check_substep'),
+      inputSchema: z.object({
+        substep_id: z.string().uuid(),
+        done: z.boolean().optional().describe('true ticks the sub-step, false unticks it. Defaults to true.'),
+      }),
+    },
+    async (args) => asTool(await checkSubstep(store, args)),
+  );
+
+  server.registerTool(
     'move_task',
     {
       ...described('move_task'),
@@ -768,6 +794,74 @@ function buildServer(store: TroveStore, siteUrl: string): McpServer {
       }),
     },
     async (args) => asTool(await setMemberProjects(store, args)),
+  );
+
+  server.registerTool(
+    'list_goals',
+    {
+      ...described('list_goals'),
+      inputSchema: z.object({ ...circleTarget }),
+    },
+    async (args) => asTool(await listGoals(store, args)),
+  );
+
+  server.registerTool(
+    'create_goal',
+    {
+      ...described('create_goal'),
+      inputSchema: z.object({
+        ...circleTarget,
+        title: z.string().describe('What the goal is, up to 200 characters.'),
+        description: z.string().nullable().optional().describe('Why it matters. Optional, up to 4000 characters.'),
+        outcome: z
+          .string()
+          .optional()
+          .describe('For a written goal: the line that will be true when it is reached. Do not combine with target_value.'),
+        target_value: z
+          .number()
+          .optional()
+          .describe('For a counted goal: the figure to reach, above zero. Do not combine with outcome.'),
+        current_value: z.number().optional().describe('Counted goals: where it stands now. Defaults to 0.'),
+        unit: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Counted goals: what is counted (paying users, kg) or, for currency, the symbol (€).'),
+        number_format: z
+          .enum(['plain', 'currency', 'percent'])
+          .optional()
+          .describe('Counted goals: how the figures read. Defaults to plain.'),
+        project_ids: z
+          .array(z.string().uuid())
+          .optional()
+          .describe('Projects in the same circle that serve this goal.'),
+      }),
+    },
+    async (args) => asTool(await createGoal(store, args)),
+  );
+
+  server.registerTool(
+    'update_goal',
+    {
+      ...described('update_goal'),
+      inputSchema: z.object({
+        goal_id: z.string().uuid(),
+        circle_id: z.string().uuid().optional().describe('Move the goal to this circle.'),
+        title: z.string().optional(),
+        description: z.string().nullable().optional().describe('Null clears it.'),
+        outcome: z.string().optional().describe('Written goals only.'),
+        target_value: z.number().optional().describe('Counted goals only. Above zero.'),
+        current_value: z.number().optional().describe('Counted goals only.'),
+        unit: z.string().nullable().optional().describe('Counted goals only.'),
+        number_format: z.enum(['plain', 'currency', 'percent']).optional().describe('Counted goals only.'),
+        reached: z.boolean().optional().describe('True marks it reached; false puts it back in play.'),
+        project_ids: z
+          .array(z.string().uuid())
+          .optional()
+          .describe("Full list of linked projects, all in the goal's circle. Empty unlinks every project."),
+      }),
+    },
+    async (args) => asTool(await updateGoal(store, args)),
   );
 
   return server;
