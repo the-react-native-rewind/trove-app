@@ -70,6 +70,11 @@ function stubStore(): TroveStore {
     listTodaySuggestions: unused,
     dismissTodaySuggestion: unused,
     convertTodayItem: unused,
+    dayPicked: unused,
+    setTodayPicks: unused,
+    createRoutine: unused,
+    listRoutines: unused,
+    listFocusSessions: unused,
     addInboxItem: unused,
     listGoals: async () => [],
     insertGoal: unused,
@@ -156,8 +161,8 @@ Deno.test('tools/list advertises a title and hints, and a personal token still a
   const { json } = await readBody(response);
   const result = json.result as { tools?: Array<Record<string, unknown>> };
   const tools = result.tools ?? [];
-  assertEquals(tools.length, 38);
-  for (const name of ['handoff_task', 'add_agent_log_entry', 'list_agent_log', 'get_task', 'list_goals', 'create_goal', 'update_goal', 'list_substeps', 'check_substep']) {
+  assertEquals(tools.length, 42);
+  for (const name of ['handoff_task', 'add_agent_log_entry', 'list_agent_log', 'get_task', 'list_goals', 'create_goal', 'update_goal', 'list_substeps', 'check_substep', 'set_today_picks', 'add_routine', 'list_routines', 'list_focus_sessions']) {
     assert(tools.some((tool) => tool.name === name), `${name} missing`);
   }
   const handoff = tools.find((tool) => tool.name === 'handoff_task');
@@ -183,6 +188,11 @@ Deno.test('tools/list advertises a title and hints, and a personal token still a
   const completeAnnotations = complete?.annotations as Record<string, unknown>;
   assertEquals(completeAnnotations.destructiveHint, false);
   assertEquals(completeAnnotations.idempotentHint, true);
+
+  const focus = tools.find((tool) => tool.name === 'list_focus_sessions');
+  const focusAnnotations = focus?.annotations as Record<string, unknown>;
+  assertEquals(focusAnnotations.readOnlyHint, true);
+  assert(!tools.some((tool) => tool.name === 'start_focus_session'), 'agents cannot start focus sessions');
 
   const listed = tools.find((tool) => tool.name === 'list_circles');
   const listedAnnotations = listed?.annotations as Record<string, unknown>;

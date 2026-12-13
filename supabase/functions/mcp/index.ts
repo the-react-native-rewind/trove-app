@@ -54,6 +54,10 @@ import {
   addTodayItem,
   checkTodayItem,
   convertTodayItemToTask,
+  setTodayPicks,
+  addRoutine,
+  listRoutines,
+  listFocusSessions,
   dismissTodayItem,
   dismissTodaySuggestion,
   listMyTasks,
@@ -699,6 +703,73 @@ function buildServer(store: TroveStore, siteUrl: string): McpServer {
       }),
     },
     async (args) => asTool(await convertTodayItemToTask(store, args)),
+  );
+
+  server.registerTool(
+    'set_today_picks',
+    {
+      ...described('set_today_picks'),
+      inputSchema: z.object({
+        item_ids: z
+          .array(z.string())
+          .max(200)
+          .describe('Line ids from list_today: the whole set of focus picks, any number. New picks rise to the top of the day in this order. An empty list clears the picks.'),
+        day: z
+          .string()
+          .optional()
+          .describe('Date as YYYY-MM-DD. local_today or the next day. Defaults to local_today.'),
+        local_today: z
+          .string()
+          .optional()
+          .describe('The person\'s local today as YYYY-MM-DD. Defaults to the UTC date.'),
+      }),
+    },
+    async (args) => asTool(await setTodayPicks(store, args)),
+  );
+
+  server.registerTool(
+    'add_routine',
+    {
+      ...described('add_routine'),
+      inputSchema: z.object({
+        text: z.string().describe('The routine, in the person\'s own words.'),
+        section: z.enum(['morning', 'evening']).describe('Morning or Evening routine.'),
+        days: z
+          .array(z.string())
+          .optional()
+          .describe('Weekday names, like ["mon", "wed", "fri"]. Leave out for every day.'),
+        local_today: z
+          .string()
+          .optional()
+          .describe('The person\'s local today as YYYY-MM-DD. Defaults to the UTC date.'),
+      }),
+    },
+    async (args) => asTool(await addRoutine(store, args)),
+  );
+
+  server.registerTool(
+    'list_routines',
+    {
+      ...described('list_routines'),
+      inputSchema: z.object({}),
+    },
+    async () => asTool(await listRoutines(store)),
+  );
+
+  server.registerTool(
+    'list_focus_sessions',
+    {
+      ...described('list_focus_sessions'),
+      inputSchema: z.object({
+        task_id: z.string().uuid().optional().describe('One action. Leave out for every action on that day.'),
+        day: z.string().optional().describe('Date as YYYY-MM-DD. Defaults to local_today.'),
+        local_today: z
+          .string()
+          .optional()
+          .describe('The person\'s local today as YYYY-MM-DD. Defaults to the UTC date.'),
+      }),
+    },
+    async (args) => asTool(await listFocusSessions(store, args)),
   );
 
   server.registerTool(

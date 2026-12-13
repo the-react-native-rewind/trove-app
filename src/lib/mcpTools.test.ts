@@ -20,7 +20,15 @@ import {
   type TaskRecord,
   type TaskWrite,
   type TroveStore,
+  type FocusSessionEntry,
   type GoalRecord,
+  addRoutine,
+  listFocusSessions,
+  listRoutines,
+  maskToWeekdays,
+  plannerOrder,
+  setTodayPicks,
+  weekdaysToMask,
   createGoal,
   listGoals,
   updateGoal,
@@ -64,7 +72,7 @@ import {
   weekdayOfDate,
 } from './mcpTools';
 import { inviteUrl } from './links';
-import { compareRank, rankAtBottom } from './rank';
+import { compareRank, rankAtBottom, rankAtTop } from './rank';
 import {
   dayMatches,
   isSuggestionDay,
@@ -115,6 +123,10 @@ test('the tool catalog matches the handlers we ship', () => {
     'list_today_suggestions',
     'dismiss_today_suggestion',
     'convert_today_item_to_task',
+    'set_today_picks',
+    'add_routine',
+    'list_routines',
+    'list_focus_sessions',
     'add_inbox_item',
     'list_goals',
     'create_goal',
@@ -1400,7 +1412,15 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
   calls: { counts: number; plain: number };
   setRole: (circleId: string, role: Role) => void;
   membersOf: (circleId: string) => Member[];
-  addRoutine: (routine: { id: string; text: string | null; taskId: string | null; days: number; rank: string }) => void;
+  addRoutine: (routine: {
+    id: string;
+    text: string | null;
+    taskId: string | null;
+    days: number;
+    rank: string;
+    section?: 'morning' | 'evening';
+  }) => void;
+  addFocus: (entry: FocusSessionEntry) => void;
   prepared: (day: string) => boolean;
   markTodayChecked: (itemId: string) => void;
   markAgent: (circleId: string, userId: string) => void;
@@ -1474,7 +1494,10 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     days: number;
     rank: string;
     active: boolean;
+    section: 'morning' | 'evening';
   }[] = [];
+  const pickedDays = new Set<string>();
+  const focusRows: FocusSessionEntry[] = [];
   const todayItems: {
     id: string;
     day: string;
@@ -1485,6 +1508,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     checkedAt: string | null;
     dismissedAt: string | null;
     createdAt: string;
+    focused?: boolean;
   }[] = [];
   const preparedDays = new Set<string>();
   const suggestionOffers: { day: string; taskId: string; position: number; dismissed: boolean }[] = [];
@@ -1550,6 +1574,10 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       repeat_days: null,
       rank: item.rank,
       checked_at: item.checkedAt,
+      section: item.routineId
+        ? (routineRows.find((routine) => routine.id === item.routineId)?.section ?? 'morning')
+        : null,
+      focused: Boolean(item.focused),
     };
   }
   const calls = { counts: 0, plain: 0 };
@@ -1561,7 +1589,15 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
     calls: { counts: number; plain: number };
     setRole: (circleId: string, role: Role) => void;
     membersOf: (circleId: string) => Member[];
-    addRoutine: (routine: { id: string; text: string | null; taskId: string | null; days: number; rank: string }) => void;
+    addRoutine: (routine: {
+      id: string;
+      text: string | null;
+      taskId: string | null;
+      days: number;
+      rank: string;
+      section?: 'morning' | 'evening';
+    }) => void;
+    addFocus: (entry: FocusSessionEntry) => void;
     prepared: (day: string) => boolean;
     markTodayChecked: (itemId: string) => void;
     markAgent: (circleId: string, userId: string) => void;
@@ -1895,7 +1931,91 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       return record;
     },
     addRoutine(routine) {
-      routineRows.push({ ...routine, active: true });
+      routineRows.push({ ...routine, section: routine.section ?? 'morning', active: true });
+    },
+    addFocus(entry) {
+      focusRows.push(entry);
+    },
+    async dayPicked(day) {
+      return pickedDays.has(day);
+    },
+    async setTodayPicks(input) {
+      const lines = input.itemIds.map((id) => todayItems.find((item) => item.id === id));
+      for (const line of lines) {
+        if (!line || line.day !== input.day || line.dismissedAt) throw new TroveError('Line not found on that day');
+        if (line.routineId) throw new TroveError('Routines cannot be focus picks');
+      }
+      // New picks rise to the top of the day's open lines, first one highest.
+      const rising = lines.filter((line) => !line!.focused);
+      const top = todayItems
+        .filter((row) => row.day === input.day && !row.dismissedAt && !row.routineId && !row.checkedAt)
+        .filter((row) => !rising.includes(row))
+        .map((row) => row.rank)
+        .sort((a, b) => (a > b ? -1 : 1))[0];
+      let above = top ?? null;
+      for (const line of [...rising].reverse()) {
+        above = rankAtTop(above);
+        line!.rank = above;
+      }
+      for (const item of todayItems) if (item.day === input.day) item.focused = false;
+      for (const line of lines) line!.focused = true;
+      pickedDays.add(input.day);
+    },
+    async createRoutine(input) {
+      todayCounter += 1;
+      const id = `routine-${todayCounter}`;
+      const lowest = routineRows
+        .filter((routine) => routine.active && routine.section === input.section)
+        .map((routine) => routine.rank)
+        .sort((a, b) => (a < b ? -1 : 1))[0];
+      const rank = rankAtBottom(lowest);
+      routineRows.push({ id, text: input.text, taskId: null, days: input.days, rank, active: true, section: input.section });
+      if (preparedDays.has(input.day) && input.day <= input.asOf && dayMatches(input.days, input.day)) {
+        todayCounter += 1;
+        todayItems.push({
+          id: `today-${todayCounter}`,
+          day: input.day,
+          text: input.text,
+          taskId: null,
+          routineId: id,
+          rank,
+          checkedAt: null,
+          dismissedAt: null,
+          createdAt: new Date(Date.UTC(2026, 9, 27, 0, 0, todayCounter)).toISOString(),
+        });
+      }
+      return {
+        id,
+        text: input.text,
+        task_id: null,
+        task_title: null,
+        section: input.section,
+        days: input.days,
+        weekdays: maskToWeekdays(input.days),
+        rank,
+      };
+    },
+    async listRoutines() {
+      const active = routineRows
+        .filter((routine) => routine.active)
+        .sort((a, b) => compareRank(a.rank, b.rank))
+        .map((routine) => ({
+          id: routine.id,
+          text: routine.text,
+          task_id: routine.taskId,
+          task_title: null,
+          section: routine.section,
+          days: routine.days,
+          weekdays: maskToWeekdays(routine.days),
+          rank: routine.rank,
+        }));
+      return [...active.filter((r) => r.section === 'morning'), ...active.filter((r) => r.section === 'evening')];
+    },
+    async listFocusSessions(input) {
+      const ids =
+        input.taskIds ??
+        todayItems.flatMap((item) => (item.day === input.day && item.taskId && !item.dismissedAt ? [item.taskId] : []));
+      return focusRows.filter((row) => ids.includes(row.task_id) || row.running !== null);
     },
     prepared(day) {
       return preparedDays.has(day);
@@ -1960,6 +2080,8 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
           repeat_days: routine.days,
           rank: routine.rank,
           checked_at: null,
+          section: routine.section,
+          focused: false,
         }));
       return [...stored.map(todayEntry), ...previews].sort((a, b) => compareRank(a.rank, b.rank));
     },
@@ -2026,6 +2148,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       if (item.checkedAt) throw new TroveError('Ticked lines stay on their day');
       if (item.dismissedAt) return;
       item.dismissedAt = '2026-10-26T12:00:00.000Z';
+      item.focused = false;
     },
     async restoreTodayItem(itemId) {
       const item = todayItems.find((row) => row.id === itemId);
@@ -2059,6 +2182,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       item.day = input.day;
       item.rank = rankAtBottom(lowest);
       item.dismissedAt = null;
+      item.focused = false;
       if (item.routineId) {
         const routine = routineRows.find((row) => row.id === item.routineId && row.active);
         if (routine) routine.rank = item.rank;
@@ -2432,4 +2556,157 @@ test('sub-step tool descriptions say sub-steps, not routines', () => {
   assert.equal(/sub-steps/.test(toolDescriptions.list_substeps), true);
   assert.equal(/sub-step/.test(toolDescriptions.check_substep), true);
   assert.equal(/sub-steps/.test(toolDescriptions.get_task), true);
+});
+
+test('list_today returns the Planner order and whether picks were made', async () => {
+  const store = memoryStore();
+  const day = '2026-10-27';
+  store.addRoutine({ id: 'water', text: 'Glass of water', taskId: null, days: 127, rank: 'a5', section: 'morning' });
+  store.addRoutine({ id: 'screens', text: 'Screens off', taskId: null, days: 127, rank: 'a9', section: 'evening' });
+  const a = await addTodayItem(store, { day, text: 'Email Jo', local_today: day });
+  const b = await addTodayItem(store, { day, text: 'Pitch deck', local_today: day });
+  assert.ok(a.ok && b.ok);
+  if (!a.ok || !b.ok) return;
+
+  const before = await listToday(store, { day, local_today: day });
+  assert.ok(before.ok);
+  if (!before.ok) return;
+  assert.equal(before.data.picked, false);
+  assert.deepEqual(
+    before.data.items.map((item) => item.text),
+    ['Glass of water', 'Email Jo', 'Pitch deck', 'Screens off'],
+  );
+  assert.equal(before.data.items[0].section, 'morning');
+  assert.equal(before.data.items[3].section, 'evening');
+  assert.equal(before.data.items[1].section, null);
+
+  const set = await setTodayPicks(store, { day, local_today: day, item_ids: [b.data.item.id] });
+  assert.ok(set.ok);
+  if (!set.ok) return;
+  assert.deepEqual(set.data.picks.map((item) => [item.text, item.focused]), [['Pitch deck', true]]);
+
+  const after = await listToday(store, { day, local_today: day });
+  assert.ok(after.ok);
+  if (!after.ok) return;
+  assert.equal(after.data.picked, true);
+  assert.deepEqual(
+    after.data.items.map((item) => item.text),
+    ['Glass of water', 'Pitch deck', 'Email Jo', 'Screens off'],
+  );
+});
+
+test('set_today_picks takes any number and refuses repeats, previews, routines and other days', async () => {
+  const store = memoryStore();
+  const day = '2026-10-27';
+  store.addRoutine({ id: 'water', text: 'Water', taskId: null, days: 127, rank: 'a5' });
+  const ids: string[] = [];
+  for (const text of ['One', 'Two', 'Three', 'Four']) {
+    const added = await addTodayItem(store, { day, text, local_today: day });
+    if (added.ok) ids.push(added.data.item.id);
+  }
+  const four = await setTodayPicks(store, { day, local_today: day, item_ids: ids });
+  assert.ok(four.ok);
+  if (four.ok) assert.equal(four.data.picks.length, 4);
+  const twice = await setTodayPicks(store, { day, local_today: day, item_ids: [ids[0], ids[0]] });
+  assert.deepEqual(twice, { ok: false, error: 'Each line can be picked once.' });
+  const preview = await setTodayPicks(store, { day, local_today: day, item_ids: ['preview:water'] });
+  assert.equal(preview.ok, false);
+  const later = await setTodayPicks(store, { day: '2026-10-30', local_today: day, item_ids: [ids[0]] });
+  assert.deepEqual(later, { ok: false, error: 'Focus picks can be set for today or tomorrow.' });
+  const listed = await listToday(store, { day, local_today: day });
+  assert.ok(listed.ok);
+  if (!listed.ok) return;
+  const routineLine = listed.data.items.find((item) => item.routine_id === 'water');
+  const routine = await setTodayPicks(store, { day, local_today: day, item_ids: [routineLine!.id] });
+  assert.equal(routine.ok, false);
+  const cleared = await setTodayPicks(store, { day, local_today: day, item_ids: [] });
+  assert.ok(cleared.ok);
+  if (cleared.ok) assert.deepEqual(cleared.data.picks, []);
+});
+
+test('a pick that moves to tomorrow is no longer a pick', async () => {
+  const store = memoryStore();
+  const day = '2026-10-27';
+  const added = await addTodayItem(store, { day, text: 'Deck', local_today: day });
+  assert.ok(added.ok);
+  if (!added.ok) return;
+  await setTodayPicks(store, { day, local_today: day, item_ids: [added.data.item.id] });
+  const moved = await moveTodayItem(store, { item_id: added.data.item.id, day: '2026-10-28', local_today: day });
+  assert.ok(moved.ok);
+  if (moved.ok) assert.equal(moved.data.item.focused, false);
+});
+
+test('add_routine adds to a section, today too once prepared, and list_routines lists them', async () => {
+  const store = memoryStore();
+  const day = '2026-10-27'; // a Tuesday
+  await listToday(store, { day, local_today: day });
+  const bad = await addRoutine(store, { text: 'Yoga', section: 'noon', local_today: day });
+  assert.deepEqual(bad, { ok: false, error: 'section must be morning or evening.' });
+  const badDay = await addRoutine(store, { text: 'Yoga', section: 'morning', days: ['funday'], local_today: day });
+  assert.equal(badDay.ok, false);
+
+  const yoga = await addRoutine(store, { text: 'Yoga', section: 'morning', days: ['Mon', 'wednesday'], local_today: day });
+  assert.ok(yoga.ok);
+  if (!yoga.ok) return;
+  assert.deepEqual(yoga.data.routine.weekdays, ['mon', 'wed']);
+  const read = await addRoutine(store, { text: 'Read', section: 'evening', local_today: day });
+  assert.ok(read.ok);
+  if (!read.ok) return;
+  assert.equal(read.data.routine.days, 127);
+
+  const listed = await listToday(store, { day, local_today: day });
+  assert.ok(listed.ok);
+  if (!listed.ok) return;
+  // Yoga is not on Tuesdays; Read is every day, so it is on today now.
+  assert.deepEqual(listed.data.items.map((item) => item.text), ['Read']);
+  assert.equal(listed.data.items[0].section, 'evening');
+
+  const routines = await listRoutines(store);
+  assert.ok(routines.ok);
+  if (routines.ok) assert.deepEqual(routines.data.routines.map((r) => [r.text, r.section]), [['Yoga', 'morning'], ['Read', 'evening']]);
+});
+
+test('list_focus_sessions reads counts for a day or one action', async () => {
+  const store = memoryStore();
+  const day = '2026-10-27';
+  const created = await createTask(store, { title: 'Pitch deck' });
+  assert.ok(created.ok);
+  if (!created.ok) return;
+  await addTodayItem(store, { day, task_id: created.data.task.id, local_today: day });
+  store.addFocus({ task_id: created.data.task.id, today_count: 2, total_count: 5, last_completed_at: '2026-10-27T10:30:00.000Z', running: null });
+  store.addFocus({ task_id: 'elsewhere', today_count: 0, total_count: 1, last_completed_at: null, running: null });
+  const all = await listFocusSessions(store, { local_today: day });
+  assert.ok(all.ok);
+  if (all.ok) assert.deepEqual(all.data.sessions.map((row) => [row.task_id, row.today_count]), [[created.data.task.id, 2]]);
+  const one = await listFocusSessions(store, { local_today: day, task_id: 'elsewhere' });
+  assert.ok(one.ok);
+  if (one.ok) assert.equal(one.data.sessions[0].total_count, 1);
+});
+
+test('weekday names and masks convert both ways, and plannerOrder keeps the day as one list', () => {
+  assert.equal(weekdaysToMask(undefined), 127);
+  assert.equal(weekdaysToMask(['sun', 'Saturday']), 65);
+  assert.deepEqual(maskToWeekdays(62), ['mon', 'tue', 'wed', 'thu', 'fri']);
+  const base = {
+    day: '2026-10-27',
+    text: null,
+    task_id: null,
+    task_title: null,
+    circle_id: null,
+    circle_name: null,
+    circle_color: null,
+    repeat_days: null,
+    rank: 'a0',
+    checked_at: null,
+  };
+  const order = plannerOrder([
+    { ...base, id: 'line', routine_id: null, section: null, focused: false },
+    { ...base, id: 'pick', routine_id: null, section: null, focused: true },
+    { ...base, id: 'eve', routine_id: 'r1', section: 'evening', focused: false },
+    { ...base, id: 'morn', routine_id: 'r2', section: 'morning', focused: false },
+  ]);
+  // A pick is not hoisted by plannerOrder: rank decides, as for any line.
+  assert.deepEqual(order.map((item) => item.id), ['morn', 'line', 'pick', 'eve']);
+  assert.equal(/when the person asked you to/i.test(toolDescriptions.set_today_picks), true);
+  assert.equal(/read-only/i.test(toolDescriptions.list_focus_sessions), true);
 });

@@ -95,6 +95,8 @@ export type Database = {
           avatar_url: string | null
           created_at: string
           display_name: string | null
+          evening_starts_at: string
+          focus_minutes: number
           id: string
           is_pro: boolean
           goals_enabled: boolean
@@ -105,6 +107,8 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           display_name?: string | null
+          evening_starts_at?: string
+          focus_minutes?: number
           id: string
           is_pro?: boolean
           goals_enabled?: boolean
@@ -115,6 +119,8 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           display_name?: string | null
+          evening_starts_at?: string
+          focus_minutes?: number
           id?: string
           is_pro?: boolean
           goals_enabled?: boolean
@@ -499,6 +505,54 @@ export type Database = {
         }
         Relationships: []
       }
+      focus_sessions: {
+        Row: {
+          created_at: string
+          day: string
+          ended_at: string | null
+          ends_at: string
+          id: string
+          planned_minutes: number
+          started_at: string
+          status: string
+          task_id: string
+          today_item_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          ended_at?: string | null
+          ends_at: string
+          id?: string
+          planned_minutes?: number
+          started_at?: string
+          status?: string
+          task_id: string
+          today_item_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          ended_at?: string | null
+          ends_at?: string
+          id?: string
+          planned_minutes?: number
+          started_at?: string
+          status?: string
+          task_id?: string
+          today_item_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      today_day_state: {
+        Row: { created_at: string; day: string; picked_at: string | null; user_id: string }
+        Insert: { created_at?: string; day: string; picked_at?: string | null; user_id?: string }
+        Update: { created_at?: string; day?: string; picked_at?: string | null; user_id?: string }
+        Relationships: []
+      }
       today_days: {
         Row: { created_at: string; day: string; user_id: string }
         Insert: { created_at?: string; day: string; user_id: string }
@@ -643,6 +697,7 @@ export type Database = {
           created_at: string
           day: string
           dismissed_at: string | null
+          focused_at: string | null
           id: string
           rank: string
           routine_id: string | null
@@ -655,6 +710,7 @@ export type Database = {
           created_at?: string
           day: string
           dismissed_at?: string | null
+          focused_at?: string | null
           id?: string
           rank: string
           routine_id?: string | null
@@ -667,6 +723,7 @@ export type Database = {
           created_at?: string
           day?: string
           dismissed_at?: string | null
+          focused_at?: string | null
           id?: string
           rank?: string
           routine_id?: string | null
@@ -683,6 +740,7 @@ export type Database = {
           days: number
           id: string
           rank: string
+          section: string
           task_id: string | null
           text: string | null
           user_id: string
@@ -693,6 +751,7 @@ export type Database = {
           days?: number
           id?: string
           rank: string
+          section?: string
           task_id?: string | null
           text?: string | null
           user_id: string
@@ -703,6 +762,7 @@ export type Database = {
           days?: number
           id?: string
           rank?: string
+          section?: string
           task_id?: string | null
           text?: string | null
           user_id?: string
@@ -829,7 +889,7 @@ export type Database = {
       move_today_item: { Args: { p_item_id: string; p_rank: string }; Returns: undefined }
       rename_today_item: { Args: { p_item_id: string; p_text: string }; Returns: undefined }
       set_today_repeat: {
-        Args: { p_item_id: string; p_days: number }
+        Args: { p_item_id: string; p_days: number; p_section?: string | null }
         Returns: string | null
       }
       delete_today_item: { Args: { p_item_id: string }; Returns: undefined }
@@ -859,6 +919,51 @@ export type Database = {
         Returns: string
       }
       today_rank_at_bottom: { Args: { p_day: string }; Returns: string }
+      add_today_routine: {
+        Args: {
+          p_text: string
+          p_section: string
+          p_days?: number
+          p_day?: string | null
+          p_as_of?: string | null
+        }
+        Returns: string
+      }
+      set_today_routine_section: {
+        Args: { p_routine_id: string; p_section: string }
+        Returns: undefined
+      }
+      set_focus_picks: { Args: { p_day: string; p_item_ids: string[]; p_ranks?: string[] | null }; Returns: undefined }
+      start_focus_session: {
+        Args: { p_task_id: string; p_day: string; p_today_item_id?: string | null; p_minutes?: number | null }
+        Returns: Database['public']['Tables']['focus_sessions']['Row']
+      }
+      complete_focus_session: {
+        Args: { p_id: string }
+        Returns: Database['public']['Tables']['focus_sessions']['Row']
+      }
+      stop_focus_session: { Args: { p_id: string }; Returns: undefined }
+      list_focus_state: {
+        Args: { p_day: string; p_task_ids?: string[] }
+        Returns: {
+          task_id: string
+          today_count: number
+          total_count: number
+          running_id: string | null
+          running_started_at: string | null
+          running_ends_at: string | null
+          last_completed_at: string | null
+        }[]
+      }
+      planner_finish_stats: {
+        Args: { p_day: string }
+        Returns: {
+          sample_days: number
+          p25_done: number | null
+          median_done: number | null
+          p75_done: number | null
+        }[]
+      }
     }
     Enums: { [_ in never]: never }
     CompositeTypes: { [_ in never]: never }

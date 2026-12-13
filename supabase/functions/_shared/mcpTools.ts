@@ -109,6 +109,10 @@ export const MCP_TOOL_NAMES = [
   'list_today_suggestions',
   'dismiss_today_suggestion',
   'convert_today_item_to_task',
+  'set_today_picks',
+  'add_routine',
+  'list_routines',
+  'list_focus_sessions',
   'add_inbox_item',
   'list_goals',
   'create_goal',
@@ -167,7 +171,7 @@ export const toolDescriptions: Record<McpToolName, string> = {
   set_member_projects:
     'Replace one circle member\'s project allow-list. Only an owner or admin. user is a member id or display name. project_ids is the full list. An empty list removes the limit so they see the whole circle again. One or more ids limit them to actions in those projects, and to the projects themselves. Owners and admins still see everything even if they have rows. Agent members use the same rule. The person must already be in the circle.',
   list_today:
-    'List the signed-in person\'s private Today checklist for one date. Today is not a circle and is never shared. A task is on Today only when this person has a line for it on that date, not because of its due date. day is YYYY-MM-DD and defaults to the current UTC date. local_today is the person\'s local date and defaults to the UTC date; pass both to match the app. A day after local_today is a plan: it is not prepared, and routines due that weekday are included as previews (id starts with preview:). Today and earlier dates are prepared on the first read: routines are added at their saved ranks. Unticked lines from earlier days stay on those days. They are not moved here. Use list_open_past_today to see them. Lines taken off a day (Not today) stay off. Ticked lines stay on the day they were ticked. Repeating lines from a past day lapse and are not listed again. Lines are ordered by rank (higher first). repeat_days is a Sunday-based bitmask (bit 0 = Sunday) when the line will come back; otherwise null. checked_at is null when the line is unticked.',
+    'List the signed-in person\'s private Planner for one date. Today is not a circle and is never shared. A task is on a day only when this person has a line for it on that date, not because of its due date. day is YYYY-MM-DD and defaults to the current UTC date. local_today is the person\'s local date and defaults to the UTC date; pass both to match the app. Lines come back in the order the app shows them: the Morning routine (section morning), then the day\'s own lines, then the Evening routine (section evening). Within each part lines are ordered by rank (higher first). The day is one list: focus picks are not a separate section. section is set only on routine lines. focused is true on a line the person picked as one of the day\'s focus; there can be any number. picked is true once they have chosen their focus for the day. Routine lines lapse: a missed routine is not carried to the next day. A day after local_today is a plan: it is not prepared, and routines due that weekday are included as previews (id starts with preview:). Today and earlier dates are prepared on the first read: routines are added at their saved ranks. Unticked lines from earlier days stay on those days. Use list_open_past_today to see them. Lines taken off a day (Not today) stay off. Ticked lines stay on the day they were ticked. repeat_days is a Sunday-based bitmask (bit 0 = Sunday) when the line will come back; otherwise null. checked_at is null when the line is unticked.',
   add_today_item:
     'Append a line to the signed-in person\'s private Today list, or to tomorrow when day is the day after local_today. Pass text or task_id, not both. task_id must be a task they can see, and the same task cannot be added twice on the same day, including when a routine already shows it. A task that was taken off that day is put back instead of inserted twice. The line goes at the bottom. day defaults to the current UTC date. local_today is the person\'s local date and defaults to the UTC date. A day after local_today is stored as a plan and is not prepared, so today\'s unticked lines stay put. Today and earlier dates are prepared first.',
   dismiss_today_item:
@@ -186,6 +190,14 @@ export const toolDescriptions: Record<McpToolName, string> = {
     'Hide one suggestion for the rest of that local day. Does not change the action, its due date, or its status. Pass task_id from list_today_suggestions. Pass day (defaults to local_today) so a tomorrow suggestion is hidden only for tomorrow. Idempotent when that suggestion is already hidden. Does not offer a replacement.',
   convert_today_item_to_task:
     'Turn one plain Today line into an action. The app calls this Make it an action. Pass the line id and a circle (circle_id, circle_name, or personal: true). Creates a to-do in that circle, assigned to the caller, and links the existing line to it. The line keeps its day, its place, and whether it is ticked. Task lines and repeating lines are refused. Viewers cannot add an action. A title longer than 300 characters is refused.',
+  set_today_picks:
+    'Set the person\'s focus picks for local today or the next day: the lines they want to focus on. Only do this when the person asked you to: what matters most today is their decision, not yours. item_ids is the whole new set, any number of lines, and replaces any picks the day had. Pass an empty list to clear them. A line that was not already picked moves to the top of the day\'s open lines, in the order given; lines that stay picked keep their place. Each id must be a line from list_today on that day that is not a routine line and not taken off the day. Pass day (defaults to local_today) and local_today. Returns the picked lines in the day\'s order.',
+  add_routine:
+    'Add a routine to the person\'s Morning or Evening routine. section is morning or evening. days is an optional list of weekday names (mon, tuesday, Sat, and so on); leave it out for every day. The routine goes to the bottom of its section. If local today is already prepared and the routine falls on it, it also appears there now; otherwise it starts on its next day. Use it when the person asks for a new routine; a one-off line belongs in add_today_item. Text can be up to 4000 characters.',
+  list_routines:
+    'List the person\'s active routines: the lines that come back on their Planner on the days they repeat. Each has section (morning or evening), days as a Sunday-based bitmask (127 is every day) and as weekday names, and rank (higher first within a section). Ordered Morning first, then Evening.',
+  list_focus_sessions:
+    'Read focus time on actions. A focus session is a stretch of time the person spends on one action from their Planner (30 minutes unless they changed it in Account); each finished session is one circle in the app. For each action this returns today_count (sessions finished that local day), total_count (all time), last_completed_at, and running when a session is going right now, with its ends_at. Pass task_id for one action; otherwise every action on that day\'s lines is included, plus any running session. day defaults to local_today. This is read-only: there is no tool to start or stop a session, because a session is the person\'s own time.',
   add_inbox_item:
     'Drop a line into the signed-in person\'s private Inbox for them to triage later. This is the way for a connected tool to surface something without creating an action: the person decides whether to send it into Trove (turn it into an action in a circle) or dismiss it. Do not use this to do work or to complete anything — the Inbox is a capture surface, never a to-do list. text is the line (1 to 4000 characters), in the person\'s own terms. source is an optional short tag for where it came from (for example your tool or app name, up to 60 characters) and is shown next to the line. Returns the new line id. The Inbox is private and is never shared with a circle.',
   list_goals:
@@ -502,6 +514,31 @@ export type TodayEntry = {
   repeat_days: number | null;
   rank: string;
   checked_at: string | null;
+  /** morning or evening on routine lines; null on other lines. */
+  section: PlannerSection | null;
+  /** True when the person picked this line as one of the day's focus. */
+  focused: boolean;
+};
+
+export type PlannerSection = 'morning' | 'evening';
+
+export type RoutineEntry = {
+  id: string;
+  text: string | null;
+  task_id: string | null;
+  task_title: string | null;
+  section: PlannerSection;
+  days: number;
+  weekdays: string[];
+  rank: string;
+};
+
+export type FocusSessionEntry = {
+  task_id: string;
+  today_count: number;
+  total_count: number;
+  last_completed_at: string | null;
+  running: { id: string; started_at: string; ends_at: string } | null;
 };
 
 export interface TroveStore {
@@ -618,6 +655,31 @@ export interface TroveStore {
    * line to it. The line keeps its day, rank, and tick.
    */
   convertTodayItem(input: { itemId: string; circleId: string }): Promise<{ task: TaskRecord; item: TodayEntry }>;
+  /** Whether the day's focus has been chosen. */
+  dayPicked(day: string): Promise<boolean>;
+  /**
+   * Replace the day's focus picks. Lines not already picked move to the top of
+   * the day's open lines, in the order given. The database checks each line.
+   */
+  setTodayPicks(input: { day: string; itemIds: string[] }): Promise<void>;
+  /**
+   * Add an active routine at the bottom of its section. When day is prepared,
+   * on or before asOf, and on one of its weekdays, its line is added there too.
+   */
+  createRoutine(input: {
+    text: string;
+    section: PlannerSection;
+    days: number;
+    day: string;
+    asOf: string;
+  }): Promise<RoutineEntry>;
+  /** Active routines, Morning first, rank (higher first) within each. */
+  listRoutines(): Promise<RoutineEntry[]>;
+  /**
+   * Focus counts for these tasks on this day, and any running session. With
+   * taskIds null, every task on the day's lines.
+   */
+  listFocusSessions(input: { day: string; taskIds: string[] | null }): Promise<FocusSessionEntry[]>;
   /** Append a line to the caller's private Inbox. Returns the new line id. */
   addInboxItem(input: { text: string; source: string | null }): Promise<string>;
   /** Goals in one circle, or every goal the caller can see when circleId is omitted. */
@@ -1970,20 +2032,141 @@ function isPriority(value: string): value is Priority {
 
 const TODAY_TEXT_MAX = 4000;
 
+/**
+ * The Planner's own order: Morning routine, the day's own lines, then the
+ * Evening routine. Rank order holds within each part. Focus picks are marked
+ * lines inside the day, not a section of their own.
+ */
+export function plannerOrder(items: readonly TodayEntry[]): TodayEntry[] {
+  const morning: TodayEntry[] = [];
+  const day: TodayEntry[] = [];
+  const evening: TodayEntry[] = [];
+  for (const item of items) {
+    if (item.routine_id && item.section === 'evening') evening.push(item);
+    else if (item.routine_id) morning.push(item);
+    else day.push(item);
+  }
+  return [...morning, ...day, ...evening];
+}
+
 export async function listToday(
   store: TroveStore,
   input: { day?: string; local_today?: string },
-): Promise<ToolResult<{ day: string; items: TodayEntry[] }>> {
+): Promise<ToolResult<{ day: string; picked: boolean; items: TodayEntry[] }>> {
   const day = resolveTodayDay(input.day);
   if (typeof day !== 'string') return { ok: false, error: day.error };
   const asOf = resolveLocalToday(input.local_today);
   if (typeof asOf !== 'string') return { ok: false, error: asOf.error };
   try {
+    let items: TodayEntry[];
     if (day > asOf) {
-      return { ok: true, data: { day, items: await store.listTodayPlan(day) } };
+      items = await store.listTodayPlan(day);
+    } else {
+      await store.ensureToday(day);
+      items = await store.listToday(day);
     }
-    await store.ensureToday(day);
-    return { ok: true, data: { day, items: await store.listToday(day) } };
+    const picked = await store.dayPicked(day);
+    return { ok: true, data: { day, picked, items: plannerOrder(items) } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function setTodayPicks(
+  store: TroveStore,
+  input: { day?: string; local_today?: string; item_ids?: string[] },
+): Promise<ToolResult<{ day: string; picks: TodayEntry[] }>> {
+  const asOf = resolveLocalToday(input.local_today);
+  if (typeof asOf !== 'string') return { ok: false, error: asOf.error };
+  const day = input.day === undefined || input.day.trim() === '' ? asOf : resolveTodayDay(input.day);
+  if (typeof day !== 'string') return { ok: false, error: day.error };
+  if (day !== asOf && day !== shiftIsoDay(asOf, 1)) {
+    return { ok: false, error: 'Focus picks can be set for today or tomorrow.' };
+  }
+  if (!Array.isArray(input.item_ids)) return { ok: false, error: 'item_ids is required.' };
+  const itemIds = input.item_ids.map((id) => (typeof id === 'string' ? id.trim() : ''));
+  if (itemIds.some((id) => !id)) return { ok: false, error: 'Each item id must be a line id.' };
+  if (itemIds.some((id) => id.startsWith('preview:'))) {
+    return { ok: false, error: 'A routine preview cannot be a focus pick.' };
+  }
+  if (new Set(itemIds).size !== itemIds.length) return { ok: false, error: 'Each line can be picked once.' };
+  try {
+    if (day <= asOf) await store.ensureToday(day);
+    await store.setTodayPicks({ day, itemIds });
+    const items = day > asOf ? await store.listTodayPlan(day) : await store.listToday(day);
+    const picks = plannerOrder(items).filter((item) => item.focused);
+    return { ok: true, data: { day, picks } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+const WEEKDAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** Weekday names to a Sunday-based bitmask. Empty or missing means every day. */
+export function weekdaysToMask(days: readonly string[] | undefined): number | { error: string } {
+  if (!days || days.length === 0) return 127;
+  let mask = 0;
+  for (const raw of days) {
+    const key = String(raw).trim().toLowerCase().slice(0, 3);
+    const index = WEEKDAY_NAMES.indexOf(key as (typeof WEEKDAY_NAMES)[number]);
+    if (index < 0) return { error: `Unknown weekday: ${raw}. Use names like mon or Tuesday.` };
+    mask |= 1 << index;
+  }
+  return mask;
+}
+
+export function maskToWeekdays(mask: number): string[] {
+  return WEEKDAY_NAMES.filter((_, index) => (mask & (1 << index)) !== 0);
+}
+
+export async function addRoutine(
+  store: TroveStore,
+  input: { text?: string; section?: string; days?: string[]; local_today?: string },
+): Promise<ToolResult<{ routine: RoutineEntry }>> {
+  const text = input.text?.trim() ?? '';
+  if (!text) return { ok: false, error: 'text is required.' };
+  if ([...text].some((char) => char.charCodeAt(0) < 32)) {
+    return { ok: false, error: 'A line cannot include line breaks or control characters.' };
+  }
+  if (text.length > TODAY_TEXT_MAX) {
+    return { ok: false, error: `A line can be ${TODAY_TEXT_MAX} characters or fewer.` };
+  }
+  if (input.section !== 'morning' && input.section !== 'evening') {
+    return { ok: false, error: 'section must be morning or evening.' };
+  }
+  const days = weekdaysToMask(input.days);
+  if (typeof days !== 'number') return { ok: false, error: days.error };
+  const asOf = resolveLocalToday(input.local_today);
+  if (typeof asOf !== 'string') return { ok: false, error: asOf.error };
+  try {
+    const routine = await store.createRoutine({ text, section: input.section, days, day: asOf, asOf });
+    return { ok: true, data: { routine } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function listRoutines(store: TroveStore): Promise<ToolResult<{ routines: RoutineEntry[] }>> {
+  try {
+    return { ok: true, data: { routines: await store.listRoutines() } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function listFocusSessions(
+  store: TroveStore,
+  input: { day?: string; local_today?: string; task_id?: string },
+): Promise<ToolResult<{ day: string; sessions: FocusSessionEntry[] }>> {
+  const asOf = resolveLocalToday(input.local_today);
+  if (typeof asOf !== 'string') return { ok: false, error: asOf.error };
+  const day = input.day === undefined || input.day.trim() === '' ? asOf : resolveTodayDay(input.day);
+  if (typeof day !== 'string') return { ok: false, error: day.error };
+  const taskId = input.task_id?.trim() ?? '';
+  try {
+    const sessions = await store.listFocusSessions({ day, taskIds: taskId ? [taskId] : null });
+    return { ok: true, data: { day, sessions } };
   } catch (error) {
     return fail(error);
   }

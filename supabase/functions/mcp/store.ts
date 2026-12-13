@@ -3,7 +3,7 @@
 // security-definer RPC from migration 0011.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { generateKeyBetween } from 'npm:fractional-indexing@3.2.0';
+import { generateKeyBetween, generateNKeysBetween } from 'npm:fractional-indexing@3.2.0';
 
 import {
   canManage,
@@ -32,9 +32,13 @@ import {
   type ProjectPatch,
   type ProjectRecord,
   type ProjectWrite,
+  type FocusSessionEntry,
+  type PlannerSection,
+  type RoutineEntry,
   type TodayEntry,
   type TodaySuggestion,
   type TroveStore,
+  maskToWeekdays,
   weekdayOfDate,
   taskMediaPath,
 } from '../_shared/mcpTools.ts';
@@ -135,6 +139,11 @@ export async function supabaseStore(userId: string, accessToken: string): Promis
     listTodaySuggestions: (input) => listTodaySuggestions(db, input),
     dismissTodaySuggestion: (input) => dismissTodaySuggestion(db, input),
     convertTodayItem: (input) => convertTodayItem(db, input),
+    dayPicked: (day) => dayPicked(db, userId, day),
+    setTodayPicks: (input) => setTodayPicks(db, userId, input),
+    createRoutine: (input) => createRoutine(db, input),
+    listRoutines: () => listRoutines(db, userId),
+    listFocusSessions: (input) => listFocusSessions(db, userId, input),
     addInboxItem: (input) => addInboxItem(db, input),
     listGoals: (filter) => listGoals(db, filter),
     insertGoal: (input) => insertGoal(db, userId, input),
@@ -1059,7 +1068,9 @@ function rankForPriority(priority: Priority | null, groupRanks: string[]): strin
 }
 
 const TODAY_SELECT =
-  'id, day, text, task_id, routine_id, rank, checked_at, dismissed_at, task:tasks(id, title, space:spaces(id, name, color)), routine:today_routines(days, active)';
+  'id, day, text, task_id, routine_id, rank, checked_at, dismissed_at, focused_at, task:tasks(id, title, space:spaces(id, name, color)), routine:today_routines(days, active, section)';
+
+type RoutineJoin = { days: number; active: boolean; section: string | null };
 
 type TodayTaskJoin = {
   id: string;
@@ -1076,9 +1087,14 @@ type TodayRow = {
   rank: string;
   checked_at: string | null;
   dismissed_at: string | null;
+  focused_at: string | null;
   task: TodayTaskJoin | TodayTaskJoin[] | null;
-  routine: { days: number; active: boolean } | { days: number; active: boolean }[] | null;
+  routine: RoutineJoin | RoutineJoin[] | null;
 };
+
+function toSection(value: string | null | undefined): PlannerSection {
+  return value === 'evening' ? 'evening' : 'morning';
+}
 
 async function ensureToday(db: SupabaseClient, day: string): Promise<void> {
   const { error } = await db.rpc('ensure_today', { p_day: day });
@@ -1096,7 +1112,7 @@ async function listTodayPlan(db: SupabaseClient, userId: string, day: string): P
   const items = rows.filter((row) => row.dismissed_at == null).map(mapTodayRow);
   const routines = await db
     .from('today_routines')
-    .select('id, text, task_id, days, rank, active, task:tasks(id, title, space:spaces(id, name, color))')
+    .select('id, text, task_id, days, rank, active, section, task:tasks(id, title, space:spaces(id, name, color))')
     .eq('user_id', userId)
     .eq('active', true);
   throwIf(routines.error);
@@ -1300,6 +1316,7 @@ type RoutinePreviewRow = {
   task_id: string | null;
   days: number;
   rank: string;
+  section: string | null;
   task: TodayTaskJoin | TodayTaskJoin[] | null;
 };
 
@@ -1319,6 +1336,8 @@ function previewEntry(day: string, routine: RoutinePreviewRow): TodayEntry {
     repeat_days: routine.days,
     rank: routine.rank,
     checked_at: null,
+    section: toSection(routine.section),
+    focused: false,
   };
 }
 
@@ -1344,7 +1363,157 @@ function mapTodayRow(row: TodayRow): TodayEntry {
     repeat_days: routine?.active ? routine.days : null,
     rank: row.rank,
     checked_at: row.checked_at,
+    section: row.routine_id ? toSection(routine?.section) : null,
+    focused: Boolean(row.focused_at),
   };
+}
+
+async function dayPicked(db: SupabaseClient, userId: string, day: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('today_day_state')
+    .select('picked_at')
+    .eq('user_id', userId)
+    .eq('day', day)
+    .maybeSingle();
+  throwIf(error);
+  return Boolean((data as { picked_at: string | null } | null)?.picked_at);
+}
+
+/**
+ * Replace the day's picks. A line that was not already picked rises to the top
+ * of the day's open lines, in the order given, as it does in the app. Lines
+ * that stay picked keep their rank.
+ */
+async function setTodayPicks(
+  db: SupabaseClient,
+  userId: string,
+  input: { day: string; itemIds: string[] },
+): Promise<void> {
+  const { data, error } = await db
+    .from('today_items')
+    .select('id, rank, checked_at, focused_at')
+    .eq('user_id', userId)
+    .eq('day', input.day)
+    .is('routine_id', null)
+    .is('dismissed_at', null);
+  throwIf(error);
+  const rows = (data ?? []) as { id: string; rank: string; checked_at: string | null; focused_at: string | null }[];
+  const alreadyPicked = new Set(rows.filter((row) => row.focused_at).map((row) => row.id));
+  const rising = input.itemIds.filter((id) => !alreadyPicked.has(id));
+  let top: string | null = null;
+  for (const row of rows) {
+    if (row.checked_at !== null || rising.includes(row.id)) continue;
+    if (top === null || row.rank > top) top = row.rank;
+  }
+  // Ascending keys above the current top; the first new pick gets the highest.
+  const keys = rising.length > 0 ? generateNKeysBetween(top, null, rising.length).reverse() : [];
+  const rankOf = new Map(rising.map((id, index) => [id, keys[index]]));
+  const { error: pickError } = await db.rpc('set_focus_picks', {
+    p_day: input.day,
+    p_item_ids: input.itemIds,
+    p_ranks: input.itemIds.map((id) => rankOf.get(id) ?? ''),
+  });
+  throwIf(pickError);
+}
+
+const ROUTINE_SELECT = 'id, text, task_id, days, rank, section, task:tasks(title)';
+
+type RoutineRow = {
+  id: string;
+  text: string | null;
+  task_id: string | null;
+  days: number;
+  rank: string;
+  section: string | null;
+  task: { title: string } | { title: string }[] | null;
+};
+
+function mapRoutine(row: RoutineRow): RoutineEntry {
+  return {
+    id: row.id,
+    text: row.text,
+    task_id: row.task_id,
+    task_title: one(row.task)?.title ?? null,
+    section: toSection(row.section),
+    days: row.days,
+    weekdays: maskToWeekdays(row.days),
+    rank: row.rank,
+  };
+}
+
+async function createRoutine(
+  db: SupabaseClient,
+  input: { text: string; section: PlannerSection; days: number; day: string; asOf: string },
+): Promise<RoutineEntry> {
+  const { data, error } = await db.rpc('add_today_routine', {
+    p_text: input.text,
+    p_section: input.section,
+    p_days: input.days,
+    p_day: input.day,
+    p_as_of: input.asOf,
+  });
+  throwIf(error);
+  const { data: row, error: readError } = await db
+    .from('today_routines')
+    .select(ROUTINE_SELECT)
+    .eq('id', data as string)
+    .maybeSingle();
+  throwIf(readError);
+  if (!row) throw new TroveError('Routine not found');
+  return mapRoutine(row as RoutineRow);
+}
+
+async function listRoutines(db: SupabaseClient, userId: string): Promise<RoutineEntry[]> {
+  const { data, error } = await db
+    .from('today_routines')
+    .select(ROUTINE_SELECT)
+    .eq('user_id', userId)
+    .eq('active', true)
+    .order('rank', { ascending: false });
+  throwIf(error);
+  const routines = ((data ?? []) as RoutineRow[]).map(mapRoutine);
+  return [...routines.filter((r) => r.section === 'morning'), ...routines.filter((r) => r.section === 'evening')];
+}
+
+type FocusStateRow = {
+  task_id: string;
+  today_count: number;
+  total_count: number;
+  running_id: string | null;
+  running_started_at: string | null;
+  running_ends_at: string | null;
+  last_completed_at: string | null;
+};
+
+async function listFocusSessions(
+  db: SupabaseClient,
+  userId: string,
+  input: { day: string; taskIds: string[] | null },
+): Promise<FocusSessionEntry[]> {
+  let taskIds = input.taskIds;
+  if (!taskIds) {
+    const { data, error } = await db
+      .from('today_items')
+      .select('task_id')
+      .eq('user_id', userId)
+      .eq('day', input.day)
+      .is('dismissed_at', null)
+      .not('task_id', 'is', null);
+    throwIf(error);
+    taskIds = [...new Set(((data ?? []) as { task_id: string }[]).map((row) => row.task_id))];
+  }
+  const { data, error } = await db.rpc('list_focus_state', { p_day: input.day, p_task_ids: taskIds });
+  throwIf(error);
+  return ((data ?? []) as FocusStateRow[]).map((row) => ({
+    task_id: row.task_id,
+    today_count: Number(row.today_count),
+    total_count: Number(row.total_count),
+    last_completed_at: row.last_completed_at,
+    running:
+      row.running_id && row.running_started_at && row.running_ends_at
+        ? { id: row.running_id, started_at: row.running_started_at, ends_at: row.running_ends_at }
+        : null,
+  }));
 }
 
 function isRepeatUnit(value: string | null | undefined): value is RepeatUnit {

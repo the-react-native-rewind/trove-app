@@ -9,13 +9,21 @@ Trove is a shared task list. The React Native Rewind operates it.
 - Account email and a display name, so you can sign in and so other people in your circles can see who you are.
 - An optional profile photo.
 - Circles you create or join, and the tasks, notes, due dates, assignees, and photos or videos in those circles.
-- A private weekly plan that only you can see.
+- A private Planner that only you can see: the lines on each day, your morning and evening routines, Today's 3, and the focus sessions you run.
 
 Passwords are handled by Supabase Auth. Trove does not read your contacts, and it does not track you across other companies' apps or websites.
 
 ## How it is used
 
 The data is used to run the app: to show a circle its shared list, to show you the tasks assigned to you, and to let you delete your account. Dictation uses on-device speech recognition. The recording is not uploaded as audio. If a task title is polished by the optional enrich function, the text you typed is sent to that function. That function is off unless the project owner configures it.
+
+## Product analytics
+
+Trove sends product analytics events to PostHog so we can see which parts of the app help people and where onboarding loses them. An event names something you did, like "finished onboarding", "picked today's 3" or "finished a focus session", with counts and times, such as how many routines you added or the hour of day. Events are tied to your Trove account id, not your email or name. They never include what you typed: no task titles, line text, notes or names. There is no session recording and no automatic capture of what you type or tap. Analytics is off in development builds and when no PostHog key is configured.
+
+## Notifications
+
+When you start a focus session, Trove can schedule a notification on your device for the moment it ends. It asks for permission the first time. The notification is scheduled locally on your device; Trove does not send push notifications from a server.
 
 ## Who can see it
 

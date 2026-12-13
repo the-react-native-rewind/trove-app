@@ -183,7 +183,7 @@ Send the OAuth access token, or `Authorization: Bearer trove_…`. The public ho
 | `create_project` | Create a project in a circle you can edit. Name, optional colour, optional description. |
 | `update_project` | Rename a project, change its colour or description, or archive it. |
 | `set_member_projects` | Replace one member's project allow-list. An empty list restores the whole circle. Owners and admins only. |
-| `list_today` | The signed-in person's private Today list for one date. A task is here because of a plan line, not its due date. Today is prepared on first read. A later day is a plan and is not prepared. |
+| `list_today` | The signed-in person's private Planner for one date, in the app's order: Morning routine, the day's lines, Evening routine. Focus picks are marked `focused`. Returns `picked`. A task is here because of a plan line, not its due date. Today is prepared on first read. A later day is a plan and is not prepared. |
 | `add_today_item` | Append a private Today line, either text or a task they can see. Tomorrow is stored without preparing the day. |
 | `dismiss_today_item` | Take a line off its day. The task stays in its circle, with the same due date and status. A routine keeps repeating later. |
 | `restore_today_item` | Put a line back on the day it was taken off. |
@@ -193,6 +193,10 @@ Send the OAuth access token, or `Authorization: Bearer trove_…`. The public ho
 | `list_today_suggestions` | Up to three open Mine actions, in Mine's order, for today or tomorrow. Each day keeps its own frozen set. |
 | `dismiss_today_suggestion` | Hide one of those suggestions for the rest of that day. The action is unchanged. |
 | `convert_today_item_to_task` | Turn a plain Today line into an action in a circle. The line stays where it is. |
+| `set_today_picks` | Set the focus picks for today or tomorrow, any number. New picks rise to the top of the day. Only when the person asks. |
+| `add_routine` | Add a Morning or Evening routine, every day or on named weekdays. |
+| `list_routines` | Active routines with section, days and rank. |
+| `list_focus_sessions` | Read-only focus counts per action, and any running session. |
 | `list_goals` | Beta. The goals in one circle, open first. Each has `circle_id`, a written `outcome` or a `target_value` and `current_value`, `achieved_at`, and `project_ids`. Every member can read them. |
 | `create_goal` | Beta. Set a goal in a circle you can edit: a title plus exactly one result (an `outcome`, or a `target_value` with optional unit and format). Optional `project_ids` from the same circle. No due date by design. |
 | `update_goal` | Beta. Edit a goal, move its number along, mark it reached (`reached`), move it to another circle (`circle_id`), or replace its linked projects. Viewers cannot. |
@@ -226,6 +230,24 @@ The first request for today, or any earlier date, prepares it. Routines are inse
 `check_today_item` ticks a line on its current day. `complete_task` defaults to true, so a linked task is marked done. Pass `complete_task: false` to tick the line and leave the task in progress. The due date stays.
 
 `list_today_suggestions` offers at most three open actions assigned to the person. They are the top of that person's Mine list, in Mine's own order: rank first, then due date. Nothing is scored ahead of that. Pass `day` as `YYYY-MM-DD`; it defaults to `local_today`. Today and the next day each store their own set. Tomorrow skips actions already on today or tomorrow, including a routine that would show there. Yesterday, and any later day, return nothing. The first non-empty set for a day stays frozen: adding one with `add_today_item`, or hiding it with `dismiss_today_suggestion` for that same `day`, does not pull in a replacement. `dismiss_today_suggestion` takes an optional `day` (default today) so hiding one on tomorrow leaves today's set alone. The first call for today prepares that day, the same way `list_today` does. Tomorrow is not prepared. It is safe to retry but it is not a pure read.
+
+### Planner shape
+
+The app calls Today the Planner. `list_today` returns its lines in the order the app shows them:
+
+1. The Morning routine: routine lines with `section: "morning"`.
+2. The day: every one-off line, in one list.
+3. The Evening routine: routine lines with `section: "evening"`.
+
+Rank order (higher first) holds within each part. `section` is null on one-off lines. The day is one list on purpose: a focus pick is a line with `focused: true`, not a section of its own, and there is no limit on how many. `picked` at the top level is true once the person has chosen their focus for that day.
+
+`set_today_picks` replaces the picks for today or tomorrow with `item_ids`, any number. A line that was not already picked moves to the top of the day's open lines, in the order given; lines that stay picked keep their place. An empty list clears them. A routine line, a preview, or a line taken off the day is refused. Picking is the person's decision: call it only when they ask you to.
+
+`add_routine` adds a routine at the bottom of its section. `days` is a list of weekday names; leave it out for every day. If today is already prepared and the routine falls on it, the line appears today straight away. `list_routines` lists active routines, Morning first.
+
+A focus session is a stretch of time on one action, 30 minutes unless the person changed it in Account; each finished session is a circle in the app. `list_focus_sessions` returns `today_count`, `total_count`, `last_completed_at`, and `running` (with `ends_at`) per action. There is no tool to start or stop a session: focus time is the person's own.
+
+`add_today_item` still appends to the bottom, so a new line lands in the rest of the day. `check_today_item` is unchanged.
 
 `convert_today_item_to_task` is Make it an action. Pass a plain line id and one circle (`circle_id`, `circle_name`, or `personal: true`). It creates a to-do in that circle, assigned to the caller, and links the existing line. The line keeps its day, its place, and its tick. A line that is already an action, or a repeating line, is refused. A viewer of the circle cannot do this.
 
