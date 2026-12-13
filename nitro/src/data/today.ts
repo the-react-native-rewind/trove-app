@@ -619,6 +619,8 @@ export type TodayTaskDraft = {
   title: string;
   spaceName: string;
   spaceColor: string;
+  /** Where it lands in the day. Leave out for the bottom. */
+  rank?: string;
 };
 
 export type TodayCheck = {
@@ -697,6 +699,14 @@ export function useAddTodayTask(day: string) {
         p_as_of: asOf,
       });
       if (error) throw error;
+      // As with a written line: filed at the bottom, then moved into place.
+      if (data && input.rank) {
+        const { error: moveError } = await supabase.rpc('move_today_item', {
+          p_item_id: data,
+          p_rank: input.rank,
+        });
+        if (moveError) console.warn('today: could not place the new action', moveError);
+      }
       return data;
     },
     onMutate: async (input) => {
@@ -711,7 +721,7 @@ export function useAddTodayTask(day: string) {
       const snapshot = await beginTodayEdit(qc, userId, () => {
         const current = qc.getQueryData<TodayLine[]>(dayQueryKey(userId, day, asOf)) ?? [];
         placeOptimisticLine(qc, userId, day, asOf, {
-          ...blankLine(day, tempId, bottomTodayRank(current), new Date().toISOString()),
+          ...blankLine(day, tempId, input.rank ?? bottomTodayRank(current), new Date().toISOString()),
           taskId: input.taskId,
           taskTitle: input.title,
           spaceId: null,

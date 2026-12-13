@@ -1,7 +1,11 @@
 // One line of the day. Split out of src/components/TodayView.tsx; see
 // ../TodayView.tsx for what the port changed (reordering, swipe actions).
+//
+// Planner: a focus pick is a mark on the line, a green edge down its left
+// side, with its focus circles (`below`) under the title.
 
 import { View } from 'nitro-ui-renderer'
+import type { ReactNode } from 'react'
 
 import { canMakeTodayAction, type TodayLine } from '@/lib/today'
 import { colors, spacing } from '@/theme/tokens'
@@ -25,6 +29,8 @@ export function TodayLineRow({
   onOpenMenu,
   onBringToday,
   onMakeAction,
+  focused,
+  below,
 }: {
   line: TodayLine
   title: string
@@ -38,9 +44,20 @@ export function TodayLineRow({
   onOpenMenu: () => void
   onBringToday: () => void
   onMakeAction: () => void
+  /** One of the day's focus picks. */
+  focused?: boolean
+  /** Under the title: focus circles and the session control. */
+  below?: ReactNode
 }) {
   return (
     <View style={{ background: colors.paper }}>
+      {focused ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', left: 0, top: 6, bottom: 6, width: 3 }}
+          style={{ background: checked ? colors.inkFaint : colors.brand, cornerRadius: 2 }}
+        />
+      ) : null}
       <View layout={rowLayout}>
         <Pressable onPress={onToggle} disabled={planningTomorrow} layout={slotLayout}>
           <Icon
@@ -51,7 +68,8 @@ export function TodayLineRow({
         </Pressable>
         {/* Holding the line opens its menu, which is also where everything the
             Expo app put behind a swipe lives. */}
-        <Pressable onPress={onOpen} onLongPress={onOpenMenu} layout={{ flex: 1, paddingVertical: spacing.sm, gap: 2 }}>
+        <View layout={{ flex: 1, paddingVertical: below ? spacing.xs : 0 }}>
+        <Pressable onPress={onOpen} onLongPress={onOpenMenu} layout={{ paddingVertical: spacing.sm, gap: 2 }}>
           <Text variant="body" color={checked ? colors.inkFaint : colors.ink} numberOfLines={2}>
             {title}
           </Text>
@@ -62,6 +80,8 @@ export function TodayLineRow({
             </View>
           ) : null}
         </Pressable>
+        {below}
+        </View>
         {canMakeTodayAction(line) ? (
           <Pressable
             onPress={onMakeAction}

@@ -11,7 +11,9 @@ import { useState } from 'react'
 
 import { billingAvailable, openManageSubscriptions, PRO_TRIAL_DAYS, usePro } from '@/data/pro'
 import { pickAvatarImage, useProfile, useUpdateProfile, useUploadAvatar } from '@/data/profile'
+import { EveningStartStepper, Stepper } from '@/features/planner/Stepper'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
+import { cleanFocusMinutes, FOCUS_MINUTES_MAX, FOCUS_MINUTES_MIN, FOCUS_MINUTES_STEP } from '@/lib/focus'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
@@ -29,6 +31,7 @@ export function Account() {
   const nav = useNav()
   const { session, signOut } = useAuth()
   const { data: profile } = useProfile()
+  const focusMinutes = cleanFocusMinutes(profile?.focus_minutes)
   const updateProfile = useUpdateProfile()
   const uploadAvatar = useUploadAvatar()
   const { isPro } = usePro()
@@ -162,6 +165,37 @@ export function Account() {
             onPress={() => nav.push('Paywall')}
           />
         )}
+      </View>
+
+      <View layout={{ marginTop: spacing.xl, gap: spacing.md }}>
+        <Text variant="sectionHeading">Planner</Text>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View layout={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyMedium">Evening routine starts at</Text>
+            <Text variant="meta" color={colors.inkFaint}>
+              Your evening routine opens on Today from this time.
+            </Text>
+          </View>
+          <EveningStartStepper
+            value={profile?.evening_starts_at}
+            onChange={(next) => updateProfile.mutate({ evening_starts_at: next })}
+          />
+        </View>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View layout={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyMedium">Focus session length</Text>
+            <Text variant="meta" color={colors.inkFaint}>
+              One circle is one finished session. A session already running keeps its length.
+            </Text>
+          </View>
+          <Stepper
+            label={`${focusMinutes} min`}
+            canLess={focusMinutes > FOCUS_MINUTES_MIN}
+            canMore={focusMinutes < FOCUS_MINUTES_MAX}
+            onLess={() => updateProfile.mutate({ focus_minutes: focusMinutes - FOCUS_MINUTES_STEP })}
+            onMore={() => updateProfile.mutate({ focus_minutes: focusMinutes + FOCUS_MINUTES_STEP })}
+          />
+        </View>
       </View>
 
       <View layout={{ marginTop: spacing.xl, gap: spacing.md }}>

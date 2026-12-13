@@ -23,6 +23,19 @@
 //   recognizer would compete with scrolling; the chevrons do the same job.
 // - The edit sheet saves with its Save button: inputs have no submit event.
 //
+// The Planner ("build your best day"), on the one-list model agreed for Trove:
+// - One list for the day. Morning and Evening routines sit at its edges under
+//   folding headers; everything else is the day's own run of lines. There is
+//   no "Today's 3" or "Rest of the day" section.
+// - A focus pick is a mark on a line (a green edge and focus circles), as many
+//   as you like. Picking lifts a line to the top of the open lines once; after
+//   that it drags anywhere. Un-picking leaves it where it is.
+// - Each of Morning, the day and Evening is its own DragList, so a drag stays
+//   inside its section.
+// - There is no floating + any more. The add row under the day offers actions
+//   you already have as you type, so you pull one in or write a new line where
+//   you are. "Suggested from Mine" stays.
+//
 // Dropped: the wide (tablet and desktop) layout and everything web-only (hover
 // menu, right-click menu, the focused row and its Delete key); row entering
 // and layout animations; the letter-by-letter date title; the animated fill
@@ -31,22 +44,24 @@
 // over; dismissing the keyboard by dragging the list; accessibility props.
 
 import {
-  Keyboard,
   useKeyboardInset,
   useSafeAreaInsets,
   View,
   type LinearGradientBackground,
 } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { FREE_TODAY_ITEMS, usePro } from '@/data/pro'
+import { useProfile } from '@/data/profile'
 import { useSpaces } from '@/data/spaces'
 import {
   forceTodayFresh,
+  useAddTodayRoutine,
   useAddTodayTask,
   useAddTodayText,
   useCheckTodayItem,
   useConvertTodayItem,
+  useDayState,
   useDeleteTodayItem,
   useDismissTodayItem,
   useDismissTodaySuggestion,
@@ -54,8 +69,11 @@ import {
   useMoveTodayItemToDay,
   useOpenTaskChoices,
   usePlaceTodayRoutine,
+  usePlannerFinishStats,
   useRenameTodayItem,
   useRestoreTodayItem,
+  useSetFocusPicks,
+  useSetRoutineSection,
   useSetTodayRepeat,
   useSkipTodayRoutine,
   useTodayList,
@@ -65,11 +83,26 @@ import {
   useYesterdayList,
   type TodaySuggestion,
 } from '@/data/today'
+import { useFocusSession } from '@/hooks/useFocusSession'
+import { useFoldOverrides } from '@/hooks/usePlannerDeviceState'
+import { track } from '@/lib/analytics'
 import { celebrate } from '@/lib/celebrate'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { formatDayLabel } from '@/lib/format'
-import { hapticLight, hapticMedium, hapticSuccess } from '@/lib/haptics'
+import { hapticLight, hapticMedium, hapticSelection, hapticSuccess } from '@/lib/haptics'
+import { breakBannerText, breakSuggestion, canFocus, circleRow, showsCircles } from '@/lib/focus'
 import { useMomentumChime } from '@/lib/momentumSound'
+import {
+  buildPlannerRows,
+  defaultRepeatSection,
+  foldState,
+  guardrail,
+  linesTowardCap,
+  plannedLines,
+  risingRanks,
+  togglePick,
+  type PlannerRow,
+} from '@/lib/planner'
 import { rankAfterDrop } from '@/lib/rank'
 import {
   EVERY_DAY,
@@ -88,10 +121,12 @@ import {
   todayLineTitle,
   weekdayIndex,
   withLinePatch,
+  type PlannerSection,
   type TodayLine,
 } from '@/lib/today'
 import { canWrite } from '@/lib/types'
 import { useNav } from '@/nav/navigation'
+import { useAuth } from '@/providers/AuthProvider'
 import { useWindowSize } from '@/platform/window'
 import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
@@ -102,7 +137,6 @@ import { Icon } from '@/ui/Icon'
 import { AccentDot } from '@/ui/Indicators'
 import { Pressable } from '@/ui/Pressable'
 import { Scroll } from '@/ui/Scroll'
-import { floatingShadow } from '@/ui/shadows'
 import { Spinner } from '@/ui/Spinner'
 import { Text } from '@/ui/Text'
 import { showUndoToast, Toast } from '@/ui/toast'
@@ -110,6 +144,7 @@ import { showUndoToast, Toast } from '@/ui/toast'
 import { CollapsingScreenHeader, useCollapsingHeader } from './CollapsingHeader'
 import { InboxSection } from './InboxSection'
 import { InlineAddRow } from './InlineAddRow'
+import { BreakBanner, FocusRow, GuardrailRow, PickStepRow, SectionHeaderRow } from './planner/PlannerRows'
 import { DayHeader, DayProgress, useDayPan } from './today/DayHeader'
 import {
   choiceLayout,
@@ -127,13 +162,18 @@ const EMPTY_TODAY_LINES: TodayLine[] = []
 const MAX_FUTURE = 10 // how many days ahead you can plan
 const MAX_PAST = 365 // generous backward bound; empty days just read empty
 
-// Room under the last line so the floating + never sits on top of it.
-const LIST_BOTTOM_PAD = 110
+// Room under the last row.
+const LIST_BOTTOM_PAD = 48
+// How many of your open actions the add row offers as you type.
+const ADD_MATCHES = 4
 
 type DayScope = 'yesterday' | 'today' | 'tomorrow'
 
-/** Which sheet is showing. picker is what the composer's + button opens. */
-type SheetMode = 'menu' | 'edit' | 'repeat' | 'tick' | 'picker' | 'action'
+/** Which sheet is showing. pick chooses the day's focus. */
+type SheetMode = 'menu' | 'edit' | 'repeat' | 'tick' | 'pick' | 'action'
+
+/** Where an open add row is: between ticked and open lines, the end of the day, or a routine section. */
+type AddAt = 'between' | 'end' | PlannerSection
 
 /** A row moved from one place in the list to another, as a drag reported it. */
 type Reorder = { data: TodayLine[]; from: number; to: number }
@@ -190,11 +230,16 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const [repeatChoice, setRepeatChoice] = useState<RepeatChoice>('every')
   const [customDays, setCustomDays] = useState<number[]>([1, 2, 3, 4, 5])
   const [tickLine, setTickLine] = useState<TodayLine | null>(null)
-  const [taskSearch, setTaskSearch] = useState('')
   const [actionLine, setActionLine] = useState<TodayLine | null>(null)
   // Which add row is open, if any. Held here so it survives the row it sits
   // under changing as lines are ticked and added.
-  const [addingAt, setAddingAt] = useState<'between' | 'end' | null>(null)
+  const [addingAt, setAddingAt] = useState<AddAt | null>(null)
+  // What is typed in the open add row, for matching actions you already have.
+  const [addDraft, setAddDraft] = useState('')
+  const [addClear, setAddClear] = useState(0)
+  // The pick sheet's working set of picks.
+  const [pickDraft, setPickDraft] = useState<string[]>([])
+  const [repeatSection, setRepeatSection] = useState<PlannerSection>('morning')
   // The last line written at the +, so the next one goes under it, not above.
   const seamAnchor = useRef<string | null>(null)
   const todayQuery = useTodayList(today)
@@ -209,11 +254,22 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const addText = useAddTodayText(activeDay)
   const addTask = useAddTodayTask(activeDay)
   const { isPro } = usePro()
+  const { userId } = useAuth()
+  const { data: profile } = useProfile()
+  // Today and tomorrow have a Pick step; other days do not.
+  const pickable = dayOffset === 0 || dayOffset === 1
+  const dayState = useDayState(activeDay, pickable)
+  const setPicks = useSetFocusPicks()
+  const addRoutine = useAddTodayRoutine(activeDay)
+  const setRoutineSection = useSetRoutineSection()
+  const finishStats = usePlannerFinishStats(today, viewingToday)
+  const fold = useFoldOverrides(userId, activeDay)
 
   // Free Trove holds a capped number of things on a day. Adding past it opens
   // the Pro sheet and leaves the item unadded. Returns true when the cap bites.
+  // Routines do not count.
   function todayFull(): boolean {
-    if (isPro || lines.length < FREE_TODAY_ITEMS) return false
+    if (isPro || linesTowardCap(lines) < FREE_TODAY_ITEMS) return false
     const body = `Free Trove holds ${FREE_TODAY_ITEMS} things on a day. Keep going — as many as you like — with Trove Pro.`
     nav.push('ProSheet', { title: 'A full day', body })
     return true
@@ -231,21 +287,69 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const skipRoutine = useSkipTodayRoutine()
   const dismissSuggestion = useDismissTodaySuggestion(suggestionDay)
   const convertLine = useConvertTodayItem()
-  const pickerOpen = sheet === 'picker'
-  const taskChoices = useOpenTaskChoices(taskSearch, pickerOpen)
+  const searching = (addingAt === 'between' || addingAt === 'end') && addDraft.trim().length >= 2
+  const taskChoices = useOpenTaskChoices(addDraft.trim(), searching)
   const chime = useMomentumChime()
 
   const takenTaskIds = new Set(lines.flatMap((line) => (line.taskId ? [line.taskId] : [])))
-  const choices = (taskChoices.data ?? []).filter((choice) => !takenTaskIds.has(choice.id))
+  const matches = searching
+    ? (taskChoices.data ?? []).filter((choice) => !takenTaskIds.has(choice.id)).slice(0, ADD_MATCHES)
+    : []
+
+  const focus = useFocusSession({
+    day: activeDay,
+    isToday: viewingToday,
+    enabled: !viewingFuture,
+    lines,
+    onChime: () => chime.play(momentumCount(lines, today)),
+  })
+  const folded = foldState({
+    now: new Date(),
+    day: activeDay,
+    today,
+    lines,
+    focusStarted: focus.focusStartedToday,
+    eveningStartsAt: profile?.evening_starts_at,
+    override: fold.overrides,
+  })
+  const planned = plannedLines(lines).length
+  const guard = guardrail(planned, finishStats.data)
+  const showGuard = (viewingToday || viewingFuture) && guard.show
+  const plannerRows = useMemo(
+    () =>
+      buildPlannerRows({
+        lines,
+        picked: Boolean(dayState.data?.pickedAt),
+        folded: { morning: folded.morning, evening: folded.evening },
+        pickable,
+        guardrail: showGuard ? guard.text : null,
+        // Keeps the Morning header, with its + and the Pick step, on today and
+        // tomorrow even before there are morning routines.
+        morningGhost: true,
+      }),
+    [lines, dayState.data?.pickedAt, folded.morning, folded.evening, pickable, showGuard, guard.text],
+  )
+  const guardShownFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!showGuard || guardShownFor.current === activeDay) return
+    guardShownFor.current = activeDay
+    track('guardrail_shown', { planned, threshold: guard.threshold, personalised: guard.personalised })
+  }, [showGuard, activeDay, planned, guard.threshold, guard.personalised])
   const suggestions = viewingPast ? [] : (suggestionsQuery.data ?? [])
   const writableCircles = spaces.filter((space) => canWrite(space.role))
   const doneCount = useMemo(() => lines.filter((line) => line.checkedAt !== null).length, [lines])
-  // One list, top to bottom: ticked lines lead in the order they were ticked,
-  // then everything still open. Nothing marks a divide between them.
-  const ordered = useMemo(() => checkedFirst(lines), [lines])
+  // The day's own run, top to bottom: ticked lines lead in the order they were
+  // ticked, then everything still open. Routines sit in their sections.
+  const dayLines = useMemo(
+    () =>
+      plannerRows.flatMap((row) => (row.kind === 'line' && row.zone === 'day' ? [row.line] : [])),
+    [plannerRows],
+  )
+  const ordered = useMemo(() => checkedFirst(dayLines), [dayLines])
+  const dayDone = ordered.filter((line) => line.checkedAt !== null).length
   // The row the ticked run ends on, when there are open lines under it. A +
   // rides below it so you can write something without leaving the spot.
-  const betweenIndex = doneCount > 0 && doneCount < ordered.length ? doneCount - 1 : -1
+  const betweenIndex = dayDone > 0 && dayDone < ordered.length ? dayDone - 1 : -1
   const stepDay = useCallback((delta: number) => {
     setDayOffset((current) => {
       const next = Math.min(MAX_FUTURE, Math.max(-MAX_PAST, current + delta))
@@ -276,7 +380,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
    * the order it was typed in instead of stacking up backwards.
    */
   function rankAtSeam(): string | undefined {
-    const firstOpen = ordered[doneCount]
+    const firstOpen = ordered[dayDone]
     if (!firstOpen) return undefined
     const anchor = seamAnchor.current
     const anchoredAt = anchor === null ? -1 : ordered.findIndex((line) => line.rank === anchor)
@@ -286,9 +390,10 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     return rank
   }
 
-  function pickTask(choice: { id: string; title: string; spaceName: string; spaceColor: string }) {
-    setSheet(null)
-    setTaskSearch('')
+  /** An action you already have, pulled in from the add row where you are typing. */
+  function pickTask(choice: { id: string; title: string; spaceName: string; spaceColor: string }, rank?: string) {
+    setAddDraft('')
+    setAddClear((count) => count + 1)
     if (todayFull()) return
     hapticMedium()
     addTask.mutate(
@@ -297,9 +402,66 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         title: choice.title,
         spaceName: choice.spaceName,
         spaceColor: choice.spaceColor,
+        rank,
       },
       { onError: (error) => quietError('Couldn’t add that action', error) },
     )
+  }
+
+  /** A new routine, typed into the Morning or Evening section. */
+  function addRoutineLine(section: PlannerSection, text: string) {
+    hapticMedium()
+    addRoutine.mutate(
+      { text, section },
+      {
+        onSuccess: () => track('routine_created', { section, source: 'planner', days: 'every' }),
+        onError: (error) => quietError('Couldn’t add that routine', error),
+      },
+    )
+  }
+
+  function toggleFold(section: PlannerSection, isFolded: boolean) {
+    hapticLight()
+    fold.setOverride(section, isFolded ? 'open' : 'folded')
+    track('planner_section_toggled', { section, to: isFolded ? 'open' : 'folded' })
+  }
+
+  /** Lines that can be picked for focus on this day: the day's own, not routines or previews. */
+  const pickCandidates = useMemo(
+    () => ordered.filter((line) => !line.routineId && !line.virtual && !line.id.startsWith('pending')),
+    [ordered],
+  )
+  const currentPicks = useMemo(() => pickCandidates.filter((line) => line.focused).map((line) => line.id), [pickCandidates])
+
+  function savePicks(picks: string[]) {
+    const ranks = risingRanks(lines, picks)
+    setPicks.mutate(
+      { day: activeDay, picks, ranks },
+      {
+        onSuccess: () => track('picks_completed', { count: picks.length, day: viewingToday ? 'today' : 'tomorrow' }),
+        onError: (error) => quietError('Couldn’t save your focus', error),
+      },
+    )
+  }
+
+  function openPicks() {
+    hapticLight()
+    setPickDraft(currentPicks)
+    setSheet('pick')
+  }
+
+  function finishPicks() {
+    const picks = pickCandidates.filter((line) => pickDraft.includes(line.id)).map((line) => line.id)
+    closeSheet()
+    hapticSuccess()
+    savePicks(picks)
+  }
+
+  /** From the line's menu: pick it, or remove it from the day's focus. */
+  function toggleFocus(line: TodayLine) {
+    closeSheet()
+    hapticLight()
+    savePicks(togglePick(currentPicks, line.id))
   }
 
   function countAfter(line: TodayLine, checked: boolean): number {
@@ -350,6 +512,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     if (!line || !taskId) return
     closeSheet()
     const taskStatus = mode === 'done' ? 'done' : 'in_progress'
+    if (mode === 'done') void focus.abandonFor(taskId)
     if (viewingToday) {
       chime.play(countAfter(line, true))
     }
@@ -374,7 +537,8 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     if (!dropped) return
     const nextRank = rankAfterDrop(data[to - 1]?.rank, data[to + 1]?.rank)
     if (nextRank === dropped.rank) return
-    const next = data.map((line) => (line.id === dropped.id ? { ...line, rank: nextRank } : line))
+    // The mutation writes the whole day back to the cache, not just this section.
+    const next = lines.map((line) => (line.id === dropped.id ? { ...line, rank: nextRank } : line))
     const scope = scopeForOffset(dayOffset)
     const onError = (error: unknown) => quietError('Couldn’t reorder that line', error)
     if (dropped.virtual && dropped.routineId) {
@@ -396,6 +560,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       const todayIndex = weekdayIndex(line.day)
       setCustomDays(todayIndex === null ? [1, 2, 3, 4, 5] : [todayIndex])
     }
+    setRepeatSection(line.section ?? defaultRepeatSection(new Date()))
     setRepeatLine(line)
     setSheet('repeat')
   }
@@ -438,7 +603,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     const pending =
       line.virtual && line.routineId
         ? updateRoutine.mutateAsync({ id: line.routineId, days })
-        : setRepeat.mutateAsync({ id: line.id, days })
+        : setRepeat.mutateAsync({ id: line.id, days, section: line.routineActive ? undefined : repeatSection })
     void pending.catch((error) => quietError('Couldn’t save that repeat', error))
   }
 
@@ -581,16 +746,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     )
   }
 
-  /** The one thing the bottom bar still does: pull in an action you already have. */
-  function openAdd() {
-    hapticLight()
-    void Keyboard.dismiss().catch(() => {
-      // Nothing was focused.
-    })
-    setTaskSearch('')
-    setSheet('picker')
-  }
-
   function addSuggestion(item: TodaySuggestion) {
     hapticMedium()
     addTask.mutate(
@@ -631,8 +786,34 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     ]).finally(() => setRefreshing(false))
   }
 
-  // More than one open line, or there is nowhere to move one to.
-  const canReorder = ordered.length - doneCount > 1
+  function openMenu(line: TodayLine) {
+    hapticLight()
+    setMenuLine(line)
+    setSheet('menu')
+  }
+
+  /** The circles and the session control under an action, when it has any. */
+  function focusBelow(line: TodayLine) {
+    if (viewingFuture && !line.focused) return undefined
+    const state = line.taskId ? (focus.byTask.get(line.taskId) ?? null) : null
+    if (!showsCircles(line, state)) return undefined
+    const running = Boolean(focus.running && focus.running.taskId === line.taskId)
+    const row = circleRow(state, running)
+    return (
+      <FocusRow
+        filled={row.filled}
+        running={running}
+        remainingMs={focus.remaining}
+        lifetime={row.lifetime}
+        canStart={viewingToday && line.checkedAt === null && canFocus(line)}
+        onStart={() => {
+          hapticMedium()
+          void focus.startSession(line)
+        }}
+        onStop={() => void focus.stopSession()}
+      />
+    )
+  }
 
   function renderLine(line: TodayLine, handle: DragHandle | undefined) {
     return (
@@ -646,37 +827,136 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         handle={handle}
         onToggle={() => onToggle(line)}
         onOpen={() => openEditor(line)}
-        onOpenMenu={() => {
-          hapticLight()
-          setMenuLine(line)
-          setSheet('menu')
-        }}
+        onOpenMenu={() => openMenu(line)}
         onBringToday={() => bringToToday(line)}
         onMakeAction={() => openMakeAction(line)}
+        focused={Boolean(line.focused)}
+        below={focusBelow(line)}
       />
     )
   }
 
+  /** One routine section's lines, dragged among themselves only. */
+  function sectionList(sectionLines: TodayLine[]) {
+    return (
+      <DragList
+        items={sectionLines}
+        keyOf={(line) => line.id}
+        canDrag={() => sectionLines.length > 1}
+        renderRow={renderLine}
+        onReorder={reorder}
+      />
+    )
+  }
+
+  function routineAddRow(section: PlannerSection) {
+    if (addingAt !== section) return null
+    return (
+      <InlineAddRow
+        key={`add-${section}`}
+        placeholder={section === 'morning' ? 'Add to your morning' : 'Add to your evening'}
+        label={section === 'morning' ? 'Add to your morning' : 'Add to your evening'}
+        open
+        onOpenChange={(next) => setAddingAt(next ? section : null)}
+        onSubmit={(text) => addRoutineLine(section, text)}
+      />
+    )
+  }
+
+  /** Actions you already have that match what is being typed. Tap one to pull it in. */
+  function matchRows(rank: () => string | undefined) {
+    if (matches.length === 0) return null
+    return (
+      <View layout={{ paddingLeft: 52, paddingRight: spacing.md, paddingBottom: spacing.sm, gap: spacing.xs }}>
+        {matches.map((choice) => (
+          <Pressable
+            key={choice.id}
+            onPress={() => pickTask(choice, rank())}
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md }}
+            style={{ background: colors.surfaceAlt, cornerRadius: radii.button }}
+          >
+            <Icon name="add-circle-outline" size={16} color={colors.brand} />
+            <View layout={{ flex: 1, gap: 2 }}>
+              <Text variant="bodyMedium" numberOfLines={1}>
+                {choice.title}
+              </Text>
+              <CircleBadge name={choice.spaceName} color={choice.spaceColor} />
+            </View>
+          </Pressable>
+        ))}
+      </View>
+    )
+  }
+
+  const morningHeader = plannerRows.find(
+    (row): row is Extract<PlannerRow, { kind: 'header' }> => row.kind === 'header' && row.section === 'morning',
+  )
+  const eveningHeader = plannerRows.find(
+    (row): row is Extract<PlannerRow, { kind: 'header' }> => row.kind === 'header' && row.section === 'evening',
+  )
+  const pickStep = plannerRows.find((row): row is Extract<PlannerRow, { kind: 'pickStep' }> => row.kind === 'pickStep')
+  const morningLines = plannerRows.flatMap((row) => (row.kind === 'line' && row.zone === 'morning' ? [row.line] : []))
+  const eveningLines = plannerRows.flatMap((row) => (row.kind === 'line' && row.zone === 'evening' ? [row.line] : []))
+
   // Ticked lines lead and stay put. The + rides under the last of them as a
   // row of its own, and the open lines below it are the ones that drag.
-  const doneLines = ordered.slice(0, doneCount)
-  const openLines = ordered.slice(doneCount)
+  const doneLines = ordered.slice(0, dayDone)
+  const openLines = ordered.slice(dayDone)
+  const canReorder = openLines.length > 1
+  const breakState = focus.breakState
+  const breakLine = breakState && viewingToday ? breakSuggestion(lines, breakState.skip) : null
   const rows = (
     <>
+      {breakState && viewingToday ? (
+        <BreakBanner
+          text={breakBannerText(breakLine)}
+          canAct={breakLine !== null}
+          onAct={() => {
+            if (!breakLine) return
+            track('break_suggestion_acted', { kind: breakLine.taskId ? 'action' : 'quick' })
+            focus.setBreakState(null)
+            onToggle(breakLine)
+          }}
+          onNext={() => focus.setBreakState({ ...breakState, skip: breakState.skip + 1 })}
+          onDismiss={() => focus.setBreakState(null)}
+        />
+      ) : null}
+      {morningHeader ? (
+        <SectionHeaderRow
+          section="morning"
+          count={{ done: morningHeader.done, total: morningHeader.total }}
+          folded={morningHeader.folded}
+          needsPicks={morningHeader.needsPicks}
+          onToggle={() => toggleFold('morning', morningHeader.folded)}
+          onAdd={viewingPast ? undefined : () => setAddingAt('morning')}
+        />
+      ) : null}
+      {morningHeader && !morningHeader.folded ? (
+        <>
+          {sectionList(morningLines)}
+          {routineAddRow('morning')}
+          {pickStep ? <PickStepRow picked={pickStep.picked} done={pickStep.done} onPress={openPicks} /> : null}
+        </>
+      ) : null}
       {doneLines.map((line) => renderLine(line, undefined))}
       {betweenIndex >= 0 ? (
         <InlineAddRow
           key="add-between"
-          placeholder="Add a line"
+          placeholder="Add a line, or find an action"
           label="Add a line here"
           open={addingAt === 'between'}
           onOpenChange={(next) => {
             // Each visit to the + starts its own run.
             seamAnchor.current = null
+            setAddDraft('')
             setAddingAt(next ? 'between' : null)
           }}
+          onDraftChange={setAddDraft}
+          clearKey={addClear}
           onSubmit={(text) => addLine(text, rankAtSeam())}
-        />
+        >
+          {addingAt === 'between' ? matchRows(rankAtSeam) : null}
+        </InlineAddRow>
       ) : null}
       <DragList
         items={openLines}
@@ -685,9 +965,40 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         canDrag={() => canReorder}
         renderRow={renderLine}
         onReorder={({ data, from, to }) =>
-          reorder({ data: [...doneLines, ...data], from: from + doneCount, to: to + doneCount })
+          reorder({ data: [...doneLines, ...data], from: from + dayDone, to: to + dayDone })
         }
       />
+      <InlineAddRow
+        placeholder="Add a line, or find an action"
+        label="Add a line at the end"
+        open={addingAt === 'end'}
+        onOpenChange={(next) => {
+          setAddDraft('')
+          setAddingAt(next ? 'end' : null)
+        }}
+        onDraftChange={setAddDraft}
+        clearKey={addClear}
+        onSubmit={addLine}
+      >
+        {addingAt === 'end' ? matchRows(() => undefined) : null}
+      </InlineAddRow>
+      {showGuard ? <GuardrailRow text={guard.text} /> : null}
+      {eveningHeader ? (
+        <SectionHeaderRow
+          section="evening"
+          count={{ done: eveningHeader.done, total: eveningHeader.total }}
+          folded={eveningHeader.folded}
+          needsPicks={false}
+          onToggle={() => toggleFold('evening', eveningHeader.folded)}
+          onAdd={viewingPast ? undefined : () => setAddingAt('evening')}
+        />
+      ) : null}
+      {eveningHeader && !eveningHeader.folded ? (
+        <>
+          {sectionList(eveningLines)}
+          {routineAddRow('evening')}
+        </>
+      ) : null}
     </>
   )
 
@@ -713,7 +1024,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
               ? 'Write a line for that day. Routines that fall on it show here too.'
               : viewingPast
                 ? 'Lines you wrote that day show here. Tick one, or move it to today.'
-                : 'Tap the + below to write a line, or add an action you already have.'
+                : 'Write a line below, or start typing to find an action you already have.'
         }
       />
       {activeQuery.isError ? (
@@ -782,15 +1093,8 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
             contentLayout={{ paddingTop: collapse.contentOffset, paddingBottom: LIST_BOTTOM_PAD }}
           >
             {viewingToday ? <InboxSection /> : null}
-            {ordered.length === 0 && suggestions.length === 0 ? empty : null}
+            {lines.length === 0 && suggestions.length === 0 ? empty : null}
             {rows}
-            <InlineAddRow
-              placeholder="Add a line"
-              label="Add a line at the end"
-              open={addingAt === 'end'}
-              onOpenChange={(next) => setAddingAt(next ? 'end' : null)}
-              onSubmit={addLine}
-            />
             {suggestions.length === 0 ? null : (
               <SuggestionsSection items={suggestions} onAdd={addSuggestion} onDismiss={hideSuggestion} />
             )}
@@ -798,33 +1102,11 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         )}
       </View>
 
-      {/*
-        Lines are written inline, where you are looking, so nothing needs a bar
-        across the bottom. This floats over the day and only pulls in an action
-        that already exists.
-      */}
-      <Pressable
-        onPress={openAdd}
-        layout={{
-          position: 'absolute',
-          right: spacing.lg,
-          bottom: insets.bottom + spacing.lg,
-          width: 58,
-          height: 58,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        // Matches the circle on My Actions.
-        style={{ background: colors.brand, cornerRadius: 29, boxShadow: floatingShadow }}
-      >
-        <Icon name="add" size={30} color={colors.onBrand} />
-      </Pressable>
-
       <FadeSheet
         visible={sheet !== null}
         // Follows the sheet that is on screen, so it does not change (and
         // remount the content) while the picker is sliding away.
-        scroll={shown !== 'picker'}
+        scroll={shown !== 'pick'}
         onClose={() => closeSheet()}
         onClosed={() => {
           const next = afterClose.current
@@ -842,8 +1124,10 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                 ? 'Edit line'
                 : shown === 'repeat'
                   ? 'Repeat'
-                  : shown === 'picker'
-                    ? 'Add an action'
+                  : shown === 'pick'
+                    ? viewingToday
+                      ? 'Today’s focus'
+                      : 'Tomorrow’s focus'
                     : shown === 'action'
                       ? 'Make it an action'
                       : shown === 'tick' && tickLine
@@ -870,6 +1154,50 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                     const taskId = menuLine?.taskId
                     if (!taskId) return
                     closeSheet(() => nav.push('Task', { id: taskId }))
+                  }}
+                />
+              ) : null}
+              {pickable && menuLine && pickCandidates.some((line) => line.id === menuLine.id) ? (
+                <SheetAction
+                  label={menuLine.focused ? 'Remove from focus' : 'Pick for focus'}
+                  detail={
+                    menuLine.focused
+                      ? 'It stays where it is in the day.'
+                      : 'Marks it as one of the day’s focus and lifts it to the top.'
+                  }
+                  onPress={() => menuLine && toggleFocus(menuLine)}
+                />
+              ) : null}
+              {viewingToday && menuLine && canFocus(menuLine) && menuLine.checkedAt === null ? (
+                <SheetAction
+                  label={focus.running?.taskId === menuLine.taskId ? 'Stop the focus session' : 'Start a focus session'}
+                  detail={`One circle is one session of ${profile?.focus_minutes ?? 30} minutes. Change it in Account.`}
+                  onPress={() => {
+                    const line = menuLine
+                    if (!line) return
+                    closeSheet(() => {
+                      if (focus.running?.taskId === line.taskId) void focus.stopSession()
+                      else void focus.startSession(line)
+                    })
+                  }}
+                />
+              ) : null}
+              {menuLine?.routineId && menuLine.routineActive && !menuLine.routineId.startsWith('pending') ? (
+                <SheetAction
+                  label={menuLine.section === 'evening' ? 'Move to Morning routine' : 'Move to Evening routine'}
+                  detail="Every day it repeats, it sits in that section."
+                  onPress={() => {
+                    const line = menuLine
+                    if (!line?.routineId) return
+                    const section: PlannerSection = line.section === 'evening' ? 'morning' : 'evening'
+                    closeSheet()
+                    setRoutineSection.mutate(
+                      { routineId: line.routineId, section },
+                      {
+                        onSuccess: () => track('routine_section_changed', { to: section }),
+                        onError: (error) => quietError('Couldn’t move that routine', error),
+                      },
+                    )
                   }}
                 />
               ) : null}
@@ -966,6 +1294,33 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                 customDays={customDays}
                 onCustomDays={setCustomDays}
               />
+              {repeatLine && !repeatLine.routineActive ? (
+                <View layout={{ gap: spacing.sm }}>
+                  <Text variant="meta" color={colors.inkSoft}>
+                    Part of your
+                  </Text>
+                  <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                    {(['morning', 'evening'] as const).map((section) => (
+                      <Pressable
+                        key={section}
+                        onPress={() => {
+                          hapticLight()
+                          setRepeatSection(section)
+                        }}
+                        layout={{ flex: 1, alignItems: 'center', paddingVertical: spacing.sm }}
+                        style={{
+                          background: repeatSection === section ? colors.brand : colors.surfaceAlt,
+                          cornerRadius: radii.button,
+                        }}
+                      >
+                        <Text variant="bodyMedium" color={repeatSection === section ? colors.onBrand : colors.ink}>
+                          {section === 'morning' ? 'Morning routine' : 'Evening routine'}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
               {repeatLeaves ? (
                 <Text variant="meta" color={colors.inkSoft}>
                   This day isn’t included, so the line leaves today and comes back on the days you picked.
@@ -995,50 +1350,63 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
               <SheetAction label="Finished" detail="Mark the action done" quiet onPress={() => chooseTick('done')} />
             </>
           ) : null}
-          {shown === 'picker' ? (
+          {shown === 'pick' ? (
             <>
-              <SheetInput value={taskSearch} onChangeText={setTaskSearch} placeholder="Search your open actions" />
-              {taskChoices.isLoading ? (
-                <View layout={{ alignItems: 'center' }}>
-                  <Spinner color={colors.brand} />
-                </View>
-              ) : null}
-              {taskChoices.isError ? (
-                <Text variant="meta" color={colors.priorityHigh}>
-                  Couldn’t load actions. Try again.
-                </Text>
-              ) : null}
+              <Text variant="meta" color={colors.inkSoft}>
+                Mark what matters most. As many as you like. New picks move to the top of the day once; after that
+                they stay where you put them.
+              </Text>
               <View>
                 <Scroll
                   layout={{ flex: 0, flexShrink: 1, maxHeight: pickerListMax }}
                   contentLayout={{ gap: spacing.sm, paddingTop: spacing.xs, paddingBottom: spacing.sm }}
                 >
-                  {choices.map((choice) => (
-                    <Pressable
-                      key={choice.id}
-                      onPress={() => pickTask(choice)}
-                      layout={{ gap: spacing.xs, paddingVertical: spacing.md, paddingHorizontal: spacing.md }}
-                      style={{ background: colors.surfaceAlt, cornerRadius: radii.button }}
-                    >
-                      <Text variant="bodyMedium" color={colors.ink}>
-                        {choice.title}
-                      </Text>
-                      <CircleBadge name={choice.spaceName} color={choice.spaceColor} />
-                    </Pressable>
-                  ))}
-                  {!taskChoices.isLoading && choices.length === 0 ? (
+                  {pickCandidates
+                    .filter((line) => line.checkedAt === null)
+                    .map((line) => {
+                      const on = pickDraft.includes(line.id)
+                      return (
+                        <Pressable
+                          key={line.id}
+                          onPress={() => {
+                            hapticSelection()
+                            setPickDraft((current) => togglePick(current, line.id))
+                          }}
+                          layout={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: spacing.md,
+                            paddingVertical: spacing.md,
+                            paddingHorizontal: spacing.md,
+                          }}
+                          style={{ background: on ? colors.brandSoft : colors.surfaceAlt, cornerRadius: radii.button }}
+                        >
+                          <Icon name={on ? 'star' : 'star-outline'} size={20} color={on ? colors.brand : colors.inkFaint} />
+                          <View layout={{ flex: 1, gap: 2 }}>
+                            <Text variant="bodyMedium" numberOfLines={2}>
+                              {todayLineTitle(line)}
+                            </Text>
+                            {line.spaceName ? <CircleBadge name={line.spaceName} color={line.spaceColor} /> : null}
+                          </View>
+                        </Pressable>
+                      )
+                    })}
+                  {pickCandidates.every((line) => line.checkedAt !== null) ? (
                     <Text variant="meta" color={colors.inkSoft}>
-                      No open actions match.
+                      Nothing open on this day yet. Add a few lines, then pick.
                     </Text>
                   ) : null}
                 </Scroll>
-                {/* Rows ease out under the search box instead of stepping. */}
                 <View
                   isUserInteractionEnabled={false}
                   layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 12 }}
                   style={{ background: PICKER_FADE }}
                 />
               </View>
+              <SheetAction
+                label={pickDraft.length > 0 ? `Done · ${pickDraft.length} picked` : 'Done'}
+                onPress={finishPicks}
+              />
             </>
           ) : null}
           {shown === 'action' ? (

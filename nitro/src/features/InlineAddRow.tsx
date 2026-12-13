@@ -10,9 +10,14 @@
 //
 // Dropped: the accessibility label. `label` is still accepted so callers
 // keep the same props.
+//
+// Added for the Planner: the row reports its draft (`onDraftChange`) and shows
+// `children` under the box while open, so the day can offer actions you
+// already have that match what you are typing. `clearKey` empties the box when
+// one of those is taken instead.
 
 import { View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { hapticLight } from '@/lib/haptics'
 import { colors, spacing } from '@/theme/tokens'
@@ -42,6 +47,9 @@ export function InlineAddRow({
   open,
   onOpenChange,
   onSubmit,
+  onDraftChange,
+  clearKey,
+  children,
 }: {
   /** Shown in the open text box. */
   placeholder: string
@@ -55,8 +63,27 @@ export function InlineAddRow({
   open: boolean
   onOpenChange: (open: boolean) => void
   onSubmit: (text: string) => void
+  /** Called with the box's text as it changes. */
+  onDraftChange?: (text: string) => void
+  /** Change it to empty the box. */
+  clearKey?: number
+  /** Shown under the box while the row is open. */
+  children?: ReactNode
 }) {
-  const [draft, setDraft] = useState('')
+  const [draft, setDraftState] = useState('')
+  const report = useRef(onDraftChange)
+  report.current = onDraftChange
+  function setDraft(next: string) {
+    setDraftState(next)
+    report.current?.(next)
+  }
+  const lastClear = useRef(clearKey)
+  useEffect(() => {
+    if (clearKey === lastClear.current) return
+    lastClear.current = clearKey
+    setDraft('')
+    setCommits((count) => count + 1)
+  }, [clearKey])
   // Bumped on every commit. When a whole line arrives in one edit (a paste
   // ending in a newline) the draft is '' before and after, so nothing else
   // would re-render the input and let it clear the native field.
@@ -121,6 +148,7 @@ export function InlineAddRow({
           )}
         </Pressable>
       </View>
+      {children}
       <Divider />
     </View>
   )
