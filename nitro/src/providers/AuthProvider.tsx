@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
+import { daysSince, identify, resetAnalytics } from '@/lib/analytics';
 import { parseAuthCallback } from '@/lib/authLink';
 import { getInitialURL, onURL } from '@/platform/linking';
 import { supabase } from '@/lib/supabase';
@@ -68,6 +69,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Analytics knows the person only by their Supabase user id.
+  const analyticsUserId = session?.user.id ?? null;
+  const signedUpAt = session?.user.created_at ?? null;
+  useEffect(() => {
+    if (analyticsUserId) identify(analyticsUserId, { days_since_signup: daysSince(signedUpAt) });
+  }, [analyticsUserId, signedUpAt]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -76,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       recovery,
       clearRecovery: () => setRecovery(false),
       signOut: async () => {
+        resetAnalytics();
         setRecovery(false);
         await supabase.auth.signOut();
       },

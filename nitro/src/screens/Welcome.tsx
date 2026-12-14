@@ -1,5 +1,7 @@
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { useEffect } from 'react'
 
+import { track } from '@/lib/analytics'
 import { useNav } from '@/nav/navigation'
 import { colors, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
@@ -43,6 +45,9 @@ function LogoMark() {
  */
 export function Welcome() {
   const nav = useNav()
+  useEffect(() => {
+    track('onboarding_step_viewed', { step: 'welcome', step_index: 0 })
+  }, [])
   const insets = useSafeAreaInsets()
 
   return (
@@ -67,15 +72,16 @@ export function Welcome() {
           </Text>
         </View>
         <Text font="Fraunces_600SemiBold" size={36} lineHeight={43}>
-          Close the 47 tabs in your head.
+          Build your best day.
         </Text>
         <Text size={18} lineHeight={26} color={colors.inkSoft} layout={{ marginTop: spacing.lg }}>
-          List everything on your mind. Ten minutes from now it’s one list for today.
+          A morning that sets you up, the things that matter today, and an evening that lets you switch off.
+          Ready in three minutes.
         </Text>
       </View>
 
       <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
-        <Button label="Close my tabs" onPress={() => nav.push('OnboardingName')} />
+        <Button label="Build my day" onPress={() => nav.push('OnboardingName')} />
         <Text variant="meta" color={colors.inkFaint} center>
           Free to start.
         </Text>

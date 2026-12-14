@@ -12,7 +12,8 @@ import { useKeyboardInset, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
 import { useProfile, useUpdateProfile } from '@/data/profile'
-import { useOnboardingDraft } from '@/features/onboarding/draft'
+import { useOnboardingDraft, useStepViewed } from '@/features/onboarding/draft'
+import { track } from '@/lib/analytics'
 import { OnboardingScaffold } from '@/features/onboarding/OnboardingScaffold'
 import { hapticMedium } from '@/lib/haptics'
 import { supabase } from '@/lib/supabase'
@@ -30,6 +31,7 @@ export function OnboardingName() {
   const { data: profile } = useProfile()
   const updateProfile = useUpdateProfile()
   const draft = useOnboardingDraft()
+  useStepViewed('name')
 
   const [name, setName] = useState(draft.name || profile?.display_name || '')
   const [busy, setBusy] = useState(false)
@@ -55,6 +57,7 @@ export function OnboardingName() {
         if (signInError) throw signInError
       }
       draft.setName(trimmed)
+      track('onboarding_step_completed', { step: 'name', items_count: 1, chips_used: 0, skipped: false })
       nav.push('OnboardingMorningWhy')
     } catch {
       setError('Something went wrong starting you off. Please try again.')
