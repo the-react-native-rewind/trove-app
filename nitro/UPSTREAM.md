@@ -1,7 +1,8 @@
 # What porting Trove to NitroUI turned up
 
 A debrief from rewriting a shipping Expo app (27 routes, about 15,700 lines of
-UI) against NitroUI 0.2.1, between 2 and 7 December 2026. It is written so the
+UI) against NitroUI 0.2.1, between 2 and 7 December 2026, since upgraded to
+0.6.0 (section 0). It is written so the
 findings can become upstream issues, documentation fixes or pull requests.
 Nothing here has been filed.
 
@@ -11,6 +12,82 @@ How to read the evidence:
 - **Unverified** means the code typechecks and bundles but was never run.
 - **iOS** was built once Xcode 27.3 was installed, and run in the simulator
   signed out. Unless a line says iOS, it was seen on Android.
+
+## 0. Where this stands on 0.6.0
+
+The app moved from 0.2.1 to 0.6.0 on 11 December 2026. Sections 1 to 5 were
+written against 0.2.1 and are left as they were found, apart from the patch
+file names. This section says what the upgrade changed.
+
+The upgrade itself was small: every NitroUI package to 0.6.0, `nitro-links`
+added for `Linking`, `createListDataSource` replaced by `new ListDataSource`
+in six files, and both patches re-applied without edits. The native project
+revision did not change, so `nitro-ui upgrade` asked for nothing.
+
+Closed by the upgrade:
+
+- Scroll events. `ScrollView` and `List` take `onScroll` since 0.4.0. Today's
+  header collapses again (`src/features/CollapsingHeader.tsx`).
+- Bug 5, `clearTimeout(undefined)` throwing. Fixed in 0.3.0. The guards in
+  the kit are harmless and were left.
+
+Not closed. Each has an open or draft pull request upstream, matched by
+title on 11 December and not read in full:
+
+| Gap | Upstream |
+|---|---|
+| Nested taps both fire (Android) | #645 draft |
+| Touch location on tap and pan | #1108 |
+| Styled spans inside text | #634, #1034 drafts |
+| Controlled input, submit and focus events | #924 draft |
+| Secure entry | #953 |
+| Keyboard type | #905 |
+| Input colour and font | #1058 |
+| Auto-growing input | #1055 |
+| Selectable text | #687 draft |
+| `scrollTo` | #1064 |
+| Pull to refresh on `ScrollView` | #1308 |
+| Transparent modal | #875 |
+| Sheet options (not fit-content) | #976, #977 |
+| Header buttons | #1254 draft |
+| `onLayout` | #1330 draft |
+| AppState, alerts, clipboard, share | #987, #986, #1017, #1018 drafts |
+| Haptics | #1368 |
+| `crypto` random and UUID (no SHA-256) | #1041 |
+| Activity indicator, switch | #689 draft, #806 |
+| `.env` | #799, #801, #802, #1244 |
+| Accessibility props | #861, #862, #874, #877 |
+| Bug 3, last glyph on Android | #967, #923, #1383 |
+| Bug 16, iOS stack reset | #1301 |
+| Bug 18, Mac Catalyst | #1299 |
+
+Community packages listed on nitro.directory cover haptics, clipboard and
+share (`nitro-ui-haptics`, `nitro-ui-clipboard`, `nitro-ui-share`), video
+(`nitro-ui-video`) and SVG (`nitro-ui-svg`). `nitro-ui-image-picker` 0.1.0
+requires renderer 0.3.x and does not fit 0.6.0. None are used here; the
+modules in `Modules/` stay.
+
+Nothing upstream was found for: a `Pressable`, simultaneous recognizers on
+iOS (bug 15), swipe actions, drag to reorder, strikethrough and letter
+spacing, sections and sticky headers, a drawer, a `Modal`, incoming links
+(`nitro-links` only opens URLs; issue #902), entering and layout animations,
+an animation completion callback (issue #815), a standard `WebSocket`, a date
+picker, audio and speech.
+
+Three settings that new 0.6.0 apps get were considered. iOS now sets
+`CADisableMinimumFrameDurationOnPhone` for 120 Hz. The two Android ones,
+`android:enableOnBackInvokedCallback` (predictive back) and
+`android:windowSoftInputMode="adjustResize"`, were left off because they
+change back and keyboard behaviour and were not run on a device.
+
+After the bump the first Android build failed in `:runtime:compileDebugKotlin`
+with unresolved core classes such as `NitroActivityInitializer`. It was stale
+output from 0.2.1, the same fault as bug 6. Deleting
+`.nitro/android/runtime-build` and `android/app/build` fixed it.
+
+Built on 0.6.0: iOS simulator (Release, launched signed in), Mac Catalyst
+(Release) and Android (debug, arm64). Android and the Mac app were not run.
+Bugs 2, 4, 7 and 9 to 14 have not been retested on 0.6.0.
 
 ## 1. What worked
 
@@ -70,11 +147,13 @@ Ordered by how much work each gap caused.
 | Missing | Effect | What the port does |
 |---|---|---|
 | Nested or styled text spans | Inline bold, links mid-sentence, "name **note**" lines | Adjacent `Text` views in a row; markdown renders block-level only |
-| Strikethrough, letter spacing, italic | Completed titles, label styling | Dropped; completed titles are only muted |
+| Strikethrough | Completed titles | `Text` takes `strikethrough`; `Modules/ViewTraits` adds the line to the platform label after each render |
+| Letter spacing, italic | Label styling | Dropped |
 | Controlled `TextInput` (`value`) | Every form | `src/ui/Input.tsx` drives `setText`, tracking edits the parent has not rendered back yet |
-| Secure entry | Password fields | Masked in `onBeforeTextChange`, real text kept in JS |
-| Submit, focus and blur events | Save-on-blur, return-to-add | A visible Save button; return is detected as a newline in a one-line multiline input |
-| Keyboard type, auto-capitalise off, return-key type | Email and number fields | Emails are lowercased before use; no numeric keypad |
+| Secure entry | Password fields | iOS: `Modules/ViewTraits` sets the field secure, so password managers can fill it. Android: masked in `onBeforeTextChange`, real text kept in JS |
+| Submit event | Return-to-add | `Input` takes `onSubmitEditing` and `blurOnSubmit`; `Modules/ViewTraits` answers the return key on single-line fields |
+| Focus and blur events | Save-on-blur | A visible Save button |
+| Keyboard type, content type for autofill, capitalisation, return-key type | Email, password and number fields | `Input` takes the React Native props and `Modules/ViewTraits` applies them to the platform field |
 | Text colour, font and size on inputs | Inputs draw in the system font at 17pt | Accepted |
 | Auto-growing input | Notes fields | Fixed heights |
 | Selectable text | Server URL, tokens | A copy button only |
@@ -83,9 +162,10 @@ Ordered by how much work each gap caused.
 
 | Missing | Effect | What the port does |
 |---|---|---|
-| Scroll events | The collapsing header | A fixed header |
+| Scroll events | The collapsing header | In the renderer since 0.4.0 (`onScroll`) |
 | `scrollTo` | Follow-the-list while capturing | Dropped |
-| Pull to refresh on `ScrollView` | Today, task detail | A "Try again" button on the error state; lists that could move to `List` did |
+| Pull to refresh on `ScrollView` | Today, task detail | iOS: `Scroll` takes `onRefresh`; `Modules/ViewTraits` adds a `UIRefreshControl`. Android and Mac: none. `List` has `refreshControl` in 0.6.0 |
+| Keyboard dismissal by dragging | Any list holding a field | `Modules/ViewTraits` sets it; `Scroll` defaults to on-drag. `Keyboard.dismiss()` runs when a screen or sheet opens |
 | Horizontal `ScrollView` | Media strip, segmented tabs | Wrapping rows; one horizontal `List` for the board |
 | Sections, sticky headers, empty component on `List` | Grouped lists | Headings and empty states as their own row types |
 
@@ -112,7 +192,7 @@ Ordered by how much work each gap caused.
 
 ### Platform services
 
-All absent in 0.2.1 and all needed by Trove:
+All absent in 0.2.1 and all needed by Trove. `Modules/ViewTraits` and `Modules/Media` were written against 0.6.0 and have run on iOS builds only; their Kotlin compiles and is otherwise unverified.
 
 | Need | Status in this repo |
 |---|---|
@@ -124,9 +204,11 @@ All absent in 0.2.1 and all needed by Trove:
 | `crypto` | `Modules/Crypto` plus a global. Kotlin verified, Swift compiles; the app starts on iOS, which needs it |
 | Standard `WebSocket` | `src/platform/WebSocket.ts`. Constructs; never connected |
 | Activity indicator, switch, date picker | Drawn in `src/ui` |
-| Image picker and resize | Not built. Adding photos shows "not available yet" |
-| Video playback | Not built. Videos open in the system player |
-| Audio | Not built. The Today chime is silent |
+| Image picker and resize | `Modules/Media`: the system photo picker, returning a scaled JPEG or the video file |
+| File upload | `Modules/Media.upload` streams a file to Supabase storage |
+| Incoming links | The native projects catch them and `Modules/AppState` hands them to `src/platform/linking.ts` |
+| Video playback | `Modules/Media.playVideo`: full screen in `AVPlayerViewController`; Android hands it to the device's player |
+| Audio | `Modules/Media.playSound`: the Today chime, pitch following rate |
 | Speech recognition | Not built. Microphones are hidden |
 | In-app purchases | Not built. The paywall points to the iPhone app |
 | Accessibility props | None exist. Not shippable to a store as it stands |
@@ -204,7 +286,7 @@ Each was hit on Android with 0.2.1.
     that no longer exists. In Trove, onboarding's last step resets to Today:
     the button kept spinning and Today never appeared. Android commits each
     change synchronously, so it isn't affected. (iOS, verified.) Fixed in
-    `patches/nitro-ui-navigation@0.2.1.patch`: while the stack is on screen,
+    `patches/nitro-ui-navigation@0.6.0.patch`: while the stack is on screen,
     changes are collected and applied once, after the commit.
 17. **A sheet cannot fit its content.** `sheetAllowedDetents` accepts only
     fractions of the screen, so a sheet holding three rows still opens at
@@ -224,7 +306,7 @@ Each was hit on Android with 0.2.1.
     bundle from `Bundle.main.bundleURL`, and a Mac app keeps its resources
     in `Contents/Resources`. The bundle script already writes `main.hbc`
     there, so the app quits at launch with "Could not open main.hbc". (Mac
-    Catalyst, verified.) Fixed in `patches/nitro-ui-runtime@0.2.1.patch`,
+    Catalyst, verified.) Fixed in `patches/nitro-ui-runtime@0.6.0.patch`,
     which reads from `Bundle.main.resourceURL`. The open Mac Catalyst pull
     request (#1299) reads the same path; whether its Release build has the
     same fault was not run.
@@ -263,8 +345,8 @@ Ranked by how useful it is to someone else and how ready it is.
 | A `Pressable` built on recognizers, with nested-tap arbitration | `src/ui/Pressable.tsx` | A pattern every app will need; better fixed in the recognizers themselves |
 | A controlled input wrapper | `src/ui/Input.tsx` | Documents the race with fast typing |
 | Documentation: `tsconfig` paths, Supabase and TanStack Query setup, the Xcode 27 reason | Sections 1 and 4 | Ready to write up |
-| The navigation patch: batched iOS stack updates, sheet heights in points | `patches/nitro-ui-navigation@0.2.1.patch` | Bugs 16 and 17. Small; iOS verified, Android compiled only |
-| The runtime patch: load the bundle from the resources folder | `patches/nitro-ui-runtime@0.2.1.patch` | Bug 18. One line; Mac Catalyst verified, iOS unchanged |
+| The navigation patch: batched iOS stack updates, sheet heights in points | `patches/nitro-ui-navigation@0.6.0.patch` | Bugs 16 and 17. Small; iOS verified, Android compiled only |
+| The runtime patch: load the bundle from the resources folder | `patches/nitro-ui-runtime@0.6.0.patch` | Bug 18. One line; Mac Catalyst verified, iOS unchanged |
 | A drag-to-reorder column built on the pan recognizer | `src/ui/DragList.tsx` | iOS verified. Would be simpler with a touch location and a scroll offset |
 | Bug reports 1, 2, 4, 6, 7, 10 to 18 | Section 3 | Each needs a minimal reproduction outside Trove. 15 and 16 are the most likely to bite others |
 

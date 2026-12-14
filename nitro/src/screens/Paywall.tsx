@@ -4,8 +4,9 @@
 // - The Restore, Terms and Privacy links had an 8-point hit slop. NitroUI has
 //   none, so each link carries a little padding instead and the row's gap is
 //   folded into it.
-// - Billing is a stub in this build (`billingAvailable` is false), so the
-//   screen shows the "Get Trove Pro on iPhone" copy the Expo app shows on web.
+// - Billing goes through the app-local Billing module (RevenueCat). Where it
+//   is unavailable (Android, or a build without the RevenueCat key) the screen
+//   shows the "Get Trove Pro on iPhone" copy the Expo app shows on web.
 
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Crypto } from 'app-crypto';
 import { pickFromLibrary } from '@/platform/imagePicker';
+import { uploadFileToStorage } from '@/platform/media';
 import { alertDialog } from '@/lib/dialog';
 import { qk } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
@@ -96,11 +97,7 @@ async function uploadAvatar(userId: string, pickedUri: string): Promise<string> 
   const contentType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
   const path = `${userId}/${Crypto.randomUUID()}.${ext}`;
 
-  const arrayBuffer = await fetch(uri).then((r) => r.arrayBuffer());
-  const { error } = await supabase.storage
-    .from(AVATAR_BUCKET)
-    .upload(path, arrayBuffer, { contentType, upsert: true });
-  if (error) throw error;
+  await uploadFileToStorage({ bucket: AVATAR_BUCKET, path, fileUri: uri, contentType, upsert: true });
 
   return supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl;
 }

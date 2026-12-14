@@ -2,9 +2,8 @@
 //
 // Changed for NitroUI:
 // - The display name used to save when the field lost focus. NitroUI inputs
-//   report no blur or submit, so a "Save" action appears inside the field
-//   while the name differs from the saved one.
-// - Inputs cannot auto-capitalise words, so that prop is gone.
+//   report no blur, so a "Save" action appears inside the field while the
+//   name differs from the saved one. The return key saves too.
 
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
@@ -128,6 +127,12 @@ export function Account() {
         value={name}
         onChangeText={setName}
         placeholder="Your name"
+        autoCapitalize="words"
+        autoComplete="name"
+        returnKeyType="done"
+        onSubmitEditing={() => {
+          if (nameChanged) void onSaveName()
+        }}
         helper={saved ? 'Saved' : 'This is how your people see you.'}
         rightElement={
           nameChanged ? (

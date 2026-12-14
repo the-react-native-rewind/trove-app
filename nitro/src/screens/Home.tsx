@@ -3,15 +3,12 @@
 // The drawer. The Expo app used expo-router's Drawer navigator. NitroUI has
 // none, so the drawer is part of this screen: an Overlay holding a dimmed
 // backdrop and a 300-wide panel that slides in from the left, opened by the
-// menu button in each view's header.
+// menu button in each view's header. On wide windows (iPad, Mac) the circles
+// list is a permanent sidebar instead, with no drawer or menu button.
 //
 // Dropped:
 // - The edge swipe that opened the drawer. On Android a pan recognizer over a
 //   scroll view steals the scroll.
-// - The permanent sidebar, the wide header and the Kanban board, which only
-//   showed on wide screens. Phones always get the list, as before.
-// - The header hiding as the list scrolls. NitroUI lists report no scroll
-//   offset, so the header stays open above the list.
 // - `status=todo` on the new-action link. The TaskNew route has no such
 //   parameter and new actions start as to-do.
 // - Accessibility props and `hitSlop`.
@@ -22,7 +19,7 @@
 
 import {
   AnimationCurve,
-  createListDataSource,
+  ListDataSource,
   List,
   useSafeAreaInsets,
   View,
@@ -46,18 +43,20 @@ import {
   type ScheduledTaskDay,
 } from '@/data/today'
 import { CircleMenuSheet } from '@/features/CircleMenuSheet'
-import { CollapsingScreenHeader } from '@/features/CollapsingHeader'
+import { CollapsingScreenHeader, useCollapsingHeader } from '@/features/CollapsingHeader'
 import { GoalsView } from '@/features/GoalsView'
 import { MineMenuSheet } from '@/features/MineMenuSheet'
 import { ProjectFormSheet } from '@/features/ProjectFormSheet'
 import { ProjectsPane, type ProjectStat } from '@/features/ProjectsPane'
 import { planDayLabel, ScheduleDaySheet } from '@/features/ScheduleDaySheet'
+import { KanbanBoard } from '@/features/KanbanBoard'
 import { SelectionActionBar, SelectionHeader } from '@/features/SelectionChrome'
 import { SpacesDrawer } from '@/features/SpacesDrawer'
 import { SegmentTabs } from '@/features/StatusSegmented'
 import { TaskReorderList } from '@/features/TaskReorderList'
 import { TaskRow } from '@/features/TaskRow'
 import { TodayView } from '@/features/TodayView'
+import { useIsWide } from '@/hooks/useIsWide'
 import { taskMatchesAssigneeFilter, UNASSIGNED_FILTER } from '@/lib/assignees'
 import { sortTasksByRank, sortTasksByUrgency } from '@/lib/board'
 import { GOALS_VIEW_ID } from '@/lib/goals'
@@ -81,6 +80,7 @@ import { SelectionProvider, useSelection } from '@/providers/SelectionProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
 import { colors, radii, spacing } from '@/theme/tokens'
 import { afterAnimation, onNextFrame } from '@/ui/animation'
+import { Divider } from '@/ui/Divider'
 import { EmptyState } from '@/ui/EmptyState'
 import { Icon, type IconName } from '@/ui/Icon'
 import { AccentDot } from '@/ui/Indicators'
@@ -95,27 +95,49 @@ const EMPTY_COPY: Record<ListStatus, { title: string; body: string }> = {
   done: { title: 'Nothing done yet', body: 'Finished tasks land here. A good place to see what got carried.' },
 }
 
-/** The signed-in root: the main content, and the drawer that switches it. */
+/**
+ * The signed-in root: the main content, and the circles list that switches
+ * it. Phones get the list in a slide-over drawer; wide windows keep it open
+ * as a sidebar.
+ */
 export function Home() {
   const { selectedSpaceId } = useSelectedSpace()
+  const isWide = useIsWide()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const openDrawer = useCallback(() => setDrawerOpen(true), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  // A window widened with the drawer open shows the sidebar instead.
+  if (isWide && drawerOpen) setDrawerOpen(false)
   useAndroidBack(drawerOpen, closeDrawer)
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: colors.paper }}>
-      {selectedSpaceId === TODAY_VIEW_ID ? (
-        <TodayView onOpenDrawer={openDrawer} />
-      ) : selectedSpaceId === GOALS_VIEW_ID ? (
-        <GoalsView onOpenDrawer={openDrawer} />
-      ) : (
-        <SelectionProvider key={selectedSpaceId}>
-          <SpaceBoard onOpenDrawer={openDrawer} />
-        </SelectionProvider>
-      )}
+    <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.paper }}>
+      {isWide ? <Sidebar /> : null}
+      <View layout={{ flex: 1 }}>
+        {selectedSpaceId === TODAY_VIEW_ID ? (
+          <TodayView onOpenDrawer={openDrawer} />
+        ) : selectedSpaceId === GOALS_VIEW_ID ? (
+          <GoalsView onOpenDrawer={openDrawer} />
+        ) : (
+          <SelectionProvider key={selectedSpaceId}>
+            <SpaceBoard onOpenDrawer={openDrawer} />
+          </SelectionProvider>
+        )}
+      </View>
       <Drawer open={drawerOpen} onClose={closeDrawer} />
     </View>
+  )
+}
+
+function noop() {}
+
+/** The permanent circles sidebar on wide windows, with a hairline on its right edge. */
+function Sidebar() {
+  return (
+    <>
+      <SpacesDrawer onClose={noop} />
+      <Divider vertical />
+    </>
   )
 }
 
@@ -310,6 +332,8 @@ const fabLayout = {
 function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
+  const isWide = useIsWide()
+  const collapse = useCollapsingHeader(insets.top, 112)
   const { selectedSpaceId } = useSelectedSpace()
   const { data: spaces = NO_SPACES } = useSpaces()
 
@@ -321,7 +345,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   // Reorder follows the same owner/admin check as circle settings and invites.
   // The personal circle is a real space, so its owner still gets the button.
   const canReorderTask = (spaceId: string) => canManage(spaces.find((s) => s.id === spaceId)?.role)
-  const canReorderList = !isMine && canReorderTask(selectedSpaceId)
+  const canReorderList = !isWide && !isMine && canReorderTask(selectedSpaceId)
 
   const { data: tasks = NO_TASKS, isLoading, isError, refetch, isRefetching } = useTasks(selectedSpaceId)
   const { data: roster = NO_ROSTER } = useRoster(isMine ? MINE_VIEW_ID : selectedSpaceId)
@@ -404,7 +428,10 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     }
     return map
   }, [tasks])
-  const selectableIds = items.filter((task) => canWriteTask(task.space_id)).map((task) => task.id)
+  // The wide board shows done tasks too, so Select all reaches them.
+  const selectableIds = (isWide && isMine ? visibleTasks : items)
+    .filter((task) => canWriteTask(task.space_id))
+    .map((task) => task.id)
 
   function openCreate() {
     hapticLight()
@@ -495,7 +522,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
 
   const source = useMemo(
     () =>
-      createListDataSource<BoardRows>({
+      new ListDataSource<BoardRows>({
         isContentEqualByType: {
           task: ({ data: a }, { data: b }) =>
             a.task === b.task &&
@@ -546,7 +573,14 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
 
   // Stable, so the native refresh control is not reconfigured on every render.
   const onRefresh = useCallback(() => void refetch(), [refetch])
-  const refreshControl = { refreshing: isRefetching, onRefresh, tintColor: colors.brand }
+  // The phone header floats over the list and hides on the way down.
+  const collapsible = !selection.active && !isWide
+  const refreshOffset = collapsible ? collapse.contentOffset : undefined
+  const refreshControl = { refreshing: isRefetching, onRefresh, tintColor: colors.brand, progressViewOffset: refreshOffset }
+  const listPadding = collapsible ? { ...LIST_PADDING, top: collapse.contentOffset + spacing.sm } : LIST_PADDING
+  const reorderPadding = collapsible
+    ? { ...REORDER_PADDING, top: collapse.contentOffset + REORDER_PADDING.top }
+    : REORDER_PADDING
   const onRefreshProjects = useCallback(() => void refetchProjects(), [refetchProjects])
 
   const headerBody = (
@@ -558,11 +592,16 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
           paddingHorizontal: spacing.lg,
           paddingVertical: spacing.sm,
           gap: spacing.sm,
+          // Match the Kanban board's horizontal padding so the title and
+          // actions line up with the first and last columns.
+          ...(isWide ? { paddingHorizontal: spacing.xl, paddingTop: spacing.lg } : null),
         }}
       >
-        <Pressable onPress={onOpenDrawer} layout={iconButton}>
-          <Icon name="menu" size={26} color={colors.ink} />
-        </Pressable>
+        {!isWide ? (
+          <Pressable onPress={onOpenDrawer} layout={iconButton}>
+            <Icon name="menu" size={26} color={colors.ink} />
+          </Pressable>
+        ) : null}
 
         <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           {!isMine && currentSpace ? <AccentDot color={currentSpace.color} size={12} /> : null}
@@ -738,14 +777,26 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   )
 
   return (
-    <View layout={{ flex: 1, paddingTop: selection.active ? insets.top : 0 }} style={{ background: colors.paper }}>
+    <View
+      layout={{ flex: 1, paddingTop: isWide || selection.active ? insets.top : 0 }}
+      style={{ background: colors.paper }}
+    >
       {selection.active ? (
-        <SelectionHeader listIds={selectableIds} />
-      ) : (
-        <CollapsingScreenHeader topInset={insets.top}>{headerBody}</CollapsingScreenHeader>
-      )}
+        <SelectionHeader listIds={selectableIds} wide={isWide} />
+      ) : isWide ? (
+        headerBody
+      ) : null}
 
-      {showingProjects ? (
+      {isWide && isMine ? (
+        <KanbanBoard
+          tasks={visibleTasks}
+          showSpaceTag={isMine}
+          onOpen={(id) => nav.push('Task', { id })}
+          onMove={(id, next, position) => moveStatus.mutate({ id, status: next, position })}
+          canWriteTask={canWriteTask}
+          mediaByTaskId={mediaByTask}
+        />
+      ) : showingProjects ? (
         <ProjectsPane
           projects={projects}
           stats={projectStats}
@@ -754,7 +805,9 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
           refreshing={projectsRefetching}
           onRefresh={onRefreshProjects}
           onOpen={(project) => nav.push('Project', { id: selectedSpaceId, projectId: project.id })}
-          contentPadding={LIST_PADDING}
+          contentPadding={listPadding}
+          onScroll={collapsible ? collapse.onScroll : undefined}
+          refreshOffset={refreshOffset}
         />
       ) : reorderActive ? (
         <TaskReorderList
@@ -765,20 +818,32 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
             if (!task || !canReorderTask(task.space_id)) return
             updateRank.mutate({ id, rank })
           }}
-          contentPadding={REORDER_PADDING}
+          contentPadding={reorderPadding}
           ListEmptyComponent={listEmpty}
+          refreshing={isRefetching}
+          onRefresh={onRefresh}
+          refreshOffset={refreshOffset}
+          onScroll={collapsible ? collapse.onScroll : undefined}
         />
       ) : (
         <List
           dataSource={source}
           renderers={renderers}
           estimatedItemSize={96}
-          contentPadding={LIST_PADDING}
+          contentPadding={listPadding}
           refreshControl={refreshControl}
+          onScroll={collapsible ? collapse.onScroll : undefined}
           showsVerticalScrollIndicator={false}
           layout={{ flex: 1 }}
         />
       )}
+
+      {collapsible ? (
+        // After the lists, so it draws over the rows it slides away from.
+        <CollapsingScreenHeader topInset={insets.top} collapse={collapse}>
+          {headerBody}
+        </CollapsingScreenHeader>
+      ) : null}
 
       <SelectionActionBar tasks={tasks} projects={isMine || showingProjects ? [] : projects} />
 

@@ -1,3 +1,5 @@
 <resources>
-  <string name="app_name">Trove Nitro</string>
+  <string name="app_name">Trove</string>
+  <!-- The scheme of links that open the app. The manifest and the AppState module both read it. -->
+  <string name="app_url_scheme" translatable="false">trove-nitro</string>
 </resources>

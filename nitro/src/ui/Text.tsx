@@ -1,9 +1,11 @@
 import { Platform } from 'nitro-ui-core'
 import { TapGestureRecognizer, Text as NativeText, type ColorValue } from 'nitro-ui-renderer'
-import { useMemo, useRef, type ComponentProps } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
 
+import { viewTraits, type NativeViewHandle } from '@/platform/viewTraits'
 import { colors, type as typeScale } from '@/theme/tokens'
 
+import { useFontScale } from './fontScale'
 import { fontAssets, type FontName } from './fonts'
 
 type NativeTextProps = ComponentProps<typeof NativeText>
@@ -28,6 +30,8 @@ export type TextProps = {
   center?: boolean
   numberOfLines?: number
   uppercase?: boolean
+  /** Draws a line through the text, as for a ticked item. */
+  strikethrough?: boolean
   onPress?: () => void
   layout?: NativeTextProps['layout']
   style?: NativeTextProps['style']
@@ -61,11 +65,15 @@ export function Text({
   center,
   numberOfLines,
   uppercase,
+  strikethrough,
   onPress,
   layout,
   style,
 }: TextProps) {
   const scale = typeScale[variant]
+  // Sizes follow the system text size setting, as React Native text does.
+  const fontScale = useFontScale()
+  const lineSpacing = lineHeight ?? (size === undefined ? scale.lineHeight : undefined)
   const upper = uppercase ?? ('textTransform' in scale && scale.textTransform === 'uppercase')
   const content = flatten(children)
 
@@ -79,11 +87,32 @@ export function Text({
     return [tap]
   }, [pressable])
 
+  // NitroUI 0.6.0 text has no decoration, so the line is added to the
+  // platform label. The renderer rebuilds the label's text whenever a prop
+  // changes, which drops the line, so it is put back after every render.
+  const native = useRef<NativeViewHandle | null>(null)
+  const struck = useRef(false)
+  const attach = useCallback((label: NativeViewHandle | null) => {
+    native.current = label
+  }, [])
+  useLayoutEffect(() => {
+    if (strikethrough === undefined && !struck.current) return
+    const label = native.current
+    if (!label) return
+    try {
+      viewTraits.setStrikethrough(label, strikethrough === true)
+      struck.current = strikethrough === true
+    } catch {
+      // The text shows without the line.
+    }
+  })
+
   return (
     <NativeText
+      ref={attach}
       font={fontAssets[font ?? scale.fontFamily]}
-      fontSize={size ?? scale.fontSize}
-      lineHeight={lineHeight ?? (size === undefined ? scale.lineHeight : undefined)}
+      fontSize={(size ?? scale.fontSize) * fontScale}
+      lineHeight={lineSpacing === undefined ? undefined : lineSpacing * fontScale}
       color={color}
       textAlign={align ?? (center ? 'center' : undefined)}
       numberOfLines={numberOfLines}

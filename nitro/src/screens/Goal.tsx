@@ -1,11 +1,10 @@
 // Ported from src/app/goal/[id].tsx.
 //
 // Changed: the "Where you are" number saved when its field lost focus or the
-// keyboard's done key was pressed. NitroUI inputs report neither, so a Save
-// button appears beside the field once the number has been edited.
-// Dropped: the strikethrough on a reached goal's title (NitroUI text has
-// none; the softer colour stays), the decimal keypad, and right-aligned text
-// in the number field.
+// keyboard's done key was pressed. NitroUI inputs report no blur, and the
+// decimal keypad has no return key, so a Save button appears beside the field
+// once the number has been edited.
+// Dropped: right-aligned text in the number field.
 
 import { View } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
@@ -181,7 +180,7 @@ export function Goal() {
     <StackScreen title={reached ? 'Reached' : 'Goal'}>
       <View layout={{ gap: spacing.lg }}>
         <View layout={{ gap: spacing.xs }}>
-          <Text variant="screenTitle" color={reached ? colors.inkSoft : colors.ink}>
+          <Text variant="screenTitle" color={reached ? colors.inkSoft : colors.ink} strikethrough={reached}>
             {goal.title}
           </Text>
           {goal.description ? (
@@ -225,6 +224,9 @@ export function Goal() {
                     ref={valueInput}
                     value={valueDraft ?? String(goal.currentValue)}
                     onChangeText={setValueDraft}
+                    keyboardType="decimal-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={commitValue}
                     layout={{ flex: 1, height: 40 }}
                   />
                 </View>

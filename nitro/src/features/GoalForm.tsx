@@ -1,8 +1,7 @@
 // Ported from src/components/GoalForm.tsx.
 //
-// Dropped: the decimal keypad on the number fields (NitroUI inputs have no
-// keyboard type), and the per-field multiline heights (the kit's TextField
-// has one multiline height).
+// Dropped: the per-field multiline heights (the kit's TextField has one
+// multiline height).
 
 import { View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
@@ -112,6 +111,7 @@ export function GoalForm({
               value={value.targetValue}
               onChangeText={(next) => set('targetValue', next)}
               placeholder="100"
+              keyboardType="decimal-pad"
             />
           </View>
           <View layout={{ flex: 1 }}>
@@ -120,6 +120,7 @@ export function GoalForm({
               value={value.currentValue}
               onChangeText={(next) => set('currentValue', next)}
               placeholder="0"
+              keyboardType="decimal-pad"
             />
           </View>
         </View>

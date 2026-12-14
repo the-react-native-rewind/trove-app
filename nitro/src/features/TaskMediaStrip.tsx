@@ -4,15 +4,18 @@
 // - NitroUI has no horizontal scrolling, so several items no longer page
 //   sideways with dots. They share the frame as a wrapping row of tiles: up to
 //   three across, and the frame keeps the height one item would have had.
-// - There is no video player. A video shows as a dark tile with a play button
-//   and the word "Video", and a tap opens it outside the app.
+// - Videos do not play in place. A video shows as a dark tile with a play
+//   button and the word "Video", and a tap plays it full screen in the system
+//   player (the app-local Media module).
 // - The viewer shows one item at a time. Swipe sideways, or use the arrows,
 //   to move between items; it does not slide between them.
 // - `fullBleedMediaCorners` is now a NitroUI `style` fragment (`cornerRadius`
 //   and `maskedCorners`) rather than four border radii.
+// - An image fades in over 120ms once it has been fetched (RemoteImage's
+//   `fadeIn`), where expo-image cross-faded when it had loaded.
 //
-// Dropped: lazy loading and priority hints on images, the fade-in transition,
-// and accessibility labels.
+// Dropped: lazy loading and priority hints on images, and accessibility
+// labels.
 
 import {
   GestureRecognizerState,
@@ -25,7 +28,7 @@ import {
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { Attachment } from '@/data/attachments'
-import { openURL } from '@/platform/linking'
+import { media } from '@/platform/media'
 import { colors, radii, spacing } from '@/theme/tokens'
 import { Icon } from '@/ui/Icon'
 import { Overlay } from '@/ui/Overlay'
@@ -48,9 +51,13 @@ const CARD_RATIO = 0.62
 const TILE_GAP = 2
 const POSTER = '#2B2620'
 
-function openVideo(url: string) {
-  // A link the system cannot open is left alone, like a tap that did nothing.
-  void openURL(url).catch(() => {})
+/** Plays a video full screen in the system player. */
+export function openVideo(url: string) {
+  try {
+    media.playVideo(url)
+  } catch {
+    // Left alone, like a tap that did nothing.
+  }
 }
 
 /**
@@ -167,6 +174,8 @@ function MediaFrame({ item, rounded, compact }: { item: Attachment; rounded: boo
       uri={item.url}
       layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' }}
       style={rounded ? fullBleedMediaCorners : undefined}
+      // The Expo image's `transition={120}`.
+      fadeIn={120}
     />
   )
 }

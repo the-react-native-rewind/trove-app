@@ -1,8 +1,7 @@
 // Ported from src/app/space/[id]/members.tsx.
 //
-// Dropped: the email keyboard, and turning off capitalisation and
-// autocorrect on the email field (NitroUI inputs have none of these). The
-// address is trimmed and lowercased before the invite is created instead.
+// Changed: the address is also trimmed and lowercased before the invite is
+// created.
 
 import { View } from 'nitro-ui-renderer'
 import { useState, type ReactNode } from 'react'
@@ -155,7 +154,14 @@ export function SpaceMembers() {
           <Text variant="meta" color={colors.inkFaint}>
             Free, no per-person cost. They join the moment they open the link.
           </Text>
-          <TextField label="Email" value={email} onChangeText={setEmail} placeholder="friend@example.com" />
+          <TextField
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="friend@example.com"
+            keyboardType="email-address"
+            autoComplete="email"
+          />
           <OptionChips label="Role" options={INVITE_ROLES} value={role} onChange={setRole} />
           <Text variant="meta" color={colors.inkSoft} layout={{ marginTop: -spacing.xs, marginLeft: 2 }}>
             {ROLE_DESCRIPTIONS[role]}

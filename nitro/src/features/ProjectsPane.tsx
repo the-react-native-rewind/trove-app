@@ -2,13 +2,12 @@
 //
 // The list is NitroUI's native List (the only way to get pull-to-refresh).
 // Changed: `contentContainerStyle` became `contentPadding` (the list's own
-// padding prop). Dropped: `onScroll` (lists report no scroll offset, and the
-// collapsing header it fed has no equivalent) and the accessibility props.
+// padding prop). Dropped: the accessibility props.
 // The empty state is a row of the list rather than a centred overlay, so
 // "pull to refresh" still works on it.
 
 import {
-  createListDataSource,
+  ListDataSource,
   List,
   View,
   type EdgeInsets,
@@ -126,6 +125,8 @@ export function ProjectsPane({
   onRefresh,
   onOpen,
   contentPadding,
+  onScroll,
+  refreshOffset,
 }: {
   projects: Project[]
   stats?: Record<string, ProjectStat>
@@ -136,6 +137,9 @@ export function ProjectsPane({
   onOpen: (project: Project) => void
   /** Space inside the scrolling content, in points. */
   contentPadding?: Partial<EdgeInsets>
+  onScroll?: (event: { contentOffset: { y: number } }) => void
+  /** Moves the refresh spinner down, below a header drawn over the list. */
+  refreshOffset?: number
 }) {
   // Rows are rendered by the list, outside this render, so they reach the
   // latest handler through a ref.
@@ -162,7 +166,7 @@ export function ProjectsPane({
 
   const source = useMemo(
     () =>
-      createListDataSource<Rows>({
+      new ListDataSource<Rows>({
         isContentEqualByType: {
           project: (a, b) => a.data.project === b.data.project && sameStat(a.data.stat, b.data.stat),
           empty: (a, b) => a.data.icon === b.data.icon && a.data.title === b.data.title && a.data.body === b.data.body,
@@ -196,7 +200,8 @@ export function ProjectsPane({
       renderers={renderers}
       estimatedItemSize={96}
       contentPadding={contentPadding}
-      refreshControl={{ refreshing, onRefresh, tintColor: colors.brand }}
+      refreshControl={{ refreshing, onRefresh, tintColor: colors.brand, progressViewOffset: refreshOffset }}
+      onScroll={onScroll}
       showsVerticalScrollIndicator={false}
       layout={{ flex: 1 }}
     />

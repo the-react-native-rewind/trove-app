@@ -4,8 +4,6 @@
 // - HandoffNoteLine: text cannot nest, so the name and the note are two texts
 //   side by side. The note wraps in its own column beside the name rather than
 //   flowing back under it.
-// - HandoffSheet: the Expo sheet was a centred card (`wide`). The kit's
-//   FadeSheet has no centred mode, so it is a bottom sheet like the others.
 // - Note inputs have a fixed height (NitroUI inputs do not grow with their
 //   text) and take the kit's default text style.
 // - The microphone stays hidden: `useDictation` reports dictation unavailable.
@@ -27,7 +25,7 @@ import { formatHandoffAge, handoffStatusLabel, type HandoffStatus, type TaskHand
 import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
-import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
+import { FadeSheet } from '@/ui/FadeSheet'
 import { Icon } from '@/ui/Icon'
 import { Input } from '@/ui/Input'
 import { Pressable } from '@/ui/Pressable'
@@ -151,11 +149,10 @@ export function HandoffSheet({
   }
 
   return (
-    <FadeSheet visible={open} scroll onClose={() => setOpen(false)} onClosed={onClose}>
-      <SheetBottom
-        layout={{ padding: spacing.lg, gap: spacing.md }}
-        style={{ background: colors.surface, cornerRadius: radii.lg, maskedCorners: ['topLeft', 'topRight'] }}
-      >
+    // A centred card on every screen size, as in the Expo app, as wide as the
+    // window allows.
+    <FadeSheet visible={open} wide wideMaxWidth={null} scroll onClose={() => setOpen(false)} onClosed={onClose}>
+      <View layout={{ padding: spacing.lg, gap: spacing.md }} style={{ background: colors.surface, cornerRadius: radii.card }}>
         <Text variant="bodyMedium">Hand off</Text>
         {step === 'person' ? (
           <View layout={{ gap: spacing.sm }}>
@@ -230,7 +227,7 @@ export function HandoffSheet({
             <Button label="Back" variant="ghost" size="md" onPress={() => setStep('status')} />
           </View>
         ) : null}
-      </SheetBottom>
+      </View>
     </FadeSheet>
   )
 }

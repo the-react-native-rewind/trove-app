@@ -63,12 +63,12 @@ Read the file before using a component; each is short and documented.
 
 | Use | Instead of (Expo app) |
 |---|---|
-| `Text` | `Text` from `components/ui/Text`, and raw RN `Text` |
+| `Text` (`strikethrough` for ticked items) | `Text` from `components/ui/Text`, and raw RN `Text` |
 | `Pressable` | RN `Pressable` |
 | `Button` | `components/ui/Button` |
 | `Icon` | `Ionicons` |
-| `Input`, `TextField` | RN `TextInput`, `components/ui/TextField` |
-| `Scroll` | RN `ScrollView` |
+| `Input`, `TextField` (`keyboardType`, `autoComplete`, `autoCapitalize`, `returnKeyType`, `onSubmitEditing`, `blurOnSubmit`, `secure`) | RN `TextInput`, `components/ui/TextField` |
+| `Scroll` (`onScroll`, `onRefresh` / `refreshing`, `keyboardDismissMode`); `useScrollTraits` for a `List` | RN `ScrollView`, `RefreshControl` |
 | `Screen` | `components/ui/Screen` |
 | `Header`, `StackScreen` | `StandardHeader`, `components/ui/StackScreen` |
 | `Sheet` | `components/ui/ModalScaffold` |
@@ -81,7 +81,9 @@ Read the file before using a component; each is short and documented.
 | `Avatar`, `AvatarStack` | `components/ui/Avatar` |
 | `EmptyState` | `components/ui/EmptyState` |
 | `AccentDot`, `PriorityDot`, `InProgressTag`, `SpaceTag` | `components/ui/Indicators` |
-| `RemoteImage` | `expo-image` with a `uri` |
+| `RemoteImage` | `expo-image` with a `uri` (`fadeIn` for its `transition`) |
+| `FadeIn` | Reanimated `entering={FadeIn…}` and `entering={FadeInDown…}` |
+| `GrowBar` | a bar whose width was animated with `withTiming` |
 | `DateSpinner` | `components/DateSpinner` |
 | `cardShadow`, `floatingShadow` | `shadows.card`, `shadows.floating` |
 
@@ -100,16 +102,32 @@ Notes that matter:
   another pressable works: only the inner one fires.
 - **`Input`** is controlled (`value`, `onChangeText`) and supports
   `placeholder`, `multiline`, `secure`, `maxLength`, `editable`, `autoFocus`
-  and a ref with `focus()`, `blur()`, `clear()`. There is no keyboard type,
-  return key, submit event, focus/blur event, or text color/font on inputs.
-  Give it an explicit `layout` height. Emails: lowercase and trim before use,
-  since auto-capitalisation cannot be turned off.
+  and a ref with `focus()`, `blur()`, `clear()`. The kit adds React Native's
+  `keyboardType`, `autoComplete`, `autoCapitalize`, `autoCorrect`,
+  `returnKeyType`, `onSubmitEditing` and `blurOnSubmit` through
+  `Modules/ViewTraits`; carry them over from the original. There is no
+  focus/blur event, or text color/font on inputs. Give it an explicit
+  `layout` height.
 - **`Scroll`** takes `contentLayout` (padding, gap) for the scrolling content
   and `layout` for the scroll view. It has no `onScroll`, no `scrollTo`, no
   horizontal mode, and no pull-to-refresh.
 - **`FadeSheet`** is the in-screen bottom sheet (`visible`, `onClose`,
   `onClosed`, `scroll`). Wrap its content in `SheetBottom` with a background
-  and top `cornerRadius`.
+  and top `cornerRadius`. Where the original passes `wide`, pass it too: the
+  sheet becomes a centred card (480 wide by default, `wideMaxWidth` to
+  change it) and `SheetBottom` rounds every corner and lifts it with a
+  shadow.
+- **`FadeIn`** fades its children in once, when it mounts. `delay` and
+  `duration` are in milliseconds, so the numbers of a Reanimated
+  `FadeIn.delay(120).duration(380)` copy across. `offsetY={FADE_IN_DOWN}`
+  makes it a `FadeInDown`. It eases in and out, as Reanimated's timing does.
+  A staggered group is a larger `delay` on each item. To play it again give
+  it a new `key`. `enabled={false}` mounts it with no fade. It takes `layout`
+  but no `style`: paint a view inside it. Do not use it on `List` rows.
+- **`GrowBar`** is a track with a fill that slides to `fraction` (0 to 1) on
+  mount and whenever the fraction changes. It takes `height`, `color`,
+  `trackColor`, `delay`, `duration` (milliseconds) and a `layout` for the
+  track, which stretches across its parent by default.
 
 ## Long lists
 
@@ -117,7 +135,7 @@ For a list that can grow without bound (tasks, completed actions, members),
 use NitroUI's native `List`, which recycles cells:
 
 ```tsx
-import { createListDataSource, List, type ListRenderers } from 'nitro-ui-renderer'
+import { List, ListDataSource, type ListRenderers } from 'nitro-ui-renderer'
 
 type Rows = { task: TaskWithRefs; heading: string }
 
@@ -126,7 +144,7 @@ const renderers: ListRenderers<Rows> = {
   heading: ({ item }) => <Text variant="label">{item.data}</Text>,
 }
 
-const source = useMemo(() => createListDataSource<Rows>(), [])
+const source = useMemo(() => new ListDataSource<Rows>(), [])
 useEffect(() => () => source.release(), [source])
 useEffect(() => {
   source.replaceData(tasks.map((task) => ({ type: 'task' as const, key: task.id, data: task })))
@@ -195,14 +213,22 @@ ref.current?.animate(0.2, AnimationCurve.EaseOut, () => {
   `LongPressGestureRecognizer`) are created in `useMemo` and passed as
   `gestureRecognizers={[…]}`. A pan reports `translation(view)` and
   `velocity(view)`, not a touch position.
-- Entering and layout animations from Reanimated have no equivalent. Leave
-  them out unless the screen is wrong without them.
+- An entering animation from Reanimated becomes the kit's `FadeIn`, with the
+  original's delay and duration. To write one by hand, create the view hidden
+  through a `style` object that never changes (declared at module scope, say
+  `{ opacity: 0, translateY: 8 }`) and animate it in from an effect, starting
+  with `onNextFrame` from `src/ui/animation.ts`. A view mounted visible and
+  hidden in an effect flashes.
+- Width and height do not animate. A bar that grew is the kit's `GrowBar`,
+  which slides a full-width fill in behind a clipping track.
+- Layout animations (`layout={LinearTransition}`) and exiting animations have
+  no equivalent. Leave them out.
 
 ## Running on a Mac
 
 `bun run mac` builds the iOS target for Mac Catalyst (Release, signed to run
-locally) and opens it. The window is phone-shaped: `SceneDelegate.swift`
-limits its size, because the screens are the phone layout.
+locally) and opens it. The window resizes freely above a phone's width:
+narrow windows get the phone layout and wide ones the desktop layout.
 
 - Only the Debug and Release configurations allow Mac Catalyst. Store does
   not, so the App Store archive is the iPhone app it was.
@@ -230,12 +256,13 @@ limits its size, because the screens are the phone layout.
 2. Keep the same exported names and props, so other files port against the
    same contract. Drop props that only made sense in React Native (`style`
    becomes `layout` where a caller needs it).
-3. Phone layout only. Skip the `isWide` (tablet and desktop) branches and
-   anything guarded by `Platform.OS === 'web'`.
+3. Port the wide layout too. The app runs on iPad and as a resizable Mac
+   app, so every `isWide` (tablet and desktop) branch comes across, using
+   `useIsWide` from `src/hooks/useIsWide.ts` (the same 900-point
+   breakpoint). Skip only what is guarded by `Platform.OS === 'web'`.
 4. Drop accessibility props. NitroUI 0.2.1 has none.
 5. Where NitroUI cannot do something the original does (swipe actions,
-   collapsing header, pull-to-refresh in a scroll view, strikethrough),
-   keep the feature reachable another way if it is cheap (a button, a
+   layout animations), keep the feature reachable another way if it is cheap (a button, a
    long-press), otherwise leave it out. Never invent a replacement feature.
    Say what you dropped in a comment at the top of the file.
 6. Prettier style of this folder: no semicolons, single quotes, two spaces.

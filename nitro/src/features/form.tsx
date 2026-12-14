@@ -200,15 +200,18 @@ export function SpacePicker({
   spaces,
   value,
   onChange,
+  showLabel = true,
 }: {
   spaces: SpaceWithMeta[]
   value: string | null
   onChange: (spaceId: string) => void
+  /** Set false where a heading above already names the field. */
+  showLabel?: boolean
 }) {
   const writableSpaces = spaces.filter((s) => canWrite(s.role))
   return (
     <View layout={field}>
-      <FieldLabel>Circle</FieldLabel>
+      {showLabel ? <FieldLabel>Circle</FieldLabel> : null}
       <View layout={chipRow}>
         {writableSpaces.map((s) => {
           const selected = s.id === value
@@ -236,10 +239,13 @@ export function AssigneePicker({
   value,
   onChange,
   handoff,
+  showLabel = true,
 }: {
   spaceId: string | null
   value: readonly string[]
   onChange: (userIds: string[]) => void
+  /** Set false where a heading above already names the field. */
+  showLabel?: boolean
   /**
    * Set on the edit screen. When the task is yours, tapping someone else
    * asks whether to hand it off or add them too.
@@ -257,7 +263,7 @@ export function AssigneePicker({
   const callerIsAssignee = Boolean(handoff?.callerId && value.includes(handoff.callerId))
   return (
     <View layout={field}>
-      <FieldLabel>Assignees</FieldLabel>
+      {showLabel ? <FieldLabel>Assignees</FieldLabel> : null}
       <View layout={chipRow}>
         <Chip
           selected={unassigned}

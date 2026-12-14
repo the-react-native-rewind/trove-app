@@ -3,6 +3,7 @@ import { Crypto } from 'app-crypto';
 import { alertDialog } from '@/lib/dialog';
 import { supabase } from '@/lib/supabase';
 import { pickFromLibrary } from '@/platform/imagePicker';
+import { uploadFileToStorage } from '@/platform/media';
 import { toWebSafeJpeg } from '@/lib/webSafeImage';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -71,11 +72,7 @@ export async function uploadTaskMedia(params: {
       ? `video/${ext === 'mov' ? 'quicktime' : ext}`
       : `image/${ext === 'jpg' ? 'jpeg' : ext}`;
 
-  const arrayBuffer = await fetch(uri).then((r) => r.arrayBuffer());
-  const { error: upErr } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, arrayBuffer, { contentType, upsert: false });
-  if (upErr) throw upErr;
+  await uploadFileToStorage({ bucket: BUCKET, path, fileUri: uri, contentType });
 
   const { error: rowErr } = await supabase.from('task_attachments').insert({
     task_id: taskId,

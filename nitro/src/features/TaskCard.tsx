@@ -1,7 +1,6 @@
 // Ported from ../src/components/TaskCard.tsx.
 //
 // Changed for NitroUI:
-// - A completed title is only muted. NitroUI text has no strikethrough.
 // - Long-press delays are the kit's fixed 0.45 s, not 400 / 180 / 300 ms.
 // - The two reorder carets share one bordered box with a divider between
 //   them, because a border cannot be drawn on some sides only.

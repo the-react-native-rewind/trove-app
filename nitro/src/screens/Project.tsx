@@ -8,7 +8,7 @@
 //   TaskRow).
 
 import {
-  createListDataSource,
+  ListDataSource,
   List,
   useSafeAreaInsets,
   View,
@@ -137,7 +137,7 @@ export function Project() {
 
   const source = useMemo(
     () =>
-      createListDataSource<Rows>({
+      new ListDataSource<Rows>({
         isContentEqualByType: {
           intro: (before, after) =>
             before.data.color === after.data.color && before.data.description === after.data.description,

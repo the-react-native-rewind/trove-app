@@ -8,9 +8,10 @@
 //
 // Changed props:
 // - `contentContainerStyle` is `contentPadding`.
-// - `refreshControl` is gone. Only NitroUI's List has pull-to-refresh, and its
-//   recycled cells cannot be dragged, so this list is a scroll view.
-// - `onScrollOffsetChange` is gone: a NitroUI scroll view reports no offset.
+// - `refreshControl` is `refreshing` and `onRefresh`. NitroUI's List cells
+//   cannot be dragged, so this list is the kit's Scroll, whose pull to
+//   refresh is iOS only.
+// - `onScrollOffsetChange` is `onScroll`.
 //
 // The list does not scroll while a row is held (see DragList), so a row moves
 // as far as the screen shows in one drag.
@@ -24,7 +25,7 @@ import { colors, spacing } from '@/theme/tokens'
 import { Divider } from '@/ui/Divider'
 import { DragList, type DragHandle, type ReorderEvent } from '@/ui/DragList'
 import { Icon } from '@/ui/Icon'
-import { Scroll } from '@/ui/Scroll'
+import { Scroll, type ScrollViewProps } from '@/ui/Scroll'
 import { Text } from '@/ui/Text'
 
 const ROW_HEIGHT = 44
@@ -40,12 +41,21 @@ export function TaskReorderList({
   onCommitRank,
   contentPadding,
   ListEmptyComponent,
+  refreshing,
+  onRefresh,
+  onScroll,
+  refreshOffset,
 }: {
   tasks: TaskWithRefs[]
   canDragTask: (task: TaskWithRefs) => boolean
   onCommitRank: (id: string, rank: string) => void
   contentPadding?: Partial<EdgeInsets>
   ListEmptyComponent?: ReactElement | null
+  refreshing?: boolean
+  onRefresh?: () => void
+  onScroll?: ScrollViewProps['onScroll']
+  /** Moves the refresh spinner down, below a header drawn over the list. */
+  refreshOffset?: number
 }) {
   function onReorder({ data, from, to }: ReorderEvent<TaskWithRefs>) {
     if (from === to) return
@@ -58,6 +68,13 @@ export function TaskReorderList({
 
   return (
     <Scroll
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      refreshTint={colors.brand}
+      refreshOffset={refreshOffset}
+      onScroll={onScroll}
+      // Its padding clears the status bar.
+      contentInsetAdjustmentBehavior="never"
       contentLayout={{
         paddingTop: contentPadding?.top,
         paddingBottom: contentPadding?.bottom,

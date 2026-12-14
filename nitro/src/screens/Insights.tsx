@@ -1,10 +1,12 @@
 // Ported from src/app/insights.tsx.
 //
-// Dropped: the bars growing to their width, and each block fading in. Both
-// were Reanimated animations with no NitroUI equivalent (a view's width
-// cannot be animated), so bars are drawn at their final width. The hero
-// percentage still counts up. The letter spacing on the "Completion" kicker
-// is gone too.
+// The bars grow to their length and each block fades in and rises, with the
+// Expo screen's delays and durations. Both are kit animations: GrowBar slides
+// a full-width fill in behind a clip (a view's width cannot be animated), and
+// FadeIn stands in for Reanimated's entering animations. The hero percentage
+// counts up as before.
+//
+// Dropped: the letter spacing on the "Completion" kicker.
 
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -21,6 +23,8 @@ import { ProPreview } from '@/features/ProPreview'
 import { hapticSelection } from '@/lib/haptics'
 import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
 import { EmptyState } from '@/ui/EmptyState'
+import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
+import { GrowBar } from '@/ui/GrowBar'
 import { Header } from '@/ui/Header'
 import { AccentDot } from '@/ui/Indicators'
 import { Pressable } from '@/ui/Pressable'
@@ -33,10 +37,6 @@ const RANGES: { value: InsightsRange; label: string }[] = [
   { value: 30, label: '30 days' },
   { value: 'all', label: 'All time' },
 ]
-
-function clamp01(value: number): number {
-  return Math.max(0, Math.min(1, value))
-}
 
 function heroBody(data: InsightsSummary, range: InsightsRange): string {
   const span = range === 'all' ? 'so far' : range === 7 ? 'in the last 7 days' : 'in the last 30 days'
@@ -62,21 +62,6 @@ function useCountUp(target: number, duration = 750): number {
     return () => cancelAnimationFrame(raf)
   }, [target, duration])
   return value
-}
-
-/** A horizontal bar filled to `fraction` of its width. */
-function Bar({ fraction, color = colors.brand, height = 8 }: { fraction: number; color?: string; height?: number }) {
-  return (
-    <View
-      layout={{ height, overflow: 'hidden', alignSelf: 'stretch' }}
-      style={{ background: colors.hairline, cornerRadius: height }}
-    >
-      <View
-        layout={{ height, width: `${Math.round(clamp01(fraction) * 100)}%` }}
-        style={{ background: color, cornerRadius: height }}
-      />
-    </View>
-  )
 }
 
 function RangeToggle({ range, onChange }: { range: InsightsRange; onChange: (next: InsightsRange) => void }) {
@@ -161,20 +146,20 @@ function Summary({ data, range }: { data: InsightsSummary; range: InsightsRange 
       <CompletionHero data={data} range={range} />
 
       {data.circles.length > 0 ? (
-        <Section title="Where you finish" hint="Completed lines by circle">
+        <Section title="Where you finish" hint="Completed lines by circle" delay={120}>
           <View layout={{ gap: spacing.md }}>
-            {data.circles.map((circle) => (
-              <CircleRow key={circle.name} circle={circle} />
+            {data.circles.map((circle, i) => (
+              <CircleRow key={circle.name} circle={circle} delay={160 + i * 60} />
             ))}
           </View>
         </Section>
       ) : null}
 
       {data.routines.length > 0 ? (
-        <Section title="Routines" hint="How often each routine gets done">
+        <Section title="Routines" hint="How often each routine gets done" delay={200}>
           <View layout={{ gap: spacing.md }}>
-            {data.routines.map((routine) => (
-              <RoutineRow key={routine.key} routine={routine} />
+            {data.routines.map((routine, i) => (
+              <RoutineRow key={routine.key} routine={routine} delay={240 + i * 60} />
             ))}
           </View>
         </Section>
@@ -190,29 +175,41 @@ function Summary({ data, range }: { data: InsightsSummary; range: InsightsRange 
 function CompletionHero({ data, range }: { data: InsightsSummary; range: InsightsRange }) {
   const animated = useCountUp(data.completionRate)
   return (
-    <View
-      layout={{ paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, alignItems: 'center', gap: spacing.xs }}
-      style={{ background: colors.surfaceAlt, cornerRadius: radii.lg }}
-    >
-      <Text variant="meta" color={colors.inkSoft} uppercase>
-        Completion
-      </Text>
-      <Text font="Fraunces_600SemiBold" size={72} lineHeight={80} color={colors.brand}>
-        {Math.round(animated * 100)}%
-      </Text>
-      <View layout={{ alignSelf: 'stretch', marginTop: spacing.sm, marginBottom: spacing.sm }}>
-        <Bar fraction={data.completionRate} height={12} />
+    <FadeIn duration={380} offsetY={FADE_IN_DOWN}>
+      <View
+        layout={{ paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, alignItems: 'center', gap: spacing.xs }}
+        style={{ background: colors.surfaceAlt, cornerRadius: radii.lg }}
+      >
+        <Text variant="meta" color={colors.inkSoft} uppercase>
+          Completion
+        </Text>
+        <Text font="Fraunces_600SemiBold" size={72} lineHeight={80} color={colors.brand}>
+          {Math.round(animated * 100)}%
+        </Text>
+        <View layout={{ alignSelf: 'stretch', marginTop: spacing.sm, marginBottom: spacing.sm }}>
+          <GrowBar fraction={data.completionRate} height={12} delay={120} />
+        </View>
+        <Text variant="body" color={colors.inkSoft} center>
+          {heroBody(data, range)}
+        </Text>
       </View>
-      <Text variant="body" color={colors.inkSoft} center>
-        {heroBody(data, range)}
-      </Text>
-    </View>
+    </FadeIn>
   )
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Section({
+  title,
+  hint,
+  delay,
+  children,
+}: {
+  title: string
+  hint?: string
+  delay: number
+  children: ReactNode
+}) {
   return (
-    <View layout={{ gap: spacing.xs }}>
+    <FadeIn delay={delay} duration={380} offsetY={FADE_IN_DOWN} layout={{ gap: spacing.xs }}>
       <Text variant="sectionHeading" color={colors.ink}>
         {title}
       </Text>
@@ -222,11 +219,11 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
         </Text>
       ) : null}
       <View layout={{ marginTop: spacing.sm }}>{children}</View>
-    </View>
+    </FadeIn>
   )
 }
 
-function CircleRow({ circle }: { circle: CircleStat }) {
+function CircleRow({ circle, delay }: { circle: CircleStat; delay: number }) {
   return (
     <View layout={{ gap: spacing.xs }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -238,12 +235,12 @@ function CircleRow({ circle }: { circle: CircleStat }) {
           {circle.done}/{circle.total}
         </Text>
       </View>
-      <Bar fraction={circle.total ? circle.done / circle.total : 0} height={6} />
+      <GrowBar fraction={circle.total ? circle.done / circle.total : 0} height={6} delay={delay} />
     </View>
   )
 }
 
-function RoutineRow({ routine }: { routine: RoutineStat }) {
+function RoutineRow({ routine, delay }: { routine: RoutineStat; delay: number }) {
   const rate = routine.total ? routine.done / routine.total : 0
   // Green when kept, warm amber when it is slipping.
   const color = rate >= 0.5 ? colors.brand : colors.honey
@@ -257,7 +254,7 @@ function RoutineRow({ routine }: { routine: RoutineStat }) {
           {routine.done}/{routine.total} · {Math.round(rate * 100)}%
         </Text>
       </View>
-      <Bar fraction={rate} color={color} height={6} />
+      <GrowBar fraction={rate} color={color} height={6} delay={delay} />
     </View>
   )
 }

@@ -2,7 +2,9 @@ import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
 import { useEffect, useLayoutEffect, useState, type ComponentType } from 'react'
 
 import { useProfile } from '@/data/profile'
+import { parseAuthCallback } from '@/lib/authLink'
 import { hrefAfterSignIn } from '@/lib/pendingOAuth'
+import { getInitialURL, onURL, pathFromURL } from '@/platform/linking'
 import { releaseSplash } from '@/platform/splash'
 import { useAuth } from '@/providers/AuthProvider'
 import { OverlayBoundary } from '@/ui/Overlay'
@@ -92,6 +94,19 @@ export function RootNavigator() {
   // first thing drawn is the right screen.
   useLayoutEffect(() => {
     if (!initializing) releaseSplash()
+  }, [initializing])
+
+  // A link into the app opens its screen, as Expo Router did from the URL.
+  // Sign-in and recovery links carry tokens instead; AuthProvider takes those.
+  useEffect(() => {
+    if (initializing) return
+    const openLink = (url: string | null) => {
+      if (!url || parseAuthCallback(url)) return
+      const path = pathFromURL(url)
+      if (path && path !== '/') nav.open(path)
+    }
+    void getInitialURL().then(openLink)
+    return onURL(openLink)
   }, [initializing])
 
   if (initializing) return null

@@ -2,9 +2,6 @@
 // branch, on top of the NitroUI capture screen's box and list.
 //
 // Changed from the Expo version:
-// - NitroUI inputs have no submit event. The box is a multi-line input, so
-//   return arrives as a newline in the text, and that newline is taken as the
-//   submit. The arrow button adds a line as before.
 // - Lines are not dragged to reorder (the Expo list used a draggable list).
 //   Remove and add again to change the order.
 // - The fades as a step or a line appears are gone (no entering animations).
@@ -110,11 +107,6 @@ export function ListStep(props: ListStepProps) {
   }
 
   function onChangeBox(next: string) {
-    if (next.includes('\n')) {
-      submitLine(next.replace(/\n+/g, ' '))
-      resyncBox()
-      return
-    }
     setText(next.slice(0, ONBOARDING_LINE_MAX))
     if (next.length > ONBOARDING_LINE_MAX) resyncBox()
   }
@@ -257,8 +249,12 @@ export function ListStep(props: ListStepProps) {
               value={text}
               onChangeText={onChangeBox}
               placeholder={lines.length === 0 ? `e.g. ${props.example}` : 'Add another'}
-              multiline
-              layout={{ flex: 1, height: 50, paddingVertical: spacing.md + 2 }}
+              autoCapitalize="sentences"
+              returnKeyType="done"
+              // Keep the keyboard up between lines; return on an empty box puts it away.
+              blurOnSubmit={false}
+              onSubmitEditing={() => submitLine()}
+              layout={{ flex: 1, height: 50 }}
             />
             <Pressable
               onPress={() => submitLine()}

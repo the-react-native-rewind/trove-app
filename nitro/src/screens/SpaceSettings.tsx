@@ -96,7 +96,7 @@ export function SpaceSettings() {
     >
       {manager ? (
         <>
-          <TextField label="Name" value={name} onChangeText={setName} />
+          <TextField label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
           <ColorPicker value={color} onChange={setColor} />
         </>
       ) : (

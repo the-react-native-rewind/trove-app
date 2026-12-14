@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "billing"
+  ],
+  "apple": {
+    "moduleName": "Billing"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "billing"
+    ],
+    "cxxLibName": "Billing"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

@@ -1,8 +1,8 @@
 // Ported from src/components/TaskMedia.tsx.
 //
-// Changed: there is no video player in NitroUI 0.2.1. A video is a tile with
-// a play icon and the word "Video", and a tap opens it outside the app. The
-// "Add" tile has a solid border, since borders cannot be dashed.
+// Changed: videos do not play in place. A video is a tile with a play icon
+// and the word "Video", and a tap plays it full screen in the system player.
+// The "Add" tile has a solid border, since borders cannot be dashed.
 //
 // Dropped: accessibility labels.
 
@@ -17,7 +17,6 @@ import {
   useTaskAttachments,
 } from '@/data/attachments'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
-import { openURL } from '@/platform/linking'
 import { colors, radii, spacing } from '@/theme/tokens'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -25,7 +24,7 @@ import { RemoteImage } from '@/ui/RemoteImage'
 import { Text } from '@/ui/Text'
 
 import { FieldLabel } from './form'
-import { MediaViewer } from './TaskMediaStrip'
+import { MediaViewer, openVideo } from './TaskMediaStrip'
 
 type ViewProps = ComponentProps<typeof View>
 
@@ -139,13 +138,12 @@ export function TaskMedia({
   )
 }
 
-/** A video cannot play in place, so the tile names what it is and opens it elsewhere. */
+/** A video does not play in place, so the tile names what it is and a tap plays it full screen. */
 function VideoTile({ url, onLongPress }: { url: string | null; onLongPress: () => void }) {
   return (
     <Pressable
       onPress={() => {
-        // A link the system cannot open is left alone, like a tap that did nothing.
-        if (url) void openURL(url).catch(() => {})
+        if (url) openVideo(url)
       }}
       onLongPress={onLongPress}
       layout={{ ...tileLayout, alignItems: 'center', justifyContent: 'center', gap: 2 }}

@@ -3,8 +3,10 @@
 // Changed:
 // - The Expo screen drew its own bottom sheet (FadeSheet with a grabber). This
 //   route is presented as a native sheet, so it is built on the kit's `Sheet`:
-//   a title row with a close button, and Back / Next pinned in the footer
-//   above the keyboard.
+//   a title row holding the step dots and a close button, and Back / Next at
+//   the bottom of the sheet, above the keyboard.
+// - Each step's question is its only heading. The pickers' own labels
+//   ("Importance", "Circle", "Assignees") repeated it and are hidden here.
 // - The capture field has a fixed height and the keyboard's default text
 //   style: NitroUI inputs do not grow and take no font or colour.
 //
@@ -273,6 +275,7 @@ export function TaskNew() {
     <Sheet
       title="New action"
       onClose={close}
+      headerCenter={<Stepper index={stepIndex} onJump={goTo} />}
       footer={
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           {stepIndex > STEP_WHAT ? (
@@ -298,8 +301,6 @@ export function TaskNew() {
       }
     >
       <View layout={{ gap: spacing.md }}>
-        <Stepper index={stepIndex} onJump={goTo} />
-
         {stepIndex === STEP_WHAT ? (
           <View layout={step}>
             <View
@@ -396,7 +397,7 @@ export function TaskNew() {
             <Text variant="meta" color={colors.inkFaint}>
               Sets where it sits among the circle’s actions. You can nudge it later.
             </Text>
-            <PrioritySlider value={importance} onChange={setImportance} peerRanks={peerRanks} />
+            <PrioritySlider value={importance} onChange={setImportance} peerRanks={peerRanks} showLabel={false} />
           </View>
         ) : null}
 
@@ -406,6 +407,7 @@ export function TaskNew() {
               Which circle?
             </Text>
             <SpacePicker
+              showLabel={false}
               spaces={spaces}
               value={spaceId}
               onChange={(next) => {
@@ -421,7 +423,7 @@ export function TaskNew() {
             <Text variant="label" color={colors.inkSoft}>
               Who’s it for?
             </Text>
-            <AssigneePicker spaceId={spaceId} value={assigneeIds} onChange={setAssigneeIds} />
+            <AssigneePicker spaceId={spaceId} value={assigneeIds} onChange={setAssigneeIds} showLabel={false} />
           </View>
         ) : null}
 
