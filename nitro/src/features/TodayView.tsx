@@ -1,5 +1,5 @@
 // Ported from src/components/TodayView.tsx. The header, the line row, the
-// suggestions and the sheet pieces live in ./today.
+// sheet pieces live in ./today.
 //
 // Changed for NitroUI:
 // - The drawer is opened through the `onOpenDrawer` prop instead of
@@ -34,7 +34,8 @@
 //   inside its section.
 // - There is no floating + any more. The add row under the day offers actions
 //   you already have as you type, so you pull one in or write a new line where
-//   you are. "Suggested from Mine" stays.
+//   you are. There is no "Suggested from Mine" section any more: the add row
+//   is where you pull in an action you already have.
 //
 // Dropped: the wide (tablet and desktop) layout and everything web-only (hover
 // menu, right-click menu, the focused row and its Delete key); row entering
@@ -64,7 +65,6 @@ import {
   useDayState,
   useDeleteTodayItem,
   useDismissTodayItem,
-  useDismissTodaySuggestion,
   useMoveTodayItem,
   useMoveTodayItemToDay,
   useOpenTaskChoices,
@@ -77,11 +77,9 @@ import {
   useSetTodayRepeat,
   useSkipTodayRoutine,
   useTodayList,
-  useTodaySuggestions,
   useTomorrowPlan,
   useUpdateTodayRoutine,
   useYesterdayList,
-  type TodaySuggestion,
 } from '@/data/today'
 import { useFocusSession } from '@/hooks/useFocusSession'
 import { useFoldOverrides } from '@/hooks/usePlannerDeviceState'
@@ -154,7 +152,6 @@ import {
   SheetInput,
   type RepeatChoice,
 } from './today/parts'
-import { SuggestionsSection } from './today/SuggestionsSection'
 import { TodayLineRow } from './today/TodayLineRow'
 
 const EMPTY_TODAY_LINES: TodayLine[] = []
@@ -245,8 +242,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const todayQuery = useTodayList(today)
   const pastQuery = useYesterdayList(viewingPast ? activeDay : '')
   const futureQuery = useTomorrowPlan(viewingFuture ? activeDay : '')
-  const suggestionDay = viewingFuture ? activeDay : today
-  const suggestionsQuery = useTodaySuggestions(suggestionDay, !viewingPast)
   const { data: spaces = [] } = useSpaces()
   const activeQuery = viewingPast ? pastQuery : viewingFuture ? futureQuery : todayQuery
   const lines = activeQuery.data ?? EMPTY_TODAY_LINES
@@ -285,7 +280,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const dismiss = useDismissTodayItem()
   const restore = useRestoreTodayItem()
   const skipRoutine = useSkipTodayRoutine()
-  const dismissSuggestion = useDismissTodaySuggestion(suggestionDay)
   const convertLine = useConvertTodayItem()
   const searching = (addingAt === 'between' || addingAt === 'end') && addDraft.trim().length >= 2
   const taskChoices = useOpenTaskChoices(addDraft.trim(), searching)
@@ -326,6 +320,8 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         // Keeps the Morning header, with its + and the Pick step, on today and
         // tomorrow even before there are morning routines.
         morningGhost: true,
+        // The same for Evening, so there is always a + to add an evening routine.
+        eveningAlways: true,
       }),
     [lines, dayState.data?.pickedAt, folded.morning, folded.evening, pickable, showGuard, guard.text],
   )
@@ -335,7 +331,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     guardShownFor.current = activeDay
     track('guardrail_shown', { planned, threshold: guard.threshold, personalised: guard.personalised })
   }, [showGuard, activeDay, planned, guard.threshold, guard.personalised])
-  const suggestions = viewingPast ? [] : (suggestionsQuery.data ?? [])
   const writableCircles = spaces.filter((space) => canWrite(space.role))
   const doneCount = useMemo(() => lines.filter((line) => line.checkedAt !== null).length, [lines])
   // The day's own run, top to bottom: ticked lines lead in the order they were
@@ -418,6 +413,13 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         onError: (error) => quietError('Couldn’t add that routine', error),
       },
     )
+  }
+
+  /** The section's +: opens the section if it is folded, then the add row in it. */
+  function openRoutineAdd(section: PlannerSection, isFolded: boolean) {
+    hapticLight()
+    if (isFolded) fold.setOverride(section, 'open')
+    setAddingAt(section)
   }
 
   function toggleFold(section: PlannerSection, isFolded: boolean) {
@@ -746,26 +748,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     )
   }
 
-  function addSuggestion(item: TodaySuggestion) {
-    hapticMedium()
-    addTask.mutate(
-      {
-        taskId: item.taskId,
-        title: item.title,
-        spaceName: item.spaceName,
-        spaceColor: item.spaceColor,
-      },
-      { onError: (error) => quietError('Couldn’t add that action', error) },
-    )
-  }
-
-  function hideSuggestion(item: TodaySuggestion) {
-    hapticLight()
-    dismissSuggestion.mutate(item.taskId, {
-      onError: (error) => quietError('Couldn’t dismiss that', error),
-    })
-  }
-
   function bringToToday(line: TodayLine) {
     closeSheet()
     hapticMedium()
@@ -779,11 +761,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     forceTodayFresh()
     // Keep the spinner up briefly even when the refetch returns instantly.
     const minSpin = new Promise<void>((resolve) => setTimeout(() => resolve(), 900))
-    void Promise.all([
-      activeQuery.refetch(),
-      viewingPast ? Promise.resolve() : suggestionsQuery.refetch(),
-      minSpin,
-    ]).finally(() => setRefreshing(false))
+    void Promise.all([activeQuery.refetch(), minSpin]).finally(() => setRefreshing(false))
   }
 
   function openMenu(line: TodayLine) {
@@ -928,7 +906,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           folded={morningHeader.folded}
           needsPicks={morningHeader.needsPicks}
           onToggle={() => toggleFold('morning', morningHeader.folded)}
-          onAdd={viewingPast ? undefined : () => setAddingAt('morning')}
+          onAdd={viewingPast ? undefined : () => openRoutineAdd('morning', morningHeader.folded)}
         />
       ) : null}
       {morningHeader && !morningHeader.folded ? (
@@ -990,7 +968,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           folded={eveningHeader.folded}
           needsPicks={false}
           onToggle={() => toggleFold('evening', eveningHeader.folded)}
-          onAdd={viewingPast ? undefined : () => setAddingAt('evening')}
+          onAdd={viewingPast ? undefined : () => openRoutineAdd('evening', eveningHeader.folded)}
         />
       ) : null}
       {eveningHeader && !eveningHeader.folded ? (
@@ -1093,11 +1071,8 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
             contentLayout={{ paddingTop: collapse.contentOffset, paddingBottom: LIST_BOTTOM_PAD }}
           >
             {viewingToday ? <InboxSection /> : null}
-            {lines.length === 0 && suggestions.length === 0 ? empty : null}
+            {lines.length === 0 ? empty : null}
             {rows}
-            {suggestions.length === 0 ? null : (
-              <SuggestionsSection items={suggestions} onAdd={addSuggestion} onDismiss={hideSuggestion} />
-            )}
           </Scroll>
         )}
       </View>

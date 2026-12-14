@@ -58,7 +58,7 @@ export function SectionHeaderRow({
           <Icon name={folded ? 'chevron-forward' : 'chevron-down'} size={16} color={colors.inkFaint} />
         </View>
       </Pressable>
-      {onAdd && !folded ? (
+      {onAdd ? (
         <Pressable onPress={onAdd} layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="add" size={20} color={colors.inkFaint} />
         </Pressable>

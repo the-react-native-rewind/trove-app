@@ -168,6 +168,13 @@ test('morning ghost row shows for someone with no morning routines', () => {
   assert.deepEqual(keys(rows).slice(0, 3), ['header:morning', 'ghost:morning', 'step:pick']);
 });
 
+test('the evening header stays on pickable days even with no evening routines', () => {
+  const rows = buildPlannerRows({ ...base, eveningAlways: true, lines: [line('cash')] });
+  assert.equal(keys(rows).at(-1), 'header:evening');
+  const past = buildPlannerRows({ ...base, pickable: false, eveningAlways: true, lines: [line('cash')] });
+  assert.ok(!keys(past).includes('header:evening'));
+});
+
 test('the guardrail row sits at the end of the day, above the evening', () => {
   const rows = buildPlannerRows({
     ...base,

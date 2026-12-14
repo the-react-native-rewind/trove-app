@@ -51,6 +51,8 @@ export type PlannerRowsInput = {
   guardrail?: string | null;
   /** Show "Add something to your morning" when there are no morning routines. */
   morningGhost?: boolean;
+  /** Keep the Evening header, with its +, even when there are no evening routines. */
+  eveningAlways?: boolean;
 };
 
 /** Which section a routine line sits in. A routine with no section yet is Morning. */
@@ -146,7 +148,7 @@ export function buildPlannerRows(input: PlannerRowsInput): PlannerRow[] {
   for (const line of dayOrder(day)) rows.push({ kind: 'line', key: line.id, zone: 'day', line });
   if (input.guardrail) rows.push({ kind: 'guardrail', key: 'guardrail', zone: 'day', text: input.guardrail });
 
-  if (evening.length > 0) {
+  if (evening.length > 0 || (input.pickable && input.eveningAlways)) {
     const count = sectionCount(input.lines, 'evening');
     rows.push({
       kind: 'header',
