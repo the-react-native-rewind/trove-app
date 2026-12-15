@@ -1,8 +1,9 @@
 import { AnimationCurve, useKeyboardInset, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { dismissKeyboard } from '@/nav/navigation'
-import { spacing } from '@/theme/tokens'
+import { spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { afterAnimation, onNextFrame } from './animation'
 import { Overlay } from './Overlay'
@@ -63,8 +64,9 @@ const WIDE_MAX_WIDTH = 480
 
 // The two views are created hidden, so no frame shows the sheet open before
 // it slides in. The animations then move them, and these never change, so a
-// re-render does not put the views back.
-const backdropHidden = { background: 'rgba(43, 38, 32, 0.45)', opacity: 0 } as const
+// re-render does not put the views back. The backdrop changes only with the
+// light or dark setting.
+const backdropHidden = (colors: Palette) => ({ background: colors.scrim, opacity: 0 }) as const
 const sheetHidden = { translateY: SLIDE } as const
 const cardHidden = { translateY: SLIDE_WIDE } as const
 
@@ -139,6 +141,8 @@ function SheetLayer({
   onHidden: () => void
   children: ReactNode
 }) {
+  const colors = useColors()
+  const backdropStyle = useMemo(() => backdropHidden(colors), [colors])
   const keyboard = useKeyboardInset()
   const insets = useSafeAreaInsets()
   const backdrop = useRef<ViewRef | null>(null)
@@ -207,7 +211,7 @@ function SheetLayer({
         feedback="none"
         onPress={onClose}
         layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
-        style={backdropHidden}
+        style={backdropStyle}
       />
       <View
         ref={sheet}

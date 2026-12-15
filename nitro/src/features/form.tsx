@@ -25,7 +25,8 @@ import {
 } from '@/lib/recurrence'
 import type { SpaceWithMeta } from '@/lib/types'
 import { canWrite } from '@/lib/types'
-import { colors, radii, resolveAccent, spaceAccentOrder, spaceAccents, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spaceAccentOrder, spaceAccents, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { DateSpinner } from '@/ui/DateSpinner'
 import { Icon } from '@/ui/Icon'
@@ -39,6 +40,7 @@ const field: ViewLayout = { gap: spacing.sm }
 const chipRow: ViewLayout = { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }
 
 export function FieldLabel({ children }: { children: string }) {
+  const colors = useColors()
   return (
     <Text variant="label" color={colors.inkSoft} layout={{ marginLeft: 2 }}>
       {children}
@@ -56,6 +58,7 @@ function Chip({
   onPress: () => void
   children: ReactNode
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
@@ -79,6 +82,7 @@ function Chip({
 }
 
 function ChipLabel({ selected, children }: { selected: boolean; children: string }) {
+  const colors = useColors()
   return (
     <Text variant="bodyMedium" color={selected ? colors.onBrand : colors.inkSoft}>
       {children}
@@ -93,6 +97,7 @@ export function ColorPicker({
   value: string
   onChange: (color: string) => void
 }) {
+  const colors = useColors()
   const resolved = resolveAccent(value)
 
   return (
@@ -361,6 +366,7 @@ function StepperButton({
   disabled: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
@@ -387,6 +393,7 @@ export function RepeatPicker({
   finished?: boolean
   onChange: (rule: RepeatRule) => void
 }) {
+  const colors = useColors()
   const rule = repeatRuleFromTask(task)
   const choice = repeatChoice(rule)
   const showWeekday = rule.unit === 'week'
@@ -520,6 +527,7 @@ export function DueDatePicker({
   value: string | null
   onChange: (date: string | null) => void
 }) {
+  const colors = useColors()
   const [show, setShow] = useState(false)
   const label = formatDueDate(value) ?? 'No date'
   const selected = Boolean(value)

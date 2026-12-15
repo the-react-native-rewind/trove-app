@@ -1,0 +1,4 @@
+<resources>
+  <!-- Trove's dark page background, matching darkColors.paper in src/theme/tokens.ts. -->
+  <color name="paper">#1A1713</color>
+</resources>

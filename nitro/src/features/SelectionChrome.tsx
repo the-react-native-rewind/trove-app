@@ -17,7 +17,8 @@ import { peopleInEveryCircle, sharedAssigneeIds, uniqueSpaceIds, type Assignable
 import { qk } from '@/lib/queryClient'
 import type { RosterMember, TaskWithRefs } from '@/lib/types'
 import { useSelection } from '@/providers/SelectionProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { Divider } from '@/ui/Divider'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
@@ -33,6 +34,7 @@ import { Toast } from '@/ui/toast'
 const DISABLED_OPACITY = 0.45
 
 export function SelectionHeader({ listIds, wide }: { listIds: readonly string[]; wide?: boolean }) {
+  const colors = useColors()
   const { count, exit, selectAll, isSelected } = useSelection()
   const allSelected = listIds.length > 0 && listIds.every((id) => isSelected(id))
   const label = count === 1 ? '1 selected' : `${count} selected`
@@ -86,6 +88,7 @@ export function SelectionActionBar({
   tasks: readonly TaskWithRefs[]
   projects?: readonly { id: string; name: string; color: string }[]
 }) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const { active, selectedIds, count, exit } = useSelection()
   const bulk = useBulkUpdateTasks()
@@ -240,11 +243,11 @@ function sharedProjectId(tasks: readonly TaskWithRefs[]): string | null | 'mixed
 }
 
 const sheetLayout = { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md } as const
-const sheetStyle = {
+const sheetStyle = (colors: Palette) => ({
   background: colors.surface,
   cornerRadius: radii.lg,
   maskedCorners: ['topLeft', 'topRight'],
-} satisfies NonNullable<Parameters<typeof SheetBottom>[0]['style']>
+}) satisfies NonNullable<Parameters<typeof SheetBottom>[0]['style']>
 
 // The list inside a sheet: as tall as its rows, up to a cap, then it scrolls.
 const rosterLayout = { flex: 0, flexShrink: 1, maxHeight: 320 } as const
@@ -261,6 +264,7 @@ const rowLayout = {
 const closeLayout = { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' } as const
 
 function SheetHeader({ title, iconSize, onClose }: { title: string; iconSize: number; onClose: () => void }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <Text variant="sectionHeading">{title}</Text>
@@ -272,6 +276,7 @@ function SheetHeader({ title, iconSize, onClose }: { title: string; iconSize: nu
 }
 
 function ApplyButton({ pending, disabled, onPress }: { pending: boolean; disabled: boolean; onPress: () => void }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
@@ -291,6 +296,7 @@ function ApplyButton({ pending, disabled, onPress }: { pending: boolean; disable
 }
 
 function UnassignedIcon({ name }: { name: 'remove-outline' | 'person-outline' }) {
+  const colors = useColors()
   return (
     <View
       layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
@@ -316,6 +322,7 @@ function ProjectSheet({
   onClose: () => void
   onApply: (projectId: string | null) => void
 }) {
+  const colors = useColors()
   const [picked, setPicked] = useState<string | null | undefined>(undefined)
   const [wasOpen, setWasOpen] = useState(visible)
   if (visible && !wasOpen) {
@@ -329,7 +336,7 @@ function ProjectSheet({
 
   return (
     <FadeSheet visible={visible} onClose={onClose}>
-      <SheetBottom layout={sheetLayout} style={sheetStyle}>
+      <SheetBottom layout={sheetLayout} style={sheetStyle(colors)}>
         <SheetHeader title="Project" iconSize={22} onClose={onClose} />
         <Text variant="meta" color={colors.inkFaint}>
           One action sits in one project. Clear it to leave the action in the circle list.
@@ -393,6 +400,7 @@ function AssignSheet({
   onClose: () => void
   onApply: (people: AssignablePerson[]) => void
 }) {
+  const colors = useColors()
   const spaceIds = uniqueSpaceIds(tasks)
   const rosters = useQueries({
     queries: spaceIds.map((spaceId) => ({
@@ -428,7 +436,7 @@ function AssignSheet({
 
   return (
     <FadeSheet visible={visible} onClose={onClose}>
-      <SheetBottom layout={sheetLayout} style={sheetStyle}>
+      <SheetBottom layout={sheetLayout} style={sheetStyle(colors)}>
         <SheetHeader title="Assign" iconSize={24} onClose={onClose} />
 
         <Text variant="meta" color={colors.inkSoft}>
@@ -503,6 +511,7 @@ function AssignRow({
   disabled: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}

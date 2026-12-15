@@ -12,7 +12,8 @@ import { ProSheet } from '@/features/ProSheet'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Sheet } from '@/ui/Sheet'
 import { Spinner } from '@/ui/Spinner'
@@ -20,6 +21,7 @@ import { Text } from '@/ui/Text'
 import { TextField } from '@/ui/TextField'
 
 export function SpaceNew() {
+  const colors = useColors()
   const nav = useNav()
   const { setSelectedSpaceId } = useSelectedSpace()
   const createSpace = useCreateSpace()

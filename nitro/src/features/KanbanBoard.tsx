@@ -17,7 +17,8 @@ import type { Attachment } from '@/data/attachments'
 import { TaskRow } from '@/features/TaskRow'
 import { groupByStatus, type KanbanProps, STATUSES } from '@/lib/board'
 import type { TaskWithRefs } from '@/lib/types'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Scroll } from '@/ui/Scroll'
 import { Text } from '@/ui/Text'
 
@@ -46,6 +47,7 @@ export function KanbanBoard({
   canWriteTask,
   mediaByTaskId,
 }: KanbanProps & { mediaByTaskId?: Record<string, Attachment[]> }) {
+  const colors = useColors()
   const latest = useRef({ onOpen, onMove })
   latest.current = { onOpen, onMove }
 

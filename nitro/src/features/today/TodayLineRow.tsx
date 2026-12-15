@@ -7,7 +7,8 @@ import { View } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { canMakeTodayAction, type TodayLine } from '@/lib/today'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Divider } from '@/ui/Divider'
 import type { DragHandle } from '@/ui/DragList'
 import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
@@ -83,6 +84,7 @@ export function TodayLineRow({
   /** Under the title: focus circles and the session control. */
   below?: ReactNode
 }) {
+  const colors = useColors()
   const enters = useEnters(line)
 
   return (

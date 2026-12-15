@@ -14,7 +14,8 @@ import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 
 import { billingAvailable, PRO_TRIAL_DAYS } from '@/data/pro'
 import { useNav } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -26,6 +27,7 @@ import { Text } from '@/ui/Text'
  * the sixteenth today item, …). Calm, not a wall — tapping goes to the paywall.
  */
 export function ProSheet({ title, body }: { title: string; body: string }) {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const dismiss = () => {

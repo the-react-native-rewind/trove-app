@@ -12,13 +12,15 @@ import { confirmDialog } from '@/lib/dialog'
 import { canManage } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { colors, resolveAccent, spacing } from '@/theme/tokens'
+import { resolveAccent, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Sheet } from '@/ui/Sheet'
 import { Text } from '@/ui/Text'
 import { TextField } from '@/ui/TextField'
 
 export function SpaceSettings() {
+  const colors = useColors()
   const { id: spaceId } = useParams<'SpaceSettings'>()
   const nav = useNav()
   const { setSelectedSpaceId } = useSelectedSpace()

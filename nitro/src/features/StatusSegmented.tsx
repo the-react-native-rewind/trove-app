@@ -8,7 +8,8 @@ import { View } from 'nitro-ui-renderer'
 
 import { hapticLight } from '@/lib/haptics'
 import { LIST_STATUSES, type ListStatus } from '@/lib/types'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
 
@@ -21,6 +22,7 @@ export function SegmentTabs<T extends string>({
   value: T
   onChange: (key: T) => void
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{

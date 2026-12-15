@@ -22,7 +22,8 @@ import { canManage, ROLE_LABELS, type Invite, type RosterMember, type SpaceRole 
 import { useParams } from '@/nav/navigation'
 import { shareText } from '@/platform/share'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
@@ -65,6 +66,7 @@ function ManageChip({
   onPress: () => void
   children: ReactNode
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
@@ -83,6 +85,7 @@ function ManageChip({
 }
 
 export function SpaceMembers() {
+  const colors = useColors()
   const { id: spaceId } = useParams<'SpaceMembers'>()
   const { userId } = useAuth()
   const { data: spaces = [] } = useSpaces()

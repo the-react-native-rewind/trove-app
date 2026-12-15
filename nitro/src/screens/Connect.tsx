@@ -23,7 +23,8 @@ import { ProSheet } from '@/features/ProSheet'
 import { confirmDialog } from '@/lib/dialog'
 import { describeScope } from '@/lib/oauthScopes'
 import { copyText } from '@/platform/clipboard'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Divider } from '@/ui/Divider'
 import { Input } from '@/ui/Input'
@@ -35,6 +36,7 @@ import { TextField } from '@/ui/TextField'
 const MCP_URL = (env.EXPO_PUBLIC_MCP_RESOURCE_URL ?? 'https://mcp.troving.app/mcp').replace(/\/$/, '')
 
 export function Connect() {
+  const colors = useColors()
   const tokens = useApiTokens()
   const createToken = useCreateApiToken()
   const revokeToken = useRevokeApiToken()
@@ -218,6 +220,7 @@ export function Connect() {
 
 /** One connected app or token: a hairline above, its name and detail, and Revoke. */
 function Row({ title, detail, onRevoke }: { title: string; detail: string; onRevoke: () => void }) {
+  const colors = useColors()
   return (
     <View>
       <Divider />

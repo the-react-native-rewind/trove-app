@@ -2,7 +2,8 @@ import { View } from 'nitro-ui-renderer'
 import type { ComponentProps } from 'react'
 
 import { hapticLight, hapticMedium } from '@/lib/haptics'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Pressable } from './Pressable'
 import { cardShadow } from './shadows'
@@ -29,12 +30,12 @@ export type ButtonProps = {
   layout?: ViewProps['layout']
 }
 
-const variants: Record<Variant, { style: ViewProps['style']; borderWidth: number; text: string }> = {
+const variantsFor = (colors: Palette): Record<Variant, { style: ViewProps['style']; borderWidth: number; text: string }> => ({
   primary: { style: { background: colors.brand, boxShadow: cardShadow }, borderWidth: 0, text: colors.onBrand },
   secondary: { style: { background: colors.surface, borderColor: colors.hairline }, borderWidth: 1, text: colors.ink },
   ghost: { style: {}, borderWidth: 0, text: colors.brand },
   danger: { style: { borderColor: colors.priorityHigh }, borderWidth: 1, text: colors.priorityHigh },
-}
+})
 
 export function Button({
   label,
@@ -49,7 +50,7 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = disabled || loading
   const resolvedHaptic = haptic ?? (variant === 'primary' ? 'light' : 'none')
-  const look = variants[variant]
+  const look = variantsFor(useColors())[variant]
 
   return (
     <Pressable

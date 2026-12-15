@@ -3,7 +3,8 @@
 import { useState } from 'react'
 
 import { useCreateProject } from '@/data/projects'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Text } from '@/ui/Text'
@@ -20,6 +21,7 @@ export function ProjectFormSheet({
   spaceId: string
   onClose: () => void
 }) {
+  const colors = useColors()
   const create = useCreateProject(spaceId)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')

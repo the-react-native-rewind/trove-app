@@ -20,7 +20,8 @@ import type { ReactNode } from 'react'
 
 import { httpLinkUrl } from '@/lib/markdown'
 import { openURL } from '@/platform/linking'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import type { FontName } from '@/ui/fonts'
 import { Icon } from '@/ui/Icon'
 import { Text } from '@/ui/Text'
@@ -182,17 +183,18 @@ function wholeLineLink(line: string): { label: string; url: string } | null {
   return { label: named ? inlineText(named[1] ?? '') : target, url }
 }
 
-type TextLook = { font: FontName; size: number; lineHeight: number; color: string }
+/** `color` names a palette colour, so a look reads the same in light and dark. */
+type TextLook = { font: FontName; size: number; lineHeight: number; color: keyof Palette }
 
-const BODY: TextLook = { font: 'HankenGrotesk_400Regular', size: 15.5, lineHeight: 22, color: colors.ink }
+const BODY: TextLook = { font: 'HankenGrotesk_400Regular', size: 15.5, lineHeight: 22, color: 'ink' }
 
 const HEADINGS: Record<number, TextLook> = {
-  1: { font: 'Fraunces_600SemiBold', size: 22, lineHeight: 28, color: colors.ink },
-  2: { font: 'Fraunces_600SemiBold', size: 19, lineHeight: 24, color: colors.ink },
-  3: { font: 'Fraunces_600SemiBold', size: 17, lineHeight: 22, color: colors.ink },
-  4: { font: 'HankenGrotesk_600SemiBold', size: 15.5, lineHeight: 22, color: colors.ink },
-  5: { font: 'HankenGrotesk_600SemiBold', size: 15.5, lineHeight: 22, color: colors.ink },
-  6: { font: 'HankenGrotesk_600SemiBold', size: 13, lineHeight: 18, color: colors.inkSoft },
+  1: { font: 'Fraunces_600SemiBold', size: 22, lineHeight: 28, color: 'ink' },
+  2: { font: 'Fraunces_600SemiBold', size: 19, lineHeight: 24, color: 'ink' },
+  3: { font: 'Fraunces_600SemiBold', size: 17, lineHeight: 22, color: 'ink' },
+  4: { font: 'HankenGrotesk_600SemiBold', size: 15.5, lineHeight: 22, color: 'ink' },
+  5: { font: 'HankenGrotesk_600SemiBold', size: 15.5, lineHeight: 22, color: 'ink' },
+  6: { font: 'HankenGrotesk_600SemiBold', size: 13, lineHeight: 18, color: 'inkSoft' },
 }
 
 const BLOCK_GAP = 10
@@ -209,13 +211,14 @@ function open(url: string) {
  * text; the lines between links are drawn together so they wrap as one.
  */
 function Lines({ lines, look }: { lines: string[]; look: TextLook }) {
+  const colors = useColors()
   const pieces: ReactNode[] = []
   let run: string[] = []
 
   function flushRun() {
     if (run.length === 0) return
     pieces.push(
-      <Text key={pieces.length} font={look.font} size={look.size} lineHeight={look.lineHeight} color={look.color}>
+      <Text key={pieces.length} font={look.font} size={look.size} lineHeight={look.lineHeight} color={colors[look.color]}>
         {run.join('\n')}
       </Text>,
     )
@@ -249,6 +252,7 @@ function Lines({ lines, look }: { lines: string[]; look: TextLook }) {
 }
 
 function ItemMarker({ marker }: { marker: Marker }) {
+  const colors = useColors()
   if (marker.kind === 'bullet') {
     return (
       <View layout={{ width: 18, height: BODY.lineHeight, alignItems: 'center', justifyContent: 'center' }}>
@@ -334,6 +338,7 @@ function Blocks({ blocks, look }: { blocks: Block[]; look: TextLook }) {
 }
 
 function BlockView({ block, look }: { block: Block; look: TextLook }) {
+  const colors = useColors()
   switch (block.type) {
     case 'heading':
       return <Lines lines={[block.text]} look={HEADINGS[block.level] ?? BODY} />
@@ -352,7 +357,7 @@ function BlockView({ block, look }: { block: Block; look: TextLook }) {
         >
           <ItemMarker marker={block.marker} />
           <View layout={{ flex: 1 }}>
-            <Lines lines={block.lines} look={checked ? { ...look, color: colors.inkSoft } : look} />
+            <Lines lines={block.lines} look={checked ? { ...look, color: 'inkSoft' } : look} />
           </View>
         </View>
       )
@@ -362,7 +367,7 @@ function BlockView({ block, look }: { block: Block; look: TextLook }) {
         <View layout={{ flexDirection: 'row', overflow: 'hidden' }} style={{ background: colors.surfaceAlt }}>
           <View layout={{ width: 3 }} style={{ background: colors.brand }} />
           <View layout={{ flex: 1, padding: spacing.md }}>
-            <Blocks blocks={block.blocks} look={{ ...BODY, color: colors.inkSoft }} />
+            <Blocks blocks={block.blocks} look={{ ...BODY, color: 'inkSoft' }} />
           </View>
         </View>
       )
@@ -370,9 +375,9 @@ function BlockView({ block, look }: { block: Block; look: TextLook }) {
       return (
         <View
           layout={{ padding: spacing.md, borderWidth: 1 }}
-          style={{ background: colors.ink, borderColor: '#3A342C', cornerRadius: radii.sm }}
+          style={{ background: colors.codeSurface, borderColor: colors.codeBorder, cornerRadius: radii.sm }}
         >
-          <Text size={13} lineHeight={20} color="#F3F4F6">
+          <Text size={13} lineHeight={20} color={colors.codeInk}>
             {block.text}
           </Text>
         </View>

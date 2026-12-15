@@ -16,7 +16,7 @@ import { AnimationCurve, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 import { headerHiddenAfterScroll } from '@/lib/headerScroll'
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 /** What React Native's `pointerEvents` took. Kept so callers pass it through. */
 export type HeaderPointerEvents = 'auto' | 'none' | 'box-none' | 'box-only'
@@ -148,6 +148,7 @@ export function CollapsingScreenHeader({
   collapse?: CollapsingHeader
   children: ReactNode
 }) {
+  const colors = useColors()
   useLayoutEffect(() => {
     collapse?.measure()
   })

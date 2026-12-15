@@ -1,7 +1,7 @@
 import { View, type ColorValue } from 'nitro-ui-renderer'
 import type { ComponentProps } from 'react'
 
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 /**
  * A one-point hairline.
@@ -10,7 +10,7 @@ import { colors } from '@/theme/tokens'
  * the Expo app drew a single edge, put a Divider on that edge instead.
  */
 export function Divider({
-  color = colors.hairline,
+  color: colorProp,
   vertical = false,
   layout,
 }: {
@@ -18,6 +18,8 @@ export function Divider({
   vertical?: boolean
   layout?: ComponentProps<typeof View>['layout']
 }) {
+  const colors = useColors()
+  const color = colorProp ?? colors.hairline
   return (
     <View
       layout={vertical ? { width: 1, alignSelf: 'stretch', ...layout } : { height: 1, alignSelf: 'stretch', ...layout }}

@@ -5,7 +5,8 @@
 import { GestureRecognizerState, PanGestureRecognizer, View } from 'nitro-ui-renderer'
 import { useMemo, useRef } from 'react'
 
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
 import { GrowBar } from '@/ui/GrowBar'
 import { Icon } from '@/ui/Icon'
@@ -69,6 +70,7 @@ export function DayHeader({
   /** Wide windows: roomier padding. */
   wide?: boolean
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{
@@ -141,6 +143,7 @@ function DayChevron({
   enabled: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
@@ -166,6 +169,7 @@ export function DayProgress({
   /** Wide windows: lines up with the wide header. */
   wide?: boolean
 }) {
+  const colors = useColors()
   const target = total > 0 && !viewingFuture ? done / total : 0
   const label = total === 0 ? '' : viewingFuture ? `${total} planned` : `${done} of ${total} done`
 

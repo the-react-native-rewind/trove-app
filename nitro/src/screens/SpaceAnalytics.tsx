@@ -14,7 +14,8 @@ import { useSpaces } from '@/data/spaces'
 import { useTasks } from '@/data/tasks'
 import { ProPreview } from '@/features/ProPreview'
 import { useParams } from '@/nav/navigation'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { EmptyState } from '@/ui/EmptyState'
 import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
@@ -27,6 +28,7 @@ function pct(value: number): string {
 }
 
 export function SpaceAnalytics() {
+  const colors = useColors()
   const { id: spaceId } = useParams<'SpaceAnalytics'>()
   const { data: spaces = [] } = useSpaces()
   const { data: tasks = [], isLoading, isError } = useTasks(spaceId ?? '')
@@ -148,6 +150,7 @@ export function SpaceAnalytics() {
 
 /** A horizontal bar filled to `fraction` of its width. */
 function Bar({ fraction }: { fraction: number }) {
+  const colors = useColors()
   return (
     <View
       layout={{ height: 8, overflow: 'hidden', alignSelf: 'stretch' }}
@@ -162,6 +165,7 @@ function Bar({ fraction }: { fraction: number }) {
 }
 
 function Tile({ value, label }: { value: string; label: string }) {
+  const colors = useColors()
   return (
     <View
       layout={{ flex: 1, paddingVertical: spacing.md, paddingHorizontal: spacing.md, gap: 2 }}
@@ -188,6 +192,7 @@ function Section({
   delay: number
   children: ReactNode
 }) {
+  const colors = useColors()
   return (
     <FadeIn delay={delay} duration={360} offsetY={FADE_IN_DOWN} layout={{ gap: spacing.xs }}>
       <Text variant="sectionHeading" color={colors.ink}>

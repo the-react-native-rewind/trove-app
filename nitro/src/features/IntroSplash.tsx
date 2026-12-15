@@ -2,7 +2,8 @@ import { View, type ViewRef } from 'nitro-ui-renderer'
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 
 import { useWindowSize } from '@/platform/window'
-import { colors } from '@/theme/tokens'
+import { spaceAccents } from '@/theme/tokens'
+import { useColors, useScheme } from '@/theme/useColors'
 
 // A port of the Expo app's `src/components/AnimatedSplash.tsx`: same geometry,
 // colours, timings and easing, so the two builds open the same way.
@@ -30,17 +31,21 @@ function multiply(...hexes: string[]) {
 }
 
 // The Expo splash multiplies each circle onto the paper overlay and onto the circles beneath it.
-const SAGE_HEX = '#5F7050'
-const HONEY_HEX = '#D29A40'
-const TERRACOTTA_HEX = '#C16E43'
-const FILL = {
-  sage: multiply(colors.paper, SAGE_HEX),
-  honey: multiply(colors.paper, HONEY_HEX),
-  terracotta: multiply(colors.paper, TERRACOTTA_HEX),
-  sageHoney: multiply(colors.paper, SAGE_HEX, HONEY_HEX),
-  sageTerracotta: multiply(colors.paper, SAGE_HEX, TERRACOTTA_HEX),
-  honeyTerracotta: multiply(colors.paper, HONEY_HEX, TERRACOTTA_HEX),
-  all: multiply(colors.paper, SAGE_HEX, HONEY_HEX, TERRACOTTA_HEX),
+// On dark paper that would turn the circles black, so there they multiply only onto each other.
+const SAGE_HEX = spaceAccents.sage
+const HONEY_HEX = spaceAccents.honey
+const TERRACOTTA_HEX = spaceAccents.terracotta
+
+function fillsOn(base: string) {
+  return {
+    sage: multiply(base, SAGE_HEX),
+    honey: multiply(base, HONEY_HEX),
+    terracotta: multiply(base, TERRACOTTA_HEX),
+    sageHoney: multiply(base, SAGE_HEX, HONEY_HEX),
+    sageTerracotta: multiply(base, SAGE_HEX, TERRACOTTA_HEX),
+    honeyTerracotta: multiply(base, HONEY_HEX, TERRACOTTA_HEX),
+    all: multiply(base, SAGE_HEX, HONEY_HEX, TERRACOTTA_HEX),
+  }
 }
 
 type Ref = RefObject<ViewRef | null>
@@ -69,6 +74,8 @@ function Circle({ ref, fill, clip = false, children }: { ref: Ref; fill?: string
  * is placed on each animation frame, the way Reanimated drives the Expo one.
  */
 export function IntroSplash({ onDone }: { onDone: () => void }) {
+  const colors = useColors()
+  const FILL = fillsOn(useScheme() === 'dark' ? '#FFFFFF' : colors.paper)
   const { width, height } = useWindowSize()
   const spread = useRef(0)
   spread.current = Math.max(width, height) * 0.55

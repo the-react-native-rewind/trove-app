@@ -1,8 +1,8 @@
 <resources>
-  <!-- Trove is light-only, like the Expo app (userInterfaceStyle: light). -->
-  <style name="NitroUITheme" parent="Theme.Material3.Light.NoActionBar">
-    <item name="android:windowLightStatusBar">true</item>
-    <item name="android:windowLightNavigationBar">true</item>
+  <!-- Follows the phone's light or dark setting. values-night holds the dark paper. -->
+  <style name="NitroUITheme" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="android:windowLightStatusBar">@bool/lightSystemBars</item>
+    <item name="android:windowLightNavigationBar">@bool/lightSystemBars</item>
     <item name="android:windowBackground">@color/paper</item>
     <item name="android:colorBackground">@color/paper</item>
     <!-- Material draws native sheets and their edges on these surfaces. -->

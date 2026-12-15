@@ -1,6 +1,6 @@
 import { View } from 'nitro-ui-renderer'
 
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { RemoteImage } from './RemoteImage'
 import { Text } from './Text'
@@ -15,13 +15,15 @@ export function Avatar({
   name,
   uri,
   size = 28,
-  tint = colors.brandSoft,
+  tint: tintProp,
 }: {
   name: string | null | undefined
   uri?: string | null
   size?: number
   tint?: string
 }) {
+  const colors = useColors()
+  const tint = tintProp ?? colors.brandSoft
   if (uri) {
     return (
       <RemoteImage
@@ -47,13 +49,15 @@ export function AvatarStack({
   people,
   size = 26,
   max = 3,
-  ringColor = colors.surface,
+  ringColor: ringColorProp,
 }: {
   people: { id: string; display_name: string | null; avatar_url?: string | null }[]
   size?: number
   max?: number
   ringColor?: string
 }) {
+  const colors = useColors()
+  const ringColor = ringColorProp ?? colors.surface
   if (people.length === 0) return null
   const shown = people.slice(0, max)
   const extra = people.length - shown.length

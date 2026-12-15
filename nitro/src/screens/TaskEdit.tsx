@@ -18,7 +18,8 @@ import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { canWrite, STATUSES, type TaskStatus } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { SpaceTag } from '@/ui/Indicators'
 import { Sheet } from '@/ui/Sheet'
@@ -31,6 +32,7 @@ import { Toast } from '@/ui/toast'
 const AUTOSAVE_MS = 600
 
 export function TaskEdit() {
+  const colors = useColors()
   const { id } = useParams<'TaskEdit'>()
   const nav = useNav()
   const { data: task, isLoading } = useTask(id)

@@ -14,7 +14,8 @@ import { OnboardingScaffold } from '@/features/onboarding/OnboardingScaffold'
 import { hapticLight } from '@/lib/haptics'
 import { addLine, ONBOARDING_LINE_MAX, parseHabit, removeLine, summariseDays } from '@/lib/onboarding'
 import { openURL } from '@/platform/linking'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Divider } from '@/ui/Divider'
 import { Icon } from '@/ui/Icon'
@@ -59,6 +60,7 @@ export function StepHeading({ children }: { children: string }) {
 }
 
 export function SourceLink({ url }: { url: string }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={() => void openURL(url).catch(() => {})}
@@ -76,6 +78,7 @@ export function SourceLink({ url }: { url: string }) {
  * typed is the order of the routine.
  */
 export function ListStep(props: ListStepProps) {
+  const colors = useColors()
   const { lines, onLines, chips = [], showDays } = props
   const max = props.max ?? Number.POSITIVE_INFINITY
   const [text, setText] = useState('')

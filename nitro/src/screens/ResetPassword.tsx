@@ -10,13 +10,15 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Screen } from '@/ui/Screen'
 import { Text } from '@/ui/Text'
 import { TextField } from '@/ui/TextField'
 
 export function ResetPassword() {
+  const colors = useColors()
   const nav = useNav()
   const keyboard = useKeyboardInset()
   const { session, clearRecovery } = useAuth()

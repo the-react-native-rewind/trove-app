@@ -16,12 +16,14 @@ import { hapticMedium } from '@/lib/haptics'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Input } from '@/ui/Input'
 import { Text } from '@/ui/Text'
 
 export function OnboardingName() {
+  const colors = useColors()
   const nav = useNav()
   const keyboard = useKeyboardInset()
   const { session, signOut } = useAuth()

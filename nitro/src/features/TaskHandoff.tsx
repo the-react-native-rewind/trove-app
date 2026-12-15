@@ -22,7 +22,8 @@ import { MarkdownNotes } from '@/features/MarkdownNotes'
 import { useDictation } from '@/hooks/useDictation'
 import { confirmDialog } from '@/lib/dialog'
 import { formatHandoffAge, handoffStatusLabel, type HandoffStatus, type TaskHandoff } from '@/lib/handoff'
-import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { FadeSheet } from '@/ui/FadeSheet'
@@ -50,6 +51,7 @@ export function HandoffNoteLine({
   note: string
   accent?: string | null
 }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
       <View layout={{ width: 2, alignSelf: 'stretch' }} style={{ background: resolveAccent(accent), cornerRadius: 1 }} />
@@ -82,6 +84,7 @@ function NoteInput({
   onChangeText: (value: string) => void
   placeholder?: string
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{ flex: 1, borderWidth: 1, paddingHorizontal: spacing.md }}
@@ -118,6 +121,7 @@ export function HandoffSheet({
     note: string | null
   }) => Promise<void> | void
 }) {
+  const colors = useColors()
   const only = members.length === 1 ? (members[0] ?? null) : null
   const [person, setPerson] = useState<HandoffMember | null>(only)
   const [step, setStep] = useState<'person' | 'status' | 'note'>(only ? 'status' : 'person')
@@ -241,6 +245,7 @@ export function TaskHandoffBlock({
   userId: string | null
   fallback: TaskHandoff | null
 }) {
+  const colors = useColors()
   const { data: handoffs = [] } = useTaskHandoffs(taskId)
   const edit = useEditHandoffNote()
   const [openEarlier, setOpenEarlier] = useState(false)
@@ -305,6 +310,7 @@ export function TaskHandoffBlock({
 }
 
 function EarlierHandoff({ handoff }: { handoff: TaskHandoff }) {
+  const colors = useColors()
   const name = handoff.from_name ?? 'Former member'
   const age = formatHandoffAge(handoff.created_at)
   return (
@@ -327,6 +333,7 @@ export function AgentLogSection({
   userId: string | null
   canModerate: boolean
 }) {
+  const colors = useColors()
   const { data: entries = [] } = useAgentLog(taskId)
   const remove = useDeleteAgentLogEntry()
   const [expanded, setExpanded] = useState(false)
@@ -371,6 +378,7 @@ function AgentLogRowView({
   canDelete: boolean
   onDelete: () => void
 }) {
+  const colors = useColors()
   const name = entry.author?.display_name ?? 'Former member'
   const age = formatHandoffAge(entry.created_at)
   return (

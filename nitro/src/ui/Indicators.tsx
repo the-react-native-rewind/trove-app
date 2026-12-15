@@ -1,28 +1,24 @@
 import { View } from 'nitro-ui-renderer'
 
 import type { Priority } from '@/lib/types'
-import {
-  colors,
-  labelChips,
-  priority as priorityTokens,
-  radii,
-  resolveAccent,
-  spacing,
-  type as typeScale,
-} from '@/theme/tokens'
+import { radii, resolveAccent, spacing, type as typeScale } from '@/theme/tokens'
+import { useColors, useLabelChips } from '@/theme/useColors'
 
 import { Text } from './Text'
+
+const PRIORITY_COLOR = { high: 'priorityHigh', medium: 'priorityMedium', low: 'priorityLow' } as const
 
 export function AccentDot({ color, size = 10 }: { color: string; size?: number }) {
   return <View layout={{ width: size, height: size }} style={{ background: resolveAccent(color), cornerRadius: size / 2 }} />
 }
 
 export function PriorityDot({ level, size = 9 }: { level: Priority | null; size?: number }) {
+  const colors = useColors()
   if (!level) return null
   return (
     <View
       layout={{ width: size, height: size }}
-      style={{ background: priorityTokens[level].color, cornerRadius: size / 2 }}
+      style={{ background: colors[PRIORITY_COLOR[level]], cornerRadius: size / 2 }}
     />
   )
 }
@@ -36,6 +32,7 @@ const PROGRESS_PAD_V = 2
  * height as a task that is not in progress.
  */
 export function InProgressTag({ reserveHeight }: { reserveHeight?: number }) {
+  const labelChips = useLabelChips()
   const pillHeight = typeScale.meta.lineHeight + PROGRESS_PAD_V * 2
   const margin = reserveHeight == null ? undefined : -((pillHeight - reserveHeight) / 2)
   return (
@@ -51,6 +48,7 @@ export function InProgressTag({ reserveHeight }: { reserveHeight?: number }) {
 }
 
 export function SpaceTag({ name, color }: { name: string; color: string }) {
+  const colors = useColors()
   return (
     <View
       layout={{

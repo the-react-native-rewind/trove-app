@@ -17,7 +17,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { hapticSelection } from '@/lib/haptics'
 import { importanceLabel } from '@/lib/importance'
 import { clampImportance } from '@/lib/rank'
-import { colors, importanceColor, radii, spacing } from '@/theme/tokens'
+import { importanceColor, radii, spacing } from '@/theme/tokens'
+import { useColors, useScheme } from '@/theme/useColors'
 import { cardShadow, floatingShadow } from '@/ui/shadows'
 import { Text } from '@/ui/Text'
 
@@ -26,7 +27,10 @@ import { FieldLabel } from './form'
 const THUMB = 26
 const HIT = 44
 const SEGMENTS = 28
-const SEGMENT_COLORS = Array.from({ length: SEGMENTS }, (_, index) => importanceColor(index / (SEGMENTS - 1)))
+const SEGMENT_COLORS = {
+  light: Array.from({ length: SEGMENTS }, (_, index) => importanceColor(index / (SEGMENTS - 1), 'light')),
+  dark: Array.from({ length: SEGMENTS }, (_, index) => importanceColor(index / (SEGMENTS - 1), 'dark')),
+}
 
 type Props = {
   value: number
@@ -43,8 +47,10 @@ type Props = {
  * then honey, then terracotta. Drag anywhere along the track to move the thumb.
  */
 export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }: Props) {
+  const colors = useColors()
+  const scheme = useScheme()
   const label = importanceLabel(value, peerRanks)
-  const thumbColor = importanceColor(value)
+  const thumbColor = importanceColor(value, scheme)
   const track = useRef<ViewRef | null>(null)
   const thumb = useRef<ViewRef | null>(null)
   const tip = useRef<ViewRef | null>(null)
@@ -154,7 +160,7 @@ export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }:
           layout={{ height: 14, overflow: 'hidden', flexDirection: 'row' }}
           style={{ background: colors.priorityLow, cornerRadius: radii.pill }}
         >
-          {SEGMENT_COLORS.map((color, index) => (
+          {SEGMENT_COLORS[scheme].map((color, index) => (
             <View key={index} layout={{ flex: 1 }} style={{ background: color }} />
           ))}
         </View>

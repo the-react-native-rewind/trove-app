@@ -24,7 +24,8 @@ import { TaskRow } from '@/features/TaskRow'
 import { MINE_VIEW_ID } from '@/lib/mine'
 import { canWrite, type TaskStatus, type TaskWithRefs } from '@/lib/types'
 import { useNav } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { EmptyState } from '@/ui/EmptyState'
 import { Header } from '@/ui/Header'
 import { Screen } from '@/ui/Screen'
@@ -36,6 +37,7 @@ type Rows = {
 }
 
 export function MineCompleted() {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
   // No `= []` defaults: a new array on every render would rebuild the list each time.

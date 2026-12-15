@@ -27,7 +27,8 @@ import { nextRecurrenceDate, repeatRuleFromTask, repeatScheduleCopy } from '@/li
 import { canManage, canWrite, STATUSES, type TaskStatus } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
@@ -42,6 +43,7 @@ import { Toast } from '@/ui/toast'
 const metaItem = { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 } as const
 
 export function Task() {
+  const colors = useColors()
   const { id } = useParams<'Task'>()
   const nav = useNav()
   const { userId } = useAuth()
@@ -187,7 +189,7 @@ export function Task() {
             <Spinner color={colors.brandDeep} />
           ) : (
             <>
-              <Icon name="ellipse" size={12} color={statusDot(task.status)} />
+              <Icon name="ellipse" size={12} color={statusDot(colors, task.status)} />
               <Text variant="bodyMedium" numberOfLines={1}>
                 {statusLabel}
               </Text>
@@ -265,7 +267,7 @@ export function Task() {
   )
 }
 
-function statusDot(status: string) {
+function statusDot(colors: Palette, status: string) {
   if (status === 'in_progress') return colors.honey
   if (status === 'done') return colors.brand
   return colors.inkFaint
@@ -282,6 +284,7 @@ function MoveSheet({
   destinations: { id: string; name: string; color: string }[]
   onClose: () => void
 }) {
+  const colors = useColors()
   const move = useMoveTask()
 
   async function onChoose(circleId: string) {

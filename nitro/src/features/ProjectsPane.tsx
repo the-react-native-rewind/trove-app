@@ -17,7 +17,8 @@ import {
 import { useEffect, useMemo, useRef } from 'react'
 
 import type { Project, TaskAssignee } from '@/lib/types'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { AvatarStack } from '@/ui/Avatar'
 import { EmptyState } from '@/ui/EmptyState'
 import { Icon, type IconName } from '@/ui/Icon'
@@ -65,6 +66,7 @@ function ProjectCard({
   stat: ProjectStat | undefined
   onOpen: (project: Project) => void
 }) {
+  const colors = useColors()
   const total = stat?.total ?? 0
   const done = stat?.done ?? 0
   const fraction = total > 0 ? done / total : 0
@@ -141,6 +143,7 @@ export function ProjectsPane({
   /** Moves the refresh spinner down, below a header drawn over the list. */
   refreshOffset?: number
 }) {
+  const colors = useColors()
   // Rows are rendered by the list, outside this render, so they reach the
   // latest handler through a ref.
   const onOpenRef = useRef(onOpen)

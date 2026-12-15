@@ -31,7 +31,8 @@ import {
   type Substep,
   type SubstepCounts,
 } from '@/lib/substeps'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Input } from '@/ui/Input'
 import { Pressable } from '@/ui/Pressable'
@@ -58,6 +59,7 @@ export function SubstepProgress({
   task: SubstepCounts
   iconSize?: number
 }) {
+  const colors = useColors()
   const label = substepProgressLabel(task)
   if (!label) return null
   const complete = allSubstepsDone(task)
@@ -86,6 +88,7 @@ export function SubstepsSection({
   spaceId: string
   writable: boolean
 }) {
+  const colors = useColors()
   const { data: steps = [], isLoading, isError } = useSubsteps(taskId)
   const addStep = useAddSubstep(taskId, spaceId)
   const toggle = useToggleSubstep(taskId)
@@ -203,6 +206,7 @@ function SubstepRow({
   onToggleOpen: () => void
   onToggleDone: () => void
 }) {
+  const colors = useColors()
   const detail = hasSubstepDetail(step)
   const expandable = detail || writable
   const photos = step.media.filter((item) => item.media_type === 'image').length
@@ -283,6 +287,7 @@ function SubstepRow({
 }
 
 function MediaCount({ icon, count }: { icon: IconName; count: number }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       <Icon name={icon} size={14} color={colors.inkFaint} />
@@ -310,6 +315,7 @@ function SubstepDetail({
   spaceId: string
   writable: boolean
 }) {
+  const colors = useColors()
   const edit = useEditSubstep(taskId)
   const move = useMoveSubstep(taskId)
   const remove = useDeleteSubstep(taskId)
@@ -505,7 +511,7 @@ function SubstepDetail({
                 }}
                 style={{ cornerRadius: 10, background: 'rgba(28, 24, 18, 0.6)' }}
               >
-                <Icon name="close" size={14} color={colors.onBrand} />
+                <Icon name="close" size={14} color={colors.onMedia} />
               </Pressable>
             </View>
           ))}
@@ -601,6 +607,7 @@ function IconAction({
   disabled?: boolean
   danger?: boolean
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}

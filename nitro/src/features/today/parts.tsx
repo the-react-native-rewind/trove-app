@@ -6,7 +6,8 @@ import type { ComponentProps } from 'react'
 
 import { hapticLight, hapticSelection } from '@/lib/haptics'
 import { WEEKDAY_PICKER_ORDER, WEEKDAY_SHORT } from '@/lib/today'
-import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Icon } from '@/ui/Icon'
 import { AccentDot } from '@/ui/Indicators'
 import { Input } from '@/ui/Input'
@@ -31,6 +32,7 @@ export const slotLayout = {
 
 /** The circle a line or action belongs to: its dot and its name. */
 export function CircleBadge({ name, color }: { name: string; color: string | null }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
       <AccentDot color={resolveAccent(color)} size={8} />
@@ -54,6 +56,7 @@ export function SheetAction({
   quiet?: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={() => {
@@ -90,6 +93,7 @@ export function SheetInput({
   /** The return key was pressed. Without it the key just puts the keyboard away. */
   onSubmitEditing?: () => void
 }) {
+  const colors = useColors()
   return (
     <Input
       value={value}
@@ -118,6 +122,7 @@ export function RepeatPicker({
   customDays: number[]
   onCustomDays: (update: (current: number[]) => number[]) => void
 }) {
+  const colors = useColors()
   return (
     <>
       <ChoiceRow label="Every day" selected={choice === 'every'} onPress={() => onChoice('every')} />
@@ -161,6 +166,7 @@ export const choiceLayout = {
 } satisfies ComponentProps<typeof View>['layout']
 
 function ChoiceRow({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={() => {

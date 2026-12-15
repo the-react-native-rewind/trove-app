@@ -29,7 +29,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { Attachment } from '@/data/attachments'
 import { media } from '@/platform/media'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Icon } from '@/ui/Icon'
 import { Overlay } from '@/ui/Overlay'
 import { Pressable } from '@/ui/Pressable'
@@ -72,6 +73,7 @@ export function TaskMediaStrip({
   items: Attachment[]
   maxHeight?: number
 }) {
+  const colors = useColors()
   const frame = useRef<ViewRef | null>(null)
   const [width, setWidth] = useState(0)
   const [openIndex, setOpenIndex] = useState<number | null>(null)
@@ -139,6 +141,7 @@ function Poster({
   label?: string
   rounded?: boolean
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}
@@ -146,12 +149,12 @@ function Poster({
     >
       <View
         layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
-        style={{ background: colors.surface, cornerRadius: size / 2 }}
+        style={{ background: colors.onMedia, cornerRadius: size / 2 }}
       >
-        <Icon name="play" size={Math.round(size * 0.42)} color={colors.ink} />
+        <Icon name="play" size={Math.round(size * 0.42)} color={POSTER} />
       </View>
       {label ? (
-        <Text variant="meta" color={colors.onBrand}>
+        <Text variant="meta" color={colors.onMedia}>
           {label}
         </Text>
       ) : null}
@@ -194,6 +197,7 @@ export function MediaViewer({
   initialIndex: number
   onClose: () => void
 }) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const [page, setPage] = useState(() => Math.max(0, Math.min(initialIndex, items.length - 1)))
   const count = useRef(items.length)
@@ -247,14 +251,14 @@ export function MediaViewer({
         {index > 0 ? (
           <View layout={{ position: 'absolute', top: 0, bottom: 0, left: spacing.sm, justifyContent: 'center' }}>
             <Pressable onPress={() => setPage(index - 1)} layout={roundButton} style={roundButtonStyle}>
-              <Icon name="chevron-back" size={22} color={colors.onBrand} />
+              <Icon name="chevron-back" size={22} color={colors.onMedia} />
             </Pressable>
           </View>
         ) : null}
         {index < items.length - 1 ? (
           <View layout={{ position: 'absolute', top: 0, bottom: 0, right: spacing.sm, justifyContent: 'center' }}>
             <Pressable onPress={() => setPage(index + 1)} layout={roundButton} style={roundButtonStyle}>
-              <Icon name="chevron-forward" size={22} color={colors.onBrand} />
+              <Icon name="chevron-forward" size={22} color={colors.onMedia} />
             </Pressable>
           </View>
         ) : null}
@@ -264,7 +268,7 @@ export function MediaViewer({
           layout={{ ...roundButton, position: 'absolute', right: spacing.lg, top: insets.top + spacing.sm }}
           style={roundButtonStyle}
         >
-          <Icon name="close" size={26} color={colors.onBrand} />
+          <Icon name="close" size={26} color={colors.onMedia} />
         </Pressable>
 
         {items.length > 1 ? (
@@ -289,7 +293,7 @@ export function MediaViewer({
                   key={entry.id}
                   layout={{ width: size, height: size }}
                   style={{
-                    background: active ? colors.surface : 'rgba(251, 246, 236, 0.55)',
+                    background: active ? colors.onMedia : 'rgba(251, 246, 236, 0.55)',
                     cornerRadius: size / 2,
                   }}
                 />

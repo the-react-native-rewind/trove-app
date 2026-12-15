@@ -1,7 +1,8 @@
 import { AnimationCurve, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Pressable } from './Pressable'
 import { floatingShadow } from './shadows'
@@ -49,15 +50,16 @@ export function showUndoToast(text1: string, onUndo: () => void) {
   Toast.show({ type: 'undo', text1, visibilityTime: 4500, onUndo })
 }
 
-const accents: Record<ToastType, string> = {
+const accentsFor = (colors: Palette): Record<ToastType, string> => ({
   success: colors.brand,
   error: colors.priorityHigh,
   info: colors.honey,
   undo: colors.honey,
-}
+})
 
 /** Renders the current toast. Mount once, above the navigator. */
 export function ToastHost() {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const toast = useSyncExternalStore(
     (listener) => {
@@ -93,7 +95,7 @@ export function ToastHost() {
         layout={{ flexDirection: 'row', alignItems: 'stretch', width: '88%', maxWidth: 420, borderWidth: 1, overflow: 'hidden' }}
         style={{ background: colors.surface, borderColor: colors.hairline, cornerRadius: radii.card, boxShadow: floatingShadow }}
       >
-        <View layout={{ width: 4 }} style={{ background: accents[type] }} />
+        <View layout={{ width: 4 }} style={{ background: accentsFor(colors)[type] }} />
         <View layout={{ flex: 1, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, gap: 2 }}>
           <Text variant="cardTitle" numberOfLines={1}>{toast.text1}</Text>
           {toast.text2 ? <Text variant="meta" color={colors.inkSoft} numberOfLines={1}>{toast.text2}</Text> : null}

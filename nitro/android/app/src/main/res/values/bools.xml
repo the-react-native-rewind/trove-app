@@ -1,0 +1,4 @@
+<resources>
+  <!-- Dark status and navigation bar icons on light paper. -->
+  <bool name="lightSystemBars">true</bool>
+</resources>

@@ -17,7 +17,8 @@ import {
   type GoalResultKind,
 } from '@/lib/goals'
 import { hapticSelection } from '@/lib/haptics'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
 import { TextField } from '@/ui/TextField'
@@ -58,6 +59,7 @@ export function GoalForm({
   onChange: (next: GoalFormState) => void
   error: string | null
 }) {
+  const colors = useColors()
   function set<K extends keyof GoalFormState>(key: K, next: GoalFormState[K]) {
     onChange({ ...value, [key]: next })
   }
@@ -193,6 +195,7 @@ function Chip({
   onPress: () => void
   children: ReactNode
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={() => {
@@ -219,6 +222,7 @@ function FormatChip({
   selected: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Chip selected={selected} onPress={onPress}>
       <Text variant="bodyMedium" color={selected ? colors.brandDeep : colors.ink}>
@@ -242,6 +246,7 @@ function KindChip({
   selected: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Chip selected={selected} onPress={onPress}>
       <Text variant="bodyMedium" color={selected ? colors.brandDeep : colors.ink}>

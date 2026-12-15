@@ -3,7 +3,8 @@ import { TapGestureRecognizer, Text as NativeText, type ColorValue } from 'nitro
 import { useCallback, useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
 
 import { viewTraits, type NativeViewHandle } from '@/platform/viewTraits'
-import { colors, type as typeScale } from '@/theme/tokens'
+import { type as typeScale } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { useFontScale } from './fontScale'
 import { fontAssets, type FontName } from './fonts'
@@ -57,7 +58,7 @@ function flatten(child: TextChild): string {
 export function Text({
   children,
   variant = 'body',
-  color = colors.ink,
+  color: colorProp,
   font,
   size,
   lineHeight,
@@ -70,6 +71,8 @@ export function Text({
   layout,
   style,
 }: TextProps) {
+  const colors = useColors()
+  const color = colorProp ?? colors.ink
   const scale = typeScale[variant]
   // Sizes follow the system text size setting, as React Native text does.
   const fontScale = useFontScale()

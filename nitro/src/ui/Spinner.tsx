@@ -1,7 +1,7 @@
 import { View, type ColorValue, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useRef } from 'react'
 
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 export type SpinnerProps = {
   /** Diameter in points. Defaults to 20. */
@@ -15,7 +15,9 @@ export type SpinnerProps = {
  * NitroUI 0.2.1 has no activity indicator and its animations cannot repeat,
  * so this turns a dot around a faint track on animation frames.
  */
-export function Spinner({ size = 20, color = colors.brand }: SpinnerProps) {
+export function Spinner({ size = 20, color: colorProp }: SpinnerProps) {
+  const colors = useColors()
+  const color = colorProp ?? colors.brand
   const orbit = useRef<ViewRef | null>(null)
 
   useEffect(() => {

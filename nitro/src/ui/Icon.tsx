@@ -1,7 +1,7 @@
 import { Text as NativeText, type ColorValue } from 'nitro-ui-renderer'
 import type { ComponentProps } from 'react'
 
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { useFontScale } from './fontScale'
 import { ionicons } from './fonts'
@@ -20,7 +20,9 @@ export type IconProps = {
 }
 
 /** An Ionicons glyph, drawn as text in the bundled icon font. */
-export function Icon({ name, size: baseSize = 20, color = colors.ink, layout }: IconProps) {
+export function Icon({ name, size: baseSize = 20, color: colorProp, layout }: IconProps) {
+  const colors = useColors()
+  const color = colorProp ?? colors.ink
   // Icons grow with the system text size setting, like the text beside them.
   const size = Math.round(baseSize * useFontScale())
   return (

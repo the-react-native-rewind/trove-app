@@ -1,7 +1,8 @@
 import { useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
 
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Divider } from './Divider'
 import { Header } from './Header'
@@ -17,6 +18,7 @@ export type StackScreenProps = {
 
 /** A pushed screen: header, scrolling body, optional pinned footer. */
 export function StackScreen({ title, children, footer, headerRight }: StackScreenProps) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()
 

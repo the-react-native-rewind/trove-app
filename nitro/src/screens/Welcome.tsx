@@ -3,7 +3,8 @@ import { useEffect } from 'react'
 
 import { track } from '@/lib/analytics'
 import { useNav } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing, spaceAccents } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Text } from '@/ui/Text'
 
@@ -13,9 +14,9 @@ import { Text } from '@/ui/Text'
 const MARK_DOT = 40
 const MARK_SIZE = 62
 const MARK_DOTS = [
-  { color: '#5F7050', x: -8.7, y: -6.7 }, // sage
-  { color: '#D29A40', x: 8.7, y: -6.7 }, // honey
-  { color: '#C16E43', x: 0, y: 9.7 }, // terracotta
+  { color: spaceAccents.sage, x: -8.7, y: -6.7 }, // sage
+  { color: spaceAccents.honey, x: 8.7, y: -6.7 }, // honey
+  { color: spaceAccents.terracotta, x: 0, y: 9.7 }, // terracotta
 ]
 
 function LogoMark() {
@@ -44,6 +45,7 @@ function LogoMark() {
  * someone arriving from there finds the thing they tapped for.
  */
 export function Welcome() {
+  const colors = useColors()
   const nav = useNav()
   useEffect(() => {
     track('onboarding_step_viewed', { step: 'welcome', step_index: 0 })

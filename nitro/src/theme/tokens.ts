@@ -4,7 +4,8 @@
  * These exact values are the source of truth from the product spec.
  */
 
-export const colors = {
+/** The light palette. Every key has a dark counterpart in `darkColors`. */
+export const lightColors = {
   // Core
   paper: '#F2EAD9', // app background (warm oat)
   surface: '#FBF6EC', // cards
@@ -38,9 +39,83 @@ export const colors = {
   dueSoonBorder: '#E7C892',
   dueSoonInk: '#9A6B1E',
 
+  // A code block in notes: dark in both schemes.
+  codeSurface: '#2B2620',
+  codeBorder: '#3A342C',
+  codeInk: '#F3F4F6',
+
+  // Text and icons over photos and video, which stay light in both schemes.
+  onMedia: '#FBF6EC',
+
+  // The dim behind a sheet or drawer.
+  scrim: 'rgba(43, 38, 32, 0.45)',
+  // `surface` with no opacity, the end of a fade from it.
+  surfaceClear: 'rgba(251, 246, 236, 0)',
+
   white: '#FFFFFF',
   transparent: 'transparent',
-} as const;
+};
+
+export type Palette = { readonly [K in keyof typeof lightColors]: string };
+
+/**
+ * The dark palette: the same oat, espresso and green, turned over. Paper is a
+ * warm espresso, text is oat, and the green lifts to a sage that reads on the
+ * dark ground, with espresso text on its buttons.
+ */
+export const darkColors: Palette = {
+  // Core
+  paper: '#1A1713', // app background (deep espresso)
+  surface: '#26221C', // cards
+  surfaceAlt: '#211D18', // subtle fills
+  ink: '#F2EAD9', // primary text (oat)
+  inkSoft: '#C2B5A2', // secondary text
+  inkFaint: '#8C7F6C', // metadata
+  hairline: '#3A332A', // borders
+  hairlineSoft: '#2F2A23',
+
+  // Brand
+  brand: '#86A277', // primary actions (sage)
+  brandDeep: '#B2C9A3', // pressed / green text
+  brandSoft: '#2A3326', // green wash, label backgrounds
+  honey: '#DDA852', // warm accent and spark
+
+  // On-color text
+  onBrand: '#1A1713',
+
+  // Priority
+  priorityHigh: '#DA6A57',
+  priorityMedium: '#86A277',
+  priorityLow: '#5C5247',
+
+  // Overdue (dark red card wash)
+  overdueSurface: '#3A2420',
+  overdueBorder: '#653B32',
+
+  // Coming up (honey wash)
+  dueSoonSurface: '#352B1B',
+  dueSoonBorder: '#6B5426',
+  dueSoonInk: '#E6BC6C',
+
+  codeSurface: '#110F0C',
+  codeBorder: '#3A332A',
+  codeInk: '#F3F4F6',
+
+  onMedia: '#FBF6EC',
+
+  scrim: 'rgba(0, 0, 0, 0.55)',
+  surfaceClear: 'rgba(38, 34, 28, 0)',
+
+  white: '#FFFFFF',
+  transparent: 'transparent',
+};
+
+export type ColorScheme = 'light' | 'dark';
+
+/** The palette for a colour scheme. In components, use `useColors()`. */
+export function colorsFor(scheme: ColorScheme): Palette {
+  return scheme === 'dark' ? darkColors : lightColors;
+}
 
 /** Accent colors a space can take (shown as a dot and on tags). */
 export const spaceAccents = {
@@ -89,10 +164,20 @@ export const labelChips = {
   content: { bg: '#FBEFD9', text: '#9A6A12' },
 } as const;
 
+export const darkLabelChips: { readonly [K in keyof typeof labelChips]: { bg: string; text: string } } = {
+  urgent: { bg: '#3A2420', text: '#E89384' },
+  events: { bg: '#2A3326', text: '#B2C9A3' },
+  content: { bg: '#352B1B', text: '#E6BC6C' },
+};
+
+export function labelChipsFor(scheme: ColorScheme) {
+  return scheme === 'dark' ? darkLabelChips : labelChips;
+}
+
 export const priority = {
-  high: { color: colors.priorityHigh, label: 'High' },
-  medium: { color: colors.priorityMedium, label: 'Medium' },
-  low: { color: colors.priorityLow, label: 'Low' },
+  high: { label: 'High' },
+  medium: { label: 'Medium' },
+  low: { label: 'Low' },
 } as const;
 
 export type PriorityLevel = keyof typeof priority;
@@ -104,6 +189,8 @@ export type PriorityLevel = keyof typeof priority;
 const HEAT_HOT = '#C04A3C';
 const HEAT_WARM = '#D99A4E';
 const HEAT_NEUTRAL = '#C9BCA4';
+// On dark paper the calm end sinks into the ground instead of standing out.
+const HEAT_NEUTRAL_DARK = '#5C5247';
 
 function lerpHex(a: string, b: string, t: number): string {
   const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
@@ -117,24 +204,25 @@ function lerpHex(a: string, b: string, t: number): string {
  * `rank` 0 is the top. The first fifth stays the hot colour; the rest is a
  * smooth ramp to neutral at the last item. A lone task is hottest.
  */
-export function heatColor(rank: number, total: number): string {
+export function heatColor(rank: number, total: number, scheme: ColorScheme = 'light'): string {
+  const neutral = scheme === 'dark' ? HEAT_NEUTRAL_DARK : HEAT_NEUTRAL;
   if (total <= 1 || rank <= 0) return HEAT_HOT;
   const t = Math.min(1, Math.max(0, rank / (total - 1)));
   if (t <= 0.2) return HEAT_HOT;
   const stretch = (t - 0.2) / 0.8;
   if (stretch <= 0.5) return lerpHex(HEAT_HOT, HEAT_WARM, stretch / 0.5);
-  return lerpHex(HEAT_WARM, HEAT_NEUTRAL, (stretch - 0.5) / 0.5);
+  return lerpHex(HEAT_WARM, neutral, (stretch - 0.5) / 0.5);
 }
 
 /**
  * Colour along the same ramp as a list's urgency dots.
  * 0 is the calm bottom (warm neutral). 1 is the urgent top (terracotta).
  */
-export function importanceColor(importance: number): string {
+export function importanceColor(importance: number, scheme: ColorScheme = 'light'): string {
   const steps = 21;
   const t = Number.isFinite(importance) ? Math.min(1, Math.max(0, importance)) : 0;
   const rank = Math.round((1 - t) * (steps - 1));
-  return heatColor(rank, steps);
+  return heatColor(rank, steps, scheme);
 }
 
 export const radii = {
@@ -205,7 +293,8 @@ export const shadows = {
 } as const;
 
 export const theme = {
-  colors,
+  lightColors,
+  darkColors,
   spaceAccents,
   labelChips,
   priority,

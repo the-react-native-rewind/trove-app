@@ -10,7 +10,7 @@ import { AnimationCurve, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useRef, type ComponentProps } from 'react'
 
 import { useWindowSize } from '@/platform/window'
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { afterAnimation, onNextFrame } from './animation'
 
@@ -34,13 +34,16 @@ export type GrowBarProps = {
 
 export function GrowBar({
   fraction,
-  color = colors.brand,
-  trackColor = colors.hairline,
+  color: colorProp,
+  trackColor: trackColorProp,
   height = 8,
   delay = 0,
   duration = 650,
   layout,
 }: GrowBarProps) {
+  const colors = useColors()
+  const color = colorProp ?? colors.brand
+  const trackColor = trackColorProp ?? colors.hairline
   const track = useRef<ViewRef | null>(null)
   const fill = useRef<ViewRef | null>(null)
   const target = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0

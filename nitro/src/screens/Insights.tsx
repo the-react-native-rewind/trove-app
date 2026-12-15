@@ -21,7 +21,8 @@ import {
 import { usePro } from '@/data/pro'
 import { ProPreview } from '@/features/ProPreview'
 import { hapticSelection } from '@/lib/haptics'
-import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { EmptyState } from '@/ui/EmptyState'
 import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
 import { GrowBar } from '@/ui/GrowBar'
@@ -65,6 +66,7 @@ function useCountUp(target: number, duration = 750): number {
 }
 
 function RangeToggle({ range, onChange }: { range: InsightsRange; onChange: (next: InsightsRange) => void }) {
+  const colors = useColors()
   return (
     <View
       layout={{ flexDirection: 'row', gap: spacing.xs, padding: 3 }}
@@ -93,6 +95,7 @@ function RangeToggle({ range, onChange }: { range: InsightsRange; onChange: (nex
 }
 
 export function Insights() {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const [range, setRange] = useState<InsightsRange>(30)
   const { isPro, isLoading: proLoading } = usePro()
@@ -141,6 +144,7 @@ export function Insights() {
 }
 
 function Summary({ data, range }: { data: InsightsSummary; range: InsightsRange }) {
+  const colors = useColors()
   return (
     <>
       <CompletionHero data={data} range={range} />
@@ -173,6 +177,7 @@ function Summary({ data, range }: { data: InsightsSummary; range: InsightsRange 
 }
 
 function CompletionHero({ data, range }: { data: InsightsSummary; range: InsightsRange }) {
+  const colors = useColors()
   const animated = useCountUp(data.completionRate)
   return (
     <FadeIn duration={380} offsetY={FADE_IN_DOWN}>
@@ -208,6 +213,7 @@ function Section({
   delay: number
   children: ReactNode
 }) {
+  const colors = useColors()
   return (
     <FadeIn delay={delay} duration={380} offsetY={FADE_IN_DOWN} layout={{ gap: spacing.xs }}>
       <Text variant="sectionHeading" color={colors.ink}>
@@ -224,6 +230,7 @@ function Section({
 }
 
 function CircleRow({ circle, delay }: { circle: CircleStat; delay: number }) {
+  const colors = useColors()
   return (
     <View layout={{ gap: spacing.xs }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -241,6 +248,7 @@ function CircleRow({ circle, delay }: { circle: CircleStat; delay: number }) {
 }
 
 function RoutineRow({ routine, delay }: { routine: RoutineStat; delay: number }) {
+  const colors = useColors()
   const rate = routine.total ? routine.done / routine.total : 0
   // Green when kept, warm amber when it is slipping.
   const color = rate >= 0.5 ? colors.brand : colors.honey

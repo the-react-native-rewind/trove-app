@@ -30,7 +30,8 @@ import {
 } from '@/lib/goals'
 import { hapticLight, hapticSuccess } from '@/lib/haptics'
 import { useNav, useParams } from '@/nav/navigation'
-import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { EmptyState } from '@/ui/EmptyState'
 import { Icon } from '@/ui/Icon'
@@ -56,10 +57,11 @@ function formToGoal(goal: GoalRecord): GoalFormState {
 }
 
 const cardLayout = { gap: spacing.sm, padding: spacing.lg }
-const cardStyle = { background: colors.surface, cornerRadius: radii.lg }
+const cardStyle = (colors: Palette) => ({ background: colors.surface, cornerRadius: radii.lg })
 const projectRowLayout = { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 } as const
 
 export function Goal() {
+  const colors = useColors()
   const { id } = useParams<'Goal'>()
   const nav = useNav()
   const { data: goal, isLoading } = useGoal(id ?? '')
@@ -190,7 +192,7 @@ export function Goal() {
           ) : null}
         </View>
 
-        <View layout={cardLayout} style={cardStyle}>
+        <View layout={cardLayout} style={cardStyle(colors)}>
           <Text variant="label" color={colors.inkFaint}>
             {counted ? 'The number' : 'The result'}
           </Text>
@@ -235,7 +237,7 @@ export function Goal() {
           ) : null}
         </View>
 
-        <View layout={cardLayout} style={cardStyle}>
+        <View layout={cardLayout} style={cardStyle(colors)}>
           <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text variant="label" color={colors.inkFaint}>
               Projects serving this

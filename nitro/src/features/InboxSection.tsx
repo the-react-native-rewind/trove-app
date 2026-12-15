@@ -12,7 +12,8 @@ import { useAddInboxItem, useDismissInboxItem, useInbox, useSendInboxItemToToday
 import { hapticLight, hapticMedium } from '@/lib/haptics'
 import { sourceLabel, type InboxItem } from '@/lib/inbox'
 import { useNav } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Divider } from '@/ui/Divider'
 import { FadeIn } from '@/ui/FadeIn'
 import { Icon, type IconName } from '@/ui/Icon'
@@ -36,6 +37,7 @@ function messageOf(error: unknown): string {
  * send a line to Trove as an action, or dismiss it. No completing here.
  */
 export function InboxSection() {
+  const colors = useColors()
   const nav = useNav()
   const { data: items = [] } = useInbox()
   const dismiss = useDismissInboxItem()
@@ -145,6 +147,7 @@ function Gutter({ children }: { children?: ReactNode }) {
 }
 
 function IconButton({ icon, onPress }: { icon: IconName; onPress: () => void }) {
+  const colors = useColors()
   return (
     <Pressable onPress={onPress} layout={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={icon} size={18} color={colors.inkFaint} />

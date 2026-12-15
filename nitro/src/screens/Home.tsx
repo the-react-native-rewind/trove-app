@@ -78,7 +78,8 @@ import { useAndroidBack } from '@/nav/androidBack'
 import { useNav } from '@/nav/navigation'
 import { SelectionProvider, useSelection } from '@/providers/SelectionProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { afterAnimation, onNextFrame } from '@/ui/animation'
 import { Divider } from '@/ui/Divider'
 import { EmptyState } from '@/ui/EmptyState'
@@ -101,6 +102,7 @@ const EMPTY_COPY: Record<ListStatus, { title: string; body: string }> = {
  * as a sidebar.
  */
 export function Home() {
+  const colors = useColors()
   const { selectedSpaceId } = useSelectedSpace()
   const isWide = useIsWide()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -146,8 +148,9 @@ const DRAWER_WIDTH = 300
 // The two views are created hidden, so no frame shows the drawer open before
 // it slides in. The animations then move them, and these never change, so a
 // re-render does not put the views back.
-const backdropHidden = { background: 'rgba(43, 38, 32, 0.45)', opacity: 0 } as const
-const panelHidden = { background: colors.surface, translateX: -DRAWER_WIDTH } as const
+// They change only with the light or dark setting.
+const backdropHidden = (colors: Palette) => ({ background: colors.scrim, opacity: 0 }) as const
+const panelHidden = (colors: Palette) => ({ background: colors.surface, translateX: -DRAWER_WIDTH }) as const
 
 /**
  * The slide-over panel holding the circles list. It is mounted only while it
@@ -166,6 +169,8 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 function DrawerLayer({ open, onClose, onHidden }: { open: boolean; onClose: () => void; onHidden: () => void }) {
+  const colors = useColors()
+  const hidden = useMemo(() => ({ backdrop: backdropHidden(colors), panel: panelHidden(colors) }), [colors])
   const backdrop = useRef<ViewRef | null>(null)
   const panel = useRef<ViewRef | null>(null)
   const onHiddenRef = useRef(onHidden)
@@ -208,12 +213,12 @@ function DrawerLayer({ open, onClose, onHidden }: { open: boolean; onClose: () =
         feedback="none"
         onPress={onClose}
         layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
-        style={backdropHidden}
+        style={hidden.backdrop}
       />
       <View
         ref={panel}
         layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: DRAWER_WIDTH }}
-        style={panelHidden}
+        style={hidden.panel}
       >
         <SpacesDrawer onClose={onClose} />
       </View>
@@ -311,7 +316,7 @@ const chipLayout = {
   borderWidth: 1,
 } as const
 
-function chipStyle(on: boolean) {
+function chipStyle(colors: Palette, on: boolean) {
   return {
     background: on ? colors.brandSoft : colors.surfaceAlt,
     borderColor: on ? colors.brandSoft : colors.hairline,
@@ -330,6 +335,7 @@ const fabLayout = {
 } as const
 
 function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const isWide = useIsWide()
@@ -704,7 +710,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
                   })
                 }}
                 layout={chipLayout}
-                style={chipStyle(on)}
+                style={chipStyle(colors, on)}
               >
                 <AccentDot color={s.color} size={8} />
                 <Text variant="meta" color={on ? colors.brandDeep : colors.inkFaint}>
@@ -740,7 +746,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
               })
             }}
             layout={chipLayout}
-            style={chipStyle(assigneeFilter.has(UNASSIGNED_FILTER))}
+            style={chipStyle(colors, assigneeFilter.has(UNASSIGNED_FILTER))}
           >
             <Text variant="meta" color={assigneeFilter.has(UNASSIGNED_FILTER) ? colors.brandDeep : colors.inkFaint}>
               Unassigned
@@ -762,7 +768,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
                   })
                 }}
                 layout={chipLayout}
-                style={chipStyle(on)}
+                style={chipStyle(colors, on)}
               >
                 <Text variant="meta" color={on ? colors.brandDeep : colors.inkFaint}>
                   {label}

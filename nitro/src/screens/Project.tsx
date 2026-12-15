@@ -26,7 +26,8 @@ import { sortTasksByUrgency } from '@/lib/board'
 import { hapticLight } from '@/lib/haptics'
 import { canWrite, type TaskStatus, type TaskWithRefs } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { EmptyState } from '@/ui/EmptyState'
 import { Header } from '@/ui/Header'
 import { Icon } from '@/ui/Icon'
@@ -46,6 +47,7 @@ type Rows = {
 const FAB_SIZE = 58
 
 export function Project() {
+  const colors = useColors()
   const { id: spaceId, projectId } = useParams<'Project'>()
   const nav = useNav()
   const insets = useSafeAreaInsets()

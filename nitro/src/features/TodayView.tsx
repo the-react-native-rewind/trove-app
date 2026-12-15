@@ -128,7 +128,8 @@ import {
 import { canWrite } from '@/lib/types'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { DragList, type DragHandle } from '@/ui/DragList'
 import { EmptyState } from '@/ui/EmptyState'
@@ -197,6 +198,7 @@ function quietError(title: string, error: unknown) {
 }
 
 export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()

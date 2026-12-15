@@ -21,7 +21,8 @@ import { plainTextFromMarkdown } from '@/lib/markdown'
 import { describeRepeat, repeatRuleFromTask } from '@/lib/recurrence'
 import type { TaskWithRefs } from '@/lib/types'
 import { useSelection } from '@/providers/SelectionProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { AvatarStack } from '@/ui/Avatar'
 import { Divider } from '@/ui/Divider'
 import { Icon } from '@/ui/Icon'
@@ -97,6 +98,7 @@ export function TaskCard({
   onMoveUp,
   onMoveDown,
 }: TaskCardProps) {
+  const colors = useColors()
   const selection = useSelection()
   const due = formatDueDate(task.due_date)
   const overdue = task.status !== 'done' && isOverdue(task.due_date)

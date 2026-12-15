@@ -3,7 +3,8 @@ import { useState } from 'react'
 
 import { toDateString } from '@/lib/format'
 import { hapticSelection } from '@/lib/haptics'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
@@ -35,6 +36,7 @@ function parse(value: string): Date {
  * Weeks start on Monday.
  */
 export function DateSpinner({ visible, value, minimumDate, onChange, onClose }: DateSpinnerProps) {
+  const colors = useColors()
   const selected = value ? parse(value) : null
   const [month, setMonth] = useState(() => {
     const anchor = selected ?? new Date()

@@ -2,7 +2,8 @@
 
 import { hapticLight } from '@/lib/haptics'
 import { useNav } from '@/nav/navigation'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -10,6 +11,7 @@ import { Text } from '@/ui/Text'
 
 /** Settings sheet for the Mine view. A list so more rows can be added later. */
 export function MineMenuSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const colors = useColors()
   const nav = useNav()
 
   return (

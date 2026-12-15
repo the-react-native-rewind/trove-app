@@ -21,7 +21,8 @@ import type { ReactElement } from 'react'
 
 import { rankAfterDrop } from '@/lib/rank'
 import type { TaskWithRefs } from '@/lib/types'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Divider } from '@/ui/Divider'
 import { DragList, type DragHandle, type ReorderEvent } from '@/ui/DragList'
 import { Icon } from '@/ui/Icon'
@@ -57,6 +58,7 @@ export function TaskReorderList({
   /** Moves the refresh spinner down, below a header drawn over the list. */
   refreshOffset?: number
 }) {
+  const colors = useColors()
   function onReorder({ data, from, to }: ReorderEvent<TaskWithRefs>) {
     if (from === to) return
     const dropped = data[to]
@@ -96,6 +98,7 @@ export function TaskReorderList({
 }
 
 function ReorderRow({ title, handle }: { title: string; handle: DragHandle | undefined }) {
+  const colors = useColors()
   return (
     <View style={{ background: colors.paper }}>
       <View layout={{ height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.lg }}>

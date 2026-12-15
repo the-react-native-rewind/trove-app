@@ -9,9 +9,10 @@ import { queryClient } from '@/lib/queryClient'
 import { RootNavigator } from '@/nav/RootNavigator'
 import { AuthProvider } from '@/providers/AuthProvider'
 import { SpaceProvider } from '@/providers/SpaceProvider'
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 export function App() {
+  const colors = useColors()
   const [introDone, setIntroDone] = useState(false)
   return (
     <QueryClientProvider client={queryClient}>

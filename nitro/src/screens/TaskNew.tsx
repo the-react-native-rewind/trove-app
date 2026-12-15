@@ -36,7 +36,8 @@ import { canWrite } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Input } from '@/ui/Input'
@@ -76,13 +77,14 @@ const mediaTile: NonNullable<ViewProps['layout']> = {
   overflow: 'hidden',
   borderWidth: 1,
 }
-const mediaTileStyle: NonNullable<ViewProps['style']> = {
+const mediaTileStyle = (colors: Palette): NonNullable<ViewProps['style']> => ({
   background: colors.surfaceAlt,
   borderColor: colors.hairline,
   cornerRadius: radii.card,
-}
+})
 
 export function TaskNew() {
+  const colors = useColors()
   const nav = useNav()
   const params = useParams<'TaskNew'>()
   const { data: spaces = [] } = useSpaces()
@@ -441,7 +443,7 @@ export function TaskNew() {
                   key={`${m.uri}-${i}`}
                   onLongPress={() => setMedia((prev) => prev.filter((_, idx) => idx !== i))}
                   layout={mediaTile}
-                  style={mediaTileStyle}
+                  style={mediaTileStyle(colors)}
                 >
                   {m.mediaType === 'image' ? (
                     <RemoteImage uri={m.uri} layout={{ width: '100%', height: '100%' }} />
@@ -455,7 +457,7 @@ export function TaskNew() {
               <Pressable
                 onPress={() => void addMedia()}
                 layout={{ ...mediaTile, alignItems: 'center', justifyContent: 'center', gap: 2 }}
-                style={mediaTileStyle}
+                style={mediaTileStyle(colors)}
               >
                 <Icon name="add" size={24} color={colors.brand} />
                 <Text variant="meta" color={colors.brand}>
@@ -478,6 +480,7 @@ export function TaskNew() {
 
 /** A quiet progress rail: a dot per step, the current one stretched. */
 function Stepper({ index, onJump }: { index: number; onJump: (i: number) => void }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
       {Array.from({ length: STEP_COUNT }).map((_, i) => (

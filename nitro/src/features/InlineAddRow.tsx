@@ -16,7 +16,8 @@ import { View } from 'nitro-ui-renderer'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { hapticLight } from '@/lib/haptics'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Divider } from '@/ui/Divider'
 import { Icon } from '@/ui/Icon'
 import { Input } from '@/ui/Input'
@@ -63,6 +64,7 @@ export function InlineAddRow({
   /** Shown under the box while the row is open. */
   children?: ReactNode
 }) {
+  const colors = useColors()
   const [draft, setDraftState] = useState('')
   const report = useRef(onDraftChange)
   report.current = onDraftChange

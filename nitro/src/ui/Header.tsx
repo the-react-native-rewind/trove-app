@@ -2,7 +2,8 @@ import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
 
 import { useNav } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
@@ -25,6 +26,7 @@ export type HeaderProps = {
  * title font and buttons NitroUI 0.2.1 cannot customise.
  */
 export function Header({ title, right, onBack, safeTop = true }: HeaderProps) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const nav = useNav()
   const canGoBack = nav.canGoBack()

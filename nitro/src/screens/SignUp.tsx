@@ -10,7 +10,8 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { createURL } from '@/platform/linking'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Screen } from '@/ui/Screen'
 import { Scroll } from '@/ui/Scroll'
@@ -18,6 +19,7 @@ import { Text } from '@/ui/Text'
 import { TextField } from '@/ui/TextField'
 
 export function SignUp() {
+  const colors = useColors()
   const nav = useNav()
   const keyboard = useKeyboardInset()
   const [name, setName] = useState('')

@@ -2,13 +2,15 @@ import { useRoute } from '@react-navigation/core'
 import { View } from 'nitro-ui-renderer'
 
 import { useNav } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Screen } from '@/ui/Screen'
 import { Text } from '@/ui/Text'
 
 /** Stands in for a screen that has not been ported to NitroUI yet. */
 export function Placeholder() {
+  const colors = useColors()
   const route = useRoute()
   const nav = useNav()
   return (

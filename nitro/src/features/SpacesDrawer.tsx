@@ -27,7 +27,8 @@ import { hapticLight } from '@/lib/haptics'
 import { localToday, TODAY_VIEW_ID } from '@/lib/today'
 import { useNav } from '@/nav/navigation'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, spaceAccents } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { afterAnimation } from '@/ui/animation'
 import { Avatar } from '@/ui/Avatar'
 import { Divider } from '@/ui/Divider'
@@ -57,6 +58,7 @@ const leadingLayout = { width: 24, alignItems: 'center' } as const
 const restLayout = { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm } as const
 
 export function SpacesDrawer({ onClose }: { onClose: () => void }) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   const nav = useNav()
   const { selectedSpaceId, setSelectedSpaceId } = useSelectedSpace()
@@ -242,9 +244,9 @@ export function SpacesDrawer({ onClose }: { onClose: () => void }) {
 }
 
 const LOGO_DOTS = [
-  { color: '#5F7050', left: 1, top: 3 },
-  { color: '#D29A40', left: 11, top: 3 },
-  { color: '#C16E43', left: 6, top: 11 },
+  { color: spaceAccents.sage, left: 1, top: 3 },
+  { color: spaceAccents.honey, left: 11, top: 3 },
+  { color: spaceAccents.terracotta, left: 6, top: 11 },
 ]
 
 /** The overlap mark drawn in code (three overlapping circles), so the
@@ -281,6 +283,7 @@ function Row({
   /** Fade the label and count out, for the collapsed rail. */
   hidden: boolean
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}

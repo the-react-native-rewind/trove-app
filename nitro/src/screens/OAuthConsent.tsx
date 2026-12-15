@@ -14,7 +14,8 @@ import { supabase } from '@/lib/supabase'
 import { useNav, useParams } from '@/nav/navigation'
 import { openURL } from '@/platform/linking'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { RemoteImage } from '@/ui/RemoteImage'
 import { Screen } from '@/ui/Screen'
@@ -30,6 +31,7 @@ type ConsentDetails = {
 }
 
 export function OAuthConsent() {
+  const colors = useColors()
   const nav = useNav()
   const { session, initializing } = useAuth()
   const params = useParams<'OAuthConsent'>()

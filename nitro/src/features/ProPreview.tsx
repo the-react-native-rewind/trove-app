@@ -10,7 +10,8 @@ import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 
 import { billingAvailable, PRO_TRIAL_DAYS } from '@/data/pro'
 import { useNav } from '@/nav/navigation'
-import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
+import { radii, resolveAccent, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Header } from '@/ui/Header'
 import { Icon } from '@/ui/Icon'
@@ -35,6 +36,7 @@ export function ProPreview({
   /** The header title of the gated screen. */
   screenTitle?: string
 }) {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
 

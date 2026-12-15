@@ -10,7 +10,8 @@ import { useIsWide } from '@/hooks/useIsWide'
 import { goalProgress, goalResultLabel, isGoalAchieved, type Goal } from '@/lib/goals'
 import { hapticLight } from '@/lib/haptics'
 import { useNav } from '@/nav/navigation'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { EmptyState } from '@/ui/EmptyState'
 import { Icon } from '@/ui/Icon'
 import { AccentDot } from '@/ui/Indicators'
@@ -25,6 +26,7 @@ import { Text } from '@/ui/Text'
  * a goal earns its place by being checkable, not by being decorated.
  */
 export function GoalsView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const isWide = useIsWide()
@@ -112,6 +114,7 @@ export function GoalsView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
 }
 
 function GoalCard({ goal, onPress }: { goal: Goal; onPress: () => void }) {
+  const colors = useColors()
   const reached = isGoalAchieved(goal)
   const progress = goalProgress(goal)
   const counted = goal.resultKind === 'number'

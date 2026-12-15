@@ -22,7 +22,8 @@ import { TaskCard } from '@/features/TaskCard'
 import { hapticLight } from '@/lib/haptics'
 import type { TaskStatus, TaskWithRefs } from '@/lib/types'
 import { useSelection } from '@/providers/SelectionProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Text } from '@/ui/Text'
@@ -73,6 +74,7 @@ export function TaskRow({
   /** Offer Select in the hold sheet. Pass false where no SelectionProvider is mounted. */
   canSelect?: boolean
 }) {
+  const colors = useColors()
   const selection = useSelection()
   const actions = NEXT_ACTIONS[task.status as TaskStatus] ?? NEXT_ACTIONS.todo
   // In a native List this component belongs to a recycled cell, so the open

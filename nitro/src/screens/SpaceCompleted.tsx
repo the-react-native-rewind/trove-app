@@ -24,7 +24,8 @@ import { TaskRow } from '@/features/TaskRow'
 import { sortTasksByUrgency } from '@/lib/board'
 import { canWrite, type TaskStatus, type TaskWithRefs } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { EmptyState } from '@/ui/EmptyState'
 import { Header } from '@/ui/Header'
 import { Screen } from '@/ui/Screen'
@@ -36,6 +37,7 @@ type Rows = {
 }
 
 export function SpaceCompleted() {
+  const colors = useColors()
   const { id: spaceId } = useParams<'SpaceCompleted'>()
   const nav = useNav()
   const insets = useSafeAreaInsets()

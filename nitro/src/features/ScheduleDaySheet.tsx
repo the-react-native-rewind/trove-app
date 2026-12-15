@@ -12,7 +12,8 @@ import { useIsWide } from '@/hooks/useIsWide'
 import { formatDayLabel } from '@/lib/format'
 import { hapticLight } from '@/lib/haptics'
 import { localToday, shiftDay } from '@/lib/today'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { DateSpinner } from '@/ui/DateSpinner'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
@@ -45,6 +46,7 @@ export function ScheduleDaySheet({
   onRemove: () => void
   onClose: () => void
 }) {
+  const colors = useColors()
   const isWide = useIsWide()
   const today = localToday()
   const tomorrow = shiftDay(today, 1)
@@ -138,6 +140,7 @@ function DayRow({
   selected: boolean
   onPress: () => void
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={() => {

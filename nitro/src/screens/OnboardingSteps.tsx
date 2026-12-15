@@ -25,7 +25,8 @@ import {
   routineOnDay,
 } from '@/lib/onboarding'
 import { useNav } from '@/nav/navigation'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -38,6 +39,7 @@ const SCULLIN_URL = 'https://pubmed.ncbi.nlm.nih.gov/29058942/'
 
 /** Why mornings: one screen, one tap, no input. */
 export function OnboardingMorningWhy() {
+  const colors = useColors()
   const nav = useNav()
   const draft = useOnboardingDraft()
   useStepViewed('morning_why')
@@ -174,6 +176,7 @@ export function OnboardingEvening() {
 }
 
 function HollowCircle({ size = 14 }: { size?: number }) {
+  const colors = useColors()
   return (
     <View
       layout={{ width: size, height: size, borderWidth: 1.5 }}
@@ -184,6 +187,7 @@ function HollowCircle({ size = 14 }: { size?: number }) {
 
 /** The day's actions, as many as they like. Any of them can be focused later. */
 export function OnboardingNeedle() {
+  const colors = useColors()
   const nav = useNav()
   const draft = useOnboardingDraft()
   useStepViewed('needle')
@@ -224,6 +228,7 @@ export function OnboardingNeedle() {
 }
 
 function PreviewLine({ title, focusable }: { title: string; focusable?: boolean }) {
+  const colors = useColors()
   return (
     <View
       layout={{
@@ -244,6 +249,7 @@ function PreviewLine({ title, focusable }: { title: string; focusable?: boolean 
 }
 
 function PreviewHeader({ label }: { label: string }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs }}>
       <Text variant="meta" color={colors.inkSoft}>
@@ -255,6 +261,7 @@ function PreviewHeader({ label }: { label: string }) {
 
 /** The built day, drawn in the Planner's own shape, then into it. */
 export function OnboardingYourDay() {
+  const colors = useColors()
   const nav = useNav()
   const draft = useOnboardingDraft()
   useStepViewed('your_day')

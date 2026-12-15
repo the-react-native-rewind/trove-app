@@ -6,7 +6,8 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { useNav } from '@/nav/navigation'
 import { useWindowSize } from '@/platform/window'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Icon } from './Icon'
 import { Pressable } from './Pressable'
@@ -35,6 +36,7 @@ export type SheetProps = {
  * content scrolls.
  */
 export function Sheet({ title, children, headerCenter, footer, onClose }: SheetProps) {
+  const colors = useColors()
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()

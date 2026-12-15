@@ -26,7 +26,8 @@ import { alertDialog } from '@/lib/dialog'
 import { hapticMedium } from '@/lib/haptics'
 import { useNav } from '@/nav/navigation'
 import { openURL } from '@/platform/linking'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -66,6 +67,7 @@ const BENEFITS: { icon: IconName; title: string; body: string }[] = [
 ]
 
 export function Paywall() {
+  const colors = useColors()
   const nav = useNav()
   const { isPro } = usePro()
   const prices = usePlanPrices()
@@ -223,6 +225,7 @@ export function Paywall() {
 }
 
 function LegalLink({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
@@ -251,6 +254,7 @@ function PlanCard({
   per: string
   note?: string
 }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={onPress}

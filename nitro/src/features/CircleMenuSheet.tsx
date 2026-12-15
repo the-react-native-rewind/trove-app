@@ -2,7 +2,8 @@
 
 import { hapticLight } from '@/lib/haptics'
 import { useNav } from '@/nav/navigation'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Icon, type IconName } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -54,6 +55,7 @@ export function CircleMenuSheet({
   spaceId: string
   onClose: () => void
 }) {
+  const colors = useColors()
   const nav = useNav()
   const items = circleMenuItems(spaceId)
 

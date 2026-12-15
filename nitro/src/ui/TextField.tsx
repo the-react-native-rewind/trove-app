@@ -1,7 +1,8 @@
 import { View } from 'nitro-ui-renderer'
 import type { ReactNode, Ref } from 'react'
 
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Icon, type IconName } from './Icon'
 import { Input, type InputHandle, type InputProps } from './Input'
@@ -20,6 +21,7 @@ export type TextFieldProps = Omit<InputProps, 'layout' | 'style' | 'ref'> & {
 
 /** A labelled input with optional helper or error text beneath it. */
 export function TextField({ label, helper, error, leftIcon, rightElement, inputHeight, ref, ...input }: TextFieldProps) {
+  const colors = useColors()
   return (
     <View layout={{ gap: spacing.xs }}>
       <Text variant="label" color={colors.inkSoft} layout={{ marginLeft: 2 }}>

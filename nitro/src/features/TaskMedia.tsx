@@ -17,7 +17,8 @@ import {
   useTaskAttachments,
 } from '@/data/attachments'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing, type Palette } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 import { RemoteImage } from '@/ui/RemoteImage'
@@ -36,11 +37,11 @@ const tileLayout: NonNullable<ViewProps['layout']> = {
   overflow: 'hidden',
   borderWidth: 1,
 }
-const tileStyle: NonNullable<ViewProps['style']> = {
+const tileStyle = (colors: Palette): NonNullable<ViewProps['style']> => ({
   background: colors.surfaceAlt,
   borderColor: colors.hairline,
   cornerRadius: radii.card,
-}
+})
 
 export function TaskMedia({
   taskId,
@@ -51,6 +52,7 @@ export function TaskMedia({
   spaceId: string
   canWrite: boolean
 }) {
+  const colors = useColors()
   const { data: items = [] } = useTaskAttachments(taskId)
   const addAttachment = useAddAttachment(taskId, spaceId)
   const deleteAttachment = useDeleteAttachment(taskId)
@@ -103,7 +105,7 @@ export function TaskMedia({
               onPress={() => setOpenIndex(index)}
               onLongPress={() => void confirmDelete(item)}
               layout={tileLayout}
-              style={tileStyle}
+              style={tileStyle(colors)}
             >
               {item.url ? <RemoteImage uri={item.url} layout={{ width: '100%', height: '100%' }} /> : null}
             </Pressable>
@@ -115,7 +117,7 @@ export function TaskMedia({
             onPress={() => void pick()}
             disabled={addAttachment.isPending}
             layout={{ ...tileLayout, alignItems: 'center', justifyContent: 'center', gap: 2 }}
-            style={tileStyle}
+            style={tileStyle(colors)}
           >
             <Icon name={addAttachment.isPending ? 'hourglass-outline' : 'add'} size={26} color={colors.brand} />
             <Text variant="meta" color={colors.brand}>
@@ -140,6 +142,7 @@ export function TaskMedia({
 
 /** A video does not play in place, so the tile names what it is and a tap plays it full screen. */
 function VideoTile({ url, onLongPress }: { url: string | null; onLongPress: () => void }) {
+  const colors = useColors()
   return (
     <Pressable
       onPress={() => {
@@ -147,7 +150,7 @@ function VideoTile({ url, onLongPress }: { url: string | null; onLongPress: () =
       }}
       onLongPress={onLongPress}
       layout={{ ...tileLayout, alignItems: 'center', justifyContent: 'center', gap: 2 }}
-      style={tileStyle}
+      style={tileStyle(colors)}
     >
       <Icon name="play" size={26} color={colors.brand} />
       <Text variant="meta" color={colors.brand}>

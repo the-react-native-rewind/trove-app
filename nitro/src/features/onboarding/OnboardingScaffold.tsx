@@ -5,7 +5,8 @@
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { ReactNode } from 'react'
 
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 
@@ -32,6 +33,7 @@ export function OnboardingScaffold({
   children: ReactNode
   footer?: ReactNode
 }) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   return (
     <View layout={{ flex: 1, paddingTop: insets.top + spacing.lg }} style={{ background: colors.paper }}>

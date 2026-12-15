@@ -6,7 +6,8 @@ import { useIsWide } from '@/hooks/useIsWide'
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { createURL } from '@/platform/linking'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Divider } from '@/ui/Divider'
 import { Icon, type IconName } from '@/ui/Icon'
@@ -37,6 +38,7 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
 
 /** Desktop: the branding panel left of the sign-in card. */
 function BrandPanel() {
+  const colors = useColors()
   return (
     <View layout={{ width: '40%', justifyContent: 'space-between', overflow: 'hidden' }} style={{ background: colors.paper }}>
       <View layout={{ padding: spacing.xxl * 1.5, paddingBottom: 0 }}>
@@ -73,6 +75,7 @@ function BrandPanel() {
 }
 
 export function SignIn() {
+  const colors = useColors()
   const nav = useNav()
   const keyboard = useKeyboardInset()
   const isWide = useIsWide()

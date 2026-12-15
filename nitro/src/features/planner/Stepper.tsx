@@ -7,7 +7,8 @@
 import { View } from 'nitro-ui-renderer'
 
 import { hapticSelection } from '@/lib/haptics'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
@@ -26,6 +27,7 @@ export function Stepper({
   onLess: () => void
   onMore: () => void
 }) {
+  const colors = useColors()
   function button(icon: 'remove' | 'add', enabled: boolean, onPress: () => void) {
     return (
       <Pressable

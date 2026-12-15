@@ -1,7 +1,8 @@
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { ComponentProps, ReactNode } from 'react'
 
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 type ViewProps = ComponentProps<typeof View>
 type Edge = 'top' | 'bottom'
@@ -17,6 +18,7 @@ export type ScreenProps = {
 
 /** A full-page container on the paper background, kept inside the safe area. */
 export function Screen({ children, padded = false, edges = ['top', 'bottom'], layout }: ScreenProps) {
+  const colors = useColors()
   const insets = useSafeAreaInsets()
   return (
     <View

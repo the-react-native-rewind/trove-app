@@ -13,13 +13,15 @@ import { clearPendingInvite, rememberPendingInvite } from '@/lib/pendingInvite'
 import { useNav, useParams } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { EmptyState } from '@/ui/EmptyState'
 import { Sheet } from '@/ui/Sheet'
 import { Text } from '@/ui/Text'
 
 export function Invite() {
+  const colors = useColors()
   const { token } = useParams<'Invite'>()
   const nav = useNav()
   const { session } = useAuth()

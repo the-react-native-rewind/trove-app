@@ -17,7 +17,8 @@ import { cleanFocusMinutes, FOCUS_MINUTES_MAX, FOCUS_MINUTES_MIN, FOCUS_MINUTES_
 import { supabase } from '@/lib/supabase'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
 import { Pressable } from '@/ui/Pressable'
@@ -28,6 +29,7 @@ import { Text } from '@/ui/Text'
 import { TextField } from '@/ui/TextField'
 
 export function Account() {
+  const colors = useColors()
   const nav = useNav()
   const { session, signOut, userId } = useAuth()
   const { data: profile } = useProfile()
@@ -111,7 +113,7 @@ export function Account() {
                 }}
                 style={{ background: 'rgba(43, 38, 32, 0.35)', cornerRadius: radii.pill }}
               >
-                <Spinner color={colors.onBrand} />
+                <Spinner color={colors.onMedia} />
               </View>
             ) : null}
           </View>

@@ -1,7 +1,8 @@
 import { View } from 'nitro-ui-renderer'
 import type { ComponentProps } from 'react'
 
-import { colors, spacing } from '@/theme/tokens'
+import { spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Icon, type IconName } from './Icon'
 import { Text } from './Text'
@@ -18,6 +19,7 @@ export function EmptyState({
   /** Grows to fill a parent that has a height, and centres itself in it. */
   layout?: ComponentProps<typeof View>['layout']
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{

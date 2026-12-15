@@ -2,7 +2,7 @@ import { AnimationCurve, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useRef } from 'react'
 
 import { hapticLight } from '@/lib/haptics'
-import { colors } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 
 import { Pressable } from './Pressable'
 
@@ -19,6 +19,7 @@ export type SwitchProps = {
 
 /** An on/off toggle. NitroUI 0.2.1 has no native switch, so this one is drawn. */
 export function Switch({ value, onValueChange, disabled = false }: SwitchProps) {
+  const colors = useColors()
   const thumb = useRef<ViewRef | null>(null)
   const first = useRef(true)
 

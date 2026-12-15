@@ -10,7 +10,8 @@ import { View } from 'nitro-ui-renderer'
 import { circleLines, formatRemaining } from '@/lib/focus'
 import { foldedLabel, type SectionCount } from '@/lib/planner'
 import type { PlannerSection } from '@/lib/today'
-import { colors, radii, spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
+import { useColors } from '@/theme/useColors'
 import { Divider } from '@/ui/Divider'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
@@ -31,6 +32,7 @@ export function SectionHeaderRow({
   /** Opens the add row for a new routine in this section. */
   onAdd?: () => void
 }) {
+  const colors = useColors()
   const name = section === 'morning' ? 'Morning' : 'Evening'
   const label = folded && count.total > 0 ? foldedLabel(section, count) : name
   return (
@@ -59,6 +61,7 @@ export function SectionHeaderRow({
 
 /** A meeting from the device calendar. Not a task: no checkbox, no drag handle. */
 export function MeetingAnchorRow({ label, passed }: { label: string; passed: boolean }) {
+  const colors = useColors()
   return (
     <View
       layout={{
@@ -90,6 +93,7 @@ export function CalendarPromptRow({
   onEnable: () => void
   onDismiss: () => void
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{
@@ -117,6 +121,7 @@ export function CalendarPromptRow({
 
 /** A quiet note when the day holds more than usually gets done. Never blocks. */
 export function GuardrailRow({ text }: { text: string }) {
+  const colors = useColors()
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}>
       <Icon name="information-circle-outline" size={16} color={colors.inkFaint} />
@@ -128,6 +133,7 @@ export function GuardrailRow({ text }: { text: string }) {
 }
 
 function Circle({ filled, ring }: { filled: boolean; ring?: boolean }) {
+  const colors = useColors()
   return (
     <View
       layout={{ width: 14, height: 14, borderWidth: 1.5 }}
@@ -161,6 +167,7 @@ export function FocusRow({
   onStart: () => void
   onStop: () => void
 }) {
+  const colors = useColors()
   const rows = circleLines(filled + (running ? 1 : 0))
   // An action with no sessions yet still shows one empty circle, as a place to start.
   const showEmpty = rows.length === 0
@@ -230,6 +237,7 @@ export function BreakBanner({
   onNext: () => void
   onDismiss: () => void
 }) {
+  const colors = useColors()
   return (
     <View
       layout={{ marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.md, gap: spacing.sm }}
