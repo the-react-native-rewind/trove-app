@@ -1,8 +1,7 @@
 // One line of the day. Split out of src/components/TodayView.tsx; see
 // ../TodayView.tsx for what the port changed (reordering, swipe actions).
 //
-// Planner: a focus pick is a mark on the line, a green edge down its left
-// side, with its focus circles (`below`) under the title.
+// Planner: a linked action can show focus circles (`below`) under the title.
 
 import { View } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -65,7 +64,6 @@ export function TodayLineRow({
   onOpenMenu,
   onBringToday,
   onMakeAction,
-  focused,
   below,
 }: {
   line: TodayLine
@@ -82,8 +80,6 @@ export function TodayLineRow({
   onOpenMenu: () => void
   onBringToday: () => void
   onMakeAction: () => void
-  /** One of the day's focus picks. */
-  focused?: boolean
   /** Under the title: focus circles and the session control. */
   below?: ReactNode
 }) {
@@ -93,13 +89,6 @@ export function TodayLineRow({
     // Rises in as the Expo row did. The delay is counted from its place in the day.
     <FadeIn enabled={enters} delay={Math.min(index, 10) * 24} duration={260} offsetY={FADE_IN_DOWN}>
       <View style={{ background: colors.paper }}>
-        {focused ? (
-          <View
-            isUserInteractionEnabled={false}
-            layout={{ position: 'absolute', left: 0, top: 6, bottom: 6, width: 3 }}
-            style={{ background: checked ? colors.inkFaint : colors.brand, cornerRadius: 2 }}
-          />
-        ) : null}
         <View layout={rowLayout}>
           <Pressable onPress={onToggle} disabled={planningTomorrow} layout={slotLayout}>
             <Icon

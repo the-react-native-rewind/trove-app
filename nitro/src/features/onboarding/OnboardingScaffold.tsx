@@ -9,7 +9,7 @@ import { colors, spacing } from '@/theme/tokens'
 import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 
-// Name, why mornings, morning, evening, the needle, then the day.
+// Name, why mornings, morning, evening, the day's actions, then the day.
 const TOTAL_STEPS = 6
 
 /**

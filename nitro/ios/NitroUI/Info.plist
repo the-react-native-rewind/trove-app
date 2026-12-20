@@ -35,6 +35,10 @@
 	<array>
 		<string>_nitroui._tcp</string>
 	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Trove shows your meetings alongside your day’s actions, so you can plan work around the times you already have.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Trove shows your meetings alongside your day’s actions, so you can plan work around the times you already have.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Find NitroUI dev servers on your network.</string>
 	<key>UIApplicationSceneManifest</key>

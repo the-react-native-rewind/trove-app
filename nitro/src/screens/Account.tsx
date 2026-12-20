@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { billingAvailable, openManageSubscriptions, PRO_TRIAL_DAYS, usePro } from '@/data/pro'
 import { pickAvatarImage, useProfile, useUpdateProfile, useUploadAvatar } from '@/data/profile'
 import { EveningStartStepper, Stepper } from '@/features/planner/Stepper'
+import { usePlannerCalendar } from '@/hooks/usePlannerCalendar'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { cleanFocusMinutes, FOCUS_MINUTES_MAX, FOCUS_MINUTES_MIN, FOCUS_MINUTES_STEP } from '@/lib/focus'
 import { supabase } from '@/lib/supabase'
@@ -28,12 +29,13 @@ import { TextField } from '@/ui/TextField'
 
 export function Account() {
   const nav = useNav()
-  const { session, signOut } = useAuth()
+  const { session, signOut, userId } = useAuth()
   const { data: profile } = useProfile()
   const focusMinutes = cleanFocusMinutes(profile?.focus_minutes)
   const updateProfile = useUpdateProfile()
   const uploadAvatar = useUploadAvatar()
   const { isPro } = usePro()
+  const calendar = usePlannerCalendar(userId, '', [])
 
   const profileName = profile?.display_name ?? ''
   const [name, setName] = useState(profileName)
@@ -199,6 +201,25 @@ export function Account() {
             canMore={focusMinutes < FOCUS_MINUTES_MAX}
             onLess={() => updateProfile.mutate({ focus_minutes: focusMinutes - FOCUS_MINUTES_STEP })}
             onMore={() => updateProfile.mutate({ focus_minutes: focusMinutes + FOCUS_MINUTES_STEP })}
+          />
+        </View>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View layout={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyMedium">Show calendar meetings</Text>
+            <Text variant="meta" color={colors.inkFaint}>
+              {calendar.access === 'unavailable'
+                ? 'Meetings from this iPhone’s calendars appear in Planner. Available in the iPhone app.'
+                : calendar.access === 'denied'
+                  ? 'Calendar access is off. Turn it on in iOS Settings to show meetings in Planner.'
+                  : 'Meetings from calendars on this iPhone sit in Planner as quiet time markers.'}
+            </Text>
+          </View>
+          <Switch
+            value={calendar.enabled && calendar.access === 'authorized'}
+            disabled={calendar.access === 'unavailable'}
+            onValueChange={(next) => {
+              void calendar.setCalendarEnabled(next)
+            }}
           />
         </View>
       </View>

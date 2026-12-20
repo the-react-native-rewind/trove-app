@@ -107,11 +107,9 @@ export function circleLines(count: number): number[] {
   return rows;
 }
 
-/** Who shows a circle row: picks always; other actions once they have a session today. */
-export function showsCircles(line: TodayLine, state: Pick<FocusState, 'todayCount' | 'runningId'> | null): boolean {
-  if (!line.taskId || line.routineId || line.virtual) return false;
-  if (line.focused) return true;
-  return Boolean(state && (state.todayCount > 0 || state.runningId));
+/** Who shows a circle row: any linked action on the day. Quick notes and routines do not. */
+export function showsCircles(line: TodayLine, _state?: Pick<FocusState, 'todayCount' | 'runningId'> | null): boolean {
+  return canFocus(line);
 }
 
 /** Actions can hold focus time. Quick items and routines cannot. */
@@ -121,12 +119,12 @@ export function canFocus(line: Pick<TodayLine, 'taskId' | 'routineId' | 'virtual
 
 /**
  * What to do in the break. The first open quick item in the day's order (not a
- * pick, not a routine); failing that, the first open action that is not a
- * pick. Returns every candidate in that order so "Next" can cycle.
+ * routine); failing that, the first open action. Returns every candidate in
+ * that order so "Next" can cycle.
  */
 export function breakSuggestions(lines: readonly TodayLine[]): TodayLine[] {
   const rest = dayOrder(
-    lines.filter((line) => lineZone(line) === 'day' && !line.focused && line.checkedAt === null),
+    lines.filter((line) => lineZone(line) === 'day' && line.checkedAt === null),
   );
   const quick = rest.filter((line) => !line.taskId);
   const actions = rest.filter((line) => Boolean(line.taskId));

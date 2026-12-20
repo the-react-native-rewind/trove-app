@@ -1,20 +1,17 @@
-import { compareRank, rankAtTop } from './rank';
+import { compareRank } from './rank';
 import type { PlannerSection, TodayLine } from './today';
 
 /**
  * The Planner is one list for the day, with the routines at its two edges:
  *
- *   Morning routine   (folds to "Morning · 4 of 6" once real work starts)
+ *   Morning routine   (always at the top; folds to "Morning · 4 of 6" once real work starts)
  *     … routine lines …
- *     Pick today's focus  (always the last step of the morning)
  *   The day           (every other line, ticked first, then drag order)
  *     soft guardrail   (only when the day is over-full)
- *   Evening routine   (folded until the evening)
+ *   Evening routine   (always at the bottom; folded until the evening)
  *
- * There is no "Today's 3" section and no "rest of the day": a focus pick is a
- * mark on a line in the day (TodayLine.focused), as many as the person likes.
- * Picking lifts a line to the top of the open lines once; after that it is an
- * ordinary line that drags anywhere in the day.
+ * Any linked action on the day can be focused directly. There is no picking
+ * step and no picked/unpicked split in this list.
  *
  * A line's section comes from data, never from its tick: routine lines by the
  * routine's section, everything else is the day. This file is pure so it can
@@ -32,27 +29,18 @@ export type PlannerRow =
       done: number;
       total: number;
       folded: boolean;
-      /** Morning only: the Pick step is still open, so the folded line nudges it. */
-      needsPicks: boolean;
     }
   | { kind: 'ghost'; key: 'ghost:morning'; zone: 'morning' }
-  | { kind: 'pickStep'; key: 'step:pick'; zone: 'morning'; picked: number; done: boolean }
   | { kind: 'guardrail'; key: 'guardrail'; zone: 'day'; text: string }
   | { kind: 'line'; key: string; zone: PlannerZone; line: TodayLine };
 
 export type PlannerRowsInput = {
   lines: readonly TodayLine[];
-  /** today_day_state.picked_at is set for this day. */
-  picked: boolean;
   folded: { morning: boolean; evening: boolean };
-  /** Today and Tomorrow show the Pick step. Past days do not. */
-  pickable: boolean;
   /** Text for the guardrail row, or null when the day is not over-full. */
   guardrail?: string | null;
   /** Show "Add something to your morning" when there are no morning routines. */
   morningGhost?: boolean;
-  /** Keep the Evening header, with its +, even when there are no evening routines. */
-  eveningAlways?: boolean;
 };
 
 /** Which section a routine line sits in. A routine with no section yet is Morning. */
@@ -86,11 +74,6 @@ export function plannedLines<T extends Pick<TodayLine, 'routineId' | 'virtual'>>
   return lines.filter((line) => line.routineId === null && !line.virtual);
 }
 
-/** The day's focus picks, in the day's own order. */
-export function focusedLines(lines: readonly TodayLine[]): TodayLine[] {
-  return dayOrder(lines.filter((line) => line.focused && !line.routineId));
-}
-
 export type SectionCount = { done: number; total: number };
 
 export function sectionCount(lines: readonly TodayLine[], section: PlannerSection): SectionCount {
@@ -118,51 +101,39 @@ export function buildPlannerRows(input: PlannerRowsInput): PlannerRow[] {
   evening.sort(byRank);
 
   const rows: PlannerRow[] = [];
-  const pickedCount = day.filter((line) => line.focused).length;
-  const pickDone = input.picked || pickedCount > 0;
   const morningCount = sectionCount(input.lines, 'morning');
 
-  const showMorning = morning.length > 0 || (input.pickable && !pickDone) || (input.pickable && Boolean(input.morningGhost));
-  if (showMorning) {
-    rows.push({
-      kind: 'header',
-      key: 'header:morning',
-      zone: 'morning',
-      section: 'morning',
-      done: morningCount.done,
-      total: morningCount.total,
-      folded: input.folded.morning,
-      needsPicks: input.pickable && !pickDone,
-    });
-    if (!input.folded.morning) {
-      for (const line of morning) rows.push({ kind: 'line', key: line.id, zone: 'morning', line });
-      if (morning.length === 0 && input.morningGhost && input.pickable) {
-        rows.push({ kind: 'ghost', key: 'ghost:morning', zone: 'morning' });
-      }
-      if (input.pickable) {
-        rows.push({ kind: 'pickStep', key: 'step:pick', zone: 'morning', picked: pickedCount, done: pickDone });
-      }
+  rows.push({
+    kind: 'header',
+    key: 'header:morning',
+    zone: 'morning',
+    section: 'morning',
+    done: morningCount.done,
+    total: morningCount.total,
+    folded: input.folded.morning,
+  });
+  if (!input.folded.morning) {
+    for (const line of morning) rows.push({ kind: 'line', key: line.id, zone: 'morning', line });
+    if (morning.length === 0 && input.morningGhost) {
+      rows.push({ kind: 'ghost', key: 'ghost:morning', zone: 'morning' });
     }
   }
 
   for (const line of dayOrder(day)) rows.push({ kind: 'line', key: line.id, zone: 'day', line });
   if (input.guardrail) rows.push({ kind: 'guardrail', key: 'guardrail', zone: 'day', text: input.guardrail });
 
-  if (evening.length > 0 || (input.pickable && input.eveningAlways)) {
-    const count = sectionCount(input.lines, 'evening');
-    rows.push({
-      kind: 'header',
-      key: 'header:evening',
-      zone: 'evening',
-      section: 'evening',
-      done: count.done,
-      total: count.total,
-      folded: input.folded.evening,
-      needsPicks: false,
-    });
-    if (!input.folded.evening) {
-      for (const line of evening) rows.push({ kind: 'line', key: line.id, zone: 'evening', line });
-    }
+  const count = sectionCount(input.lines, 'evening');
+  rows.push({
+    kind: 'header',
+    key: 'header:evening',
+    zone: 'evening',
+    section: 'evening',
+    done: count.done,
+    total: count.total,
+    folded: input.folded.evening,
+  });
+  if (!input.folded.evening) {
+    for (const line of evening) rows.push({ kind: 'line', key: line.id, zone: 'evening', line });
   }
 
   return rows;
@@ -202,7 +173,7 @@ export function minutesOfDay(time: string | null | undefined): number {
  * Whether Morning and Evening are folded on a day.
  *
  * Morning folds by itself once real work has started that day: a ticked
- * non-routine line, or a focus session started. Picking the 3 does not fold it.
+ * non-routine line, or a focus session started.
  * Evening is folded until the evening starts (device-local time), or until
  * every non-routine line is ticked. Other days are always open (planning or
  * review). A per-device override for the day wins over both rules.
@@ -284,40 +255,6 @@ export function suggestSection(tickTimesIso: readonly string[], timeZone: string
 /** Repeat sheet default: Morning before 15:00, Evening after. */
 export function defaultRepeatSection(now: Date): PlannerSection {
   return now.getHours() >= EVENING_FROM_HOUR ? 'evening' : 'morning';
-}
-
-// ---------------------------------------------------------------------------
-// Picking
-
-/** Toggle one line in the set of picks. There is no limit. */
-export function togglePick(picks: readonly string[], id: string): string[] {
-  return picks.includes(id) ? picks.filter((item) => item !== id) : [...picks, id];
-}
-
-/**
- * New ranks that lift newly picked lines to the top of the day's open lines,
- * in the order given (the first gets the highest). Lines that were already
- * picked keep their place, so picking one more never reshuffles the others.
- */
-export function risingRanks(
-  lines: readonly TodayLine[],
-  picks: readonly string[],
-): Record<string, string> {
-  const already = new Set(lines.filter((line) => line.focused).map((line) => line.id));
-  const rising = picks.filter((id) => !already.has(id));
-  if (rising.length === 0) return {};
-  let top: string | null = null;
-  for (const line of lines) {
-    if (line.routineId || line.checkedAt !== null || rising.includes(line.id)) continue;
-    if (top === null || line.rank > top) top = line.rank;
-  }
-  const ranks: Record<string, string> = {};
-  let above = top;
-  for (const id of [...rising].reverse()) {
-    above = rankAtTop(above);
-    ranks[id] = above;
-  }
-  return ranks;
 }
 
 // ---------------------------------------------------------------------------

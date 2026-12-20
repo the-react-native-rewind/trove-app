@@ -86,15 +86,11 @@ test('circles wrap after eight', () => {
   assert.deepEqual(circleLines(11), [8, 3]);
 });
 
-test('who gets circles: picks always, actions with a session, never quick items or routines', () => {
-  const pick = line('pick', { taskId: 't1', focused: true });
+test('who gets circles: any linked action, never quick items or routines', () => {
   const action = line('action', { taskId: 't2' });
   const quick = line('quick');
   const routineLine = line('routine', { taskId: 't3', routineId: 'r' });
-  assert.equal(showsCircles(pick, null), true);
-  assert.equal(showsCircles(action, null), false);
-  assert.equal(showsCircles(action, { todayCount: 1, runningId: null }), true);
-  assert.equal(showsCircles(action, { todayCount: 0, runningId: 's' }), true);
+  assert.equal(showsCircles(action, null), true);
   assert.equal(showsCircles(quick, { todayCount: 3, runningId: null }), false);
   assert.equal(showsCircles(routineLine, { todayCount: 3, runningId: null }), false);
   assert.equal(canFocus(action), true);
@@ -102,10 +98,10 @@ test('who gets circles: picks always, actions with a session, never quick items 
   assert.equal(canFocus(routineLine), false);
 });
 
-test('break suggestion: first open quick item in the day, then an action that is not a pick', () => {
+test('break suggestion: first open quick item in the day, then an action', () => {
   const lines = [
     line('routine', { routineId: 'r', section: 'morning' }),
-    line('pick', { taskId: 't1', focused: true }),
+    line('pick', { taskId: 't1', focused: true, rank: 'a7' }),
     line('action', { taskId: 't2', rank: 'a9' }),
     line('done-quick', { rank: 'a8', checkedAt: '2026-12-14T09:00:00.000Z' }),
     line('call', { rank: 'a5' }),
@@ -113,12 +109,12 @@ test('break suggestion: first open quick item in the day, then an action that is
   ];
   assert.deepEqual(
     breakSuggestions(lines).map((item) => item.id),
-    ['call', 'cash', 'action'],
+    ['call', 'cash', 'action', 'pick'],
   );
   assert.equal(breakSuggestion(lines)?.id, 'call');
   assert.equal(breakSuggestion(lines, 1)?.id, 'cash');
-  assert.equal(breakSuggestion(lines, 3)?.id, 'call', 'Next cycles');
-  assert.equal(breakSuggestion([line('pick', { taskId: 't', focused: true })]), null);
+  assert.equal(breakSuggestion(lines, 4)?.id, 'call', 'Next cycles');
+  assert.equal(breakSuggestion([line('done', { checkedAt: '2026-12-14T09:00:00.000Z' })]), null);
 });
 
 test('banner copy', () => {
