@@ -6,10 +6,12 @@
 //   them, because a border cannot be drawn on some sides only.
 // - Holds on the controls inside the card are claimed here (see `claimHold`).
 // - Accessibility labels are dropped: NitroUI 0.2.1 has none.
+// - Sub-step progress ("2/5 steps") shows on the card when the action has any.
 
 import { View } from 'nitro-ui-renderer'
 
 import type { Attachment } from '@/data/attachments'
+import { SubstepProgress } from '@/features/Substeps'
 import { HandoffNoteLine } from '@/features/TaskHandoff'
 import { fullBleedMediaCorners, TaskMediaStrip } from '@/features/TaskMediaStrip'
 import { dueBand, isDuePressing } from '@/lib/board'
@@ -157,6 +159,7 @@ export function TaskCard({
     Boolean(due) ||
     task.assignees.length > 0 ||
     Boolean(repeats) ||
+    (task.substep_count ?? 0) > 0 ||
     showProgress ||
     Boolean(task.project) ||
     showTodayChip ||
@@ -307,6 +310,7 @@ export function TaskCard({
                 </View>
               ) : null}
               {showProgress ? <InProgressTag reserveHeight={PROGRESS_TAG_HEIGHT} /> : null}
+              <SubstepProgress task={task} />
               {repeats ? (
                 <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Icon name="repeat" size={13} color={colors.inkFaint} />

@@ -4,6 +4,7 @@
 // - Notes are drawn by the block-level MarkdownNotes: inline bold, italic and
 //   code show as plain text, and only a link on its own line can be opened.
 // - Accessibility labels are dropped: NitroUI 0.2.1 has none.
+// - Sub-steps sit under the notes, as in the Expo task page.
 
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
@@ -15,6 +16,7 @@ import { useHandoffTask, useMoveTask, useTask, useUpdateTask } from '@/data/task
 import { CirclePicker } from '@/features/form'
 import { MarkdownNotes } from '@/features/MarkdownNotes'
 import { AgentLogSection, HandoffSheet, TaskHandoffBlock } from '@/features/TaskHandoff'
+import { SubstepsSection } from '@/features/Substeps'
 import { TaskMedia } from '@/features/TaskMedia'
 import { fullBleedMediaCorners, TaskMediaStrip } from '@/features/TaskMediaStrip'
 import { nextTaskStatus } from '@/lib/board'
@@ -253,6 +255,8 @@ export function Task() {
           No notes yet.
         </Text>
       )}
+
+      <SubstepsSection taskId={task.id} spaceId={task.space_id} writable={writable} />
 
       <AgentLogSection taskId={task.id} userId={userId} canModerate={canManage(role)} />
 
