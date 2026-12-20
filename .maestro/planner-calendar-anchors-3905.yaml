@@ -1,0 +1,26 @@
+appId: com.rewind.trove
+---
+# PR: NitroUI Planner drops "Pick 3" and shows iOS calendar meetings inline.
+# The calendar module is iOS-only (EventKit) and fails closed on Android, so
+# this flow is a smoke test: sign in and land on Today, the first authenticated
+# screen. It reuses the sign-in steps from nitro-ui.yaml.
+# NOTE: not validated end to end - the test credentials were rejected by the
+# server ("That email and password do not match") when authoring this flow.
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "I already have an account"
+- tapOn:
+    text: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    text: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Sign in"
+- extendedWaitUntil:
+    notVisible:
+      text: "Sign in"
+    timeout: 15000
+- assertVisible: "Today"
