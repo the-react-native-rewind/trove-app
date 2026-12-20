@@ -1,0 +1,26 @@
+appId: com.rewind.trove
+---
+# SMOKE TEST ONLY. The PR (Nitro sub-steps on the task screen) is not
+# validated end to end: the QA emulator run could not sign in with the supplied
+# test credentials (the app answered "That email and password do not match"),
+# so the task screen could not be reached to confirm real selectors. Replace
+# with a sub-step flow (open a task, type into "Add a sub-step", assert the row
+# and "N/M steps" appear) once a working test account is available.
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "I already have an account"
+- tapOn:
+    text: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    text: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Sign in"
+- extendedWaitUntil:
+    notVisible:
+      text: "Sign in"
+    timeout: 15000
+- assertVisible: "Today"
