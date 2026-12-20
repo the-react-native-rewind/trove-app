@@ -9,14 +9,11 @@ import {
   foldState,
   foldStorageKey,
   foldedLabel,
-  focusedLines,
   guardrail,
   lineZone,
   linesTowardCap,
   minutesOfDay,
-  risingRanks,
   suggestSection,
-  togglePick,
   type PlannerRow,
 } from './planner';
 import type { TodayLine } from './today';
@@ -55,12 +52,10 @@ function keys(rows: readonly PlannerRow[]): string[] {
 }
 
 const base = {
-  picked: false,
   folded: { morning: false, evening: false },
-  pickable: true,
 };
 
-test('one list: morning, the pick step, the day, evening; no Today’s 3 or rest captions', () => {
+test('one list: morning, the day, evening; no pick step', () => {
   const rows = buildPlannerRows({
     ...base,
     lines: [
@@ -76,27 +71,24 @@ test('one list: morning, the pick step, the day, evening; no Today’s 3 or rest
     'header:morning',
     'water',
     'yoga',
-    'step:pick',
     'email',
     'cash',
     'deck',
     'header:evening',
     'plan',
   ]);
+  assert.ok(!keys(rows).includes('step:pick'));
 });
 
-test('a pick is a mark on a line: it keeps its own place in the day', () => {
+test('a focused mark does not change a line’s place in the day', () => {
   const rows = buildPlannerRows({
     ...base,
-    picked: true,
     lines: [routine('water', 'morning', 'z1'), line('a', { rank: 'a9' }), line('b', { rank: 'a5', focused: true }), line('c', { rank: 'a1' })],
   });
   assert.deepEqual(
-    keys(rows).filter((key) => !key.startsWith('header') && !key.startsWith('step') && key !== 'water'),
+    keys(rows).filter((key) => !key.startsWith('header') && key !== 'water'),
     ['a', 'b', 'c'],
   );
-  const step = rows.find((row) => row.kind === 'pickStep');
-  assert.ok(step && step.kind === 'pickStep' && step.done && step.picked === 1);
 });
 
 test('ticking a work item never moves it into or above the morning', () => {
@@ -110,7 +102,7 @@ test('ticking a work item never moves it into or above the morning', () => {
     ],
   });
   const order = keys(rows);
-  assert.ok(order.indexOf('kitchen') > order.indexOf('step:pick'));
+  assert.ok(order.indexOf('kitchen') > order.indexOf('yoga'));
   assert.ok(order.indexOf('kitchen') < order.indexOf('cash'), 'the day keeps ticked-first');
 });
 
@@ -141,38 +133,22 @@ test('a routine with no section yet is morning; everything else is the day', () 
   assert.equal(lineZone(line('x')), 'day');
 });
 
-test('folded morning hides its lines and the pick step; the day stays', () => {
+test('folded morning hides its lines; the day stays', () => {
   const lines = [routine('water', 'morning', 'a9'), line('deck', { focused: true, rank: 'a5' }), line('cash', { rank: 'a1' })];
   const rows = buildPlannerRows({ ...base, folded: { morning: true, evening: false }, lines });
-  assert.deepEqual(keys(rows), ['header:morning', 'deck', 'cash']);
+  assert.deepEqual(keys(rows), ['header:morning', 'deck', 'cash', 'header:evening']);
   const header = rows[0];
-  assert.ok(header.kind === 'header' && header.folded && !header.needsPicks);
+  assert.ok(header.kind === 'header' && header.folded);
 });
 
-test('past days show no pick step', () => {
-  const rows = buildPlannerRows({ ...base, pickable: false, lines: [routine('water', 'morning', 'a9'), line('cash')] });
-  assert.ok(!keys(rows).includes('step:pick'));
-});
-
-test('the pick step is done when picks exist or picked_at is set', () => {
-  const open = buildPlannerRows({ ...base, lines: [line('cash')] });
-  const step = open.find((row) => row.kind === 'pickStep');
-  assert.ok(step && step.kind === 'pickStep' && !step.done);
-  const picked = buildPlannerRows({ ...base, picked: true, lines: [routine('water', 'morning', 'a9'), line('cash')] });
-  const done = picked.find((row) => row.kind === 'pickStep');
-  assert.ok(done && done.kind === 'pickStep' && done.done && done.picked === 0);
-});
-
-test('morning ghost row shows for someone with no morning routines', () => {
+test('morning and evening stay pinned even with no routines', () => {
   const rows = buildPlannerRows({ ...base, morningGhost: true, lines: [line('cash')] });
-  assert.deepEqual(keys(rows).slice(0, 3), ['header:morning', 'ghost:morning', 'step:pick']);
+  assert.deepEqual(keys(rows), ['header:morning', 'ghost:morning', 'cash', 'header:evening']);
 });
 
-test('the evening header stays on pickable days even with no evening routines', () => {
-  const rows = buildPlannerRows({ ...base, eveningAlways: true, lines: [line('cash')] });
+test('the evening header stays even with no evening routines', () => {
+  const rows = buildPlannerRows({ ...base, lines: [line('cash')] });
   assert.equal(keys(rows).at(-1), 'header:evening');
-  const past = buildPlannerRows({ ...base, pickable: false, eveningAlways: true, lines: [line('cash')] });
-  assert.ok(!keys(past).includes('header:evening'));
 });
 
 test('the guardrail row sits at the end of the day, above the evening', () => {
@@ -190,7 +166,7 @@ test('tomorrow previews sit in their sections like stored rows', () => {
     ...base,
     lines: [routine('water', 'morning', 'a9', { virtual: true }), routine('plan', 'evening', 'a8', { virtual: true })],
   });
-  assert.deepEqual(keys(rows), ['header:morning', 'water', 'step:pick', 'header:evening', 'plan']);
+  assert.deepEqual(keys(rows), ['header:morning', 'water', 'header:evening', 'plan']);
 });
 
 test('day order: ticked first in tick order, then open by rank', () => {
@@ -204,37 +180,6 @@ test('day order: ticked first in tick order, then open by rank', () => {
     order.map((item) => item.id),
     ['early', 'late', 'open-high', 'open-low'],
   );
-});
-
-test('picks have no limit: two, five, six', () => {
-  let picks: string[] = [];
-  for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) picks = togglePick(picks, id);
-  assert.equal(picks.length, 6);
-  assert.deepEqual(togglePick(picks, 'c'), ['a', 'b', 'd', 'e', 'f']);
-  const lines = ['a', 'b', 'c', 'd', 'e'].map((id, i) => line(id, { focused: i !== 2, rank: `a${9 - i}` }));
-  assert.deepEqual(
-    focusedLines(lines).map((item) => item.id),
-    ['a', 'b', 'd', 'e'],
-  );
-});
-
-test('new picks rise above the top open line once; earlier picks keep their place', () => {
-  const lines = [
-    line('top', { rank: 'a9' }),
-    line('kept', { rank: 'a5', focused: true }),
-    line('x', { rank: 'a3' }),
-    line('y', { rank: 'a1' }),
-    line('done', { rank: 'b5', checkedAt: '2026-12-14T09:00:00.000Z' }),
-    routine('water', 'morning', 'z9'),
-  ];
-  const ranks = risingRanks(lines, ['kept', 'y', 'x']);
-  assert.equal(ranks.kept, undefined);
-  assert.ok(ranks.y > 'a9', 'above the top open line, ignoring ticked lines and routines');
-  assert.ok(ranks.y > ranks.x, 'the first new pick is highest');
-  const next = lines.map((item) => ({ ...item, rank: ranks[item.id] ?? item.rank, focused: ['kept', 'y', 'x'].includes(item.id) }));
-  const order = dayOrder(next.filter((item) => !item.routineId)).map((item) => item.id);
-  assert.deepEqual(order, ['done', 'y', 'x', 'top', 'kept']);
-  assert.deepEqual(risingRanks(next, ['kept', 'y', 'x']), {}, 'picking again does not move anything');
 });
 
 test('fold: morning folds on the first non-routine tick or a focus session', () => {

@@ -1,9 +1,7 @@
 // Ported from src/app/(onboarding)/{morning-why,morning,evening,needle,your-day}.tsx
 // on the planner-best-day branch, with two changes agreed for Trove:
-// - The needle step takes as many things as the person likes. They become the
-//   day's first focus picks; there is no "three".
-// - The day preview is one list: morning, then the day's lines (picks marked
-//   with a circle), then evening. No "Today's 3" caption.
+// - The day's actions step takes as many things as the person likes.
+// - The day preview is one list: morning, then the day's lines, then evening.
 //
 // Dropped: the in-app browser for sources (they open in the browser), and the
 // preview's evening-open check against the clock (the preview always shows
@@ -89,7 +87,7 @@ export function OnboardingMorningWhy() {
         <StepHeading>Routines you repeat become automatic.</StepHeading>
         <Text lineHeight={24}>
           A morning routine you repeat becomes automatic — on average after about 66 days, and missing a day doesn’t
-          undo it (Lally et al., 2010). Then you decide what matters most today before the day decides for you.
+          undo it (Lally et al., 2010). Then the day’s actions sit in one list you can work through.
         </Text>
         <SourceLink url={LALLY_URL} />
       </Scroll>
@@ -97,7 +95,7 @@ export function OnboardingMorningWhy() {
   )
 }
 
-/** The ideal morning: Morning routine lines, ending in "Pick today's focus". */
+/** The ideal morning: Morning routine lines. */
 export function OnboardingMorning() {
   const nav = useNav()
   const draft = useOnboardingDraft()
@@ -114,7 +112,6 @@ export function OnboardingMorning() {
       max={ONBOARDING_ROUTINE_MAX}
       fullNote="Keep it short — you can add more later."
       showDays
-      fixedLast={{ title: 'Pick today’s focus', caption: 'Trove adds this as the last step.' }}
       busy={draft.finishing}
       onBack={() => nav.back()}
       onContinue={(next) => {
@@ -185,7 +182,7 @@ function HollowCircle({ size = 14 }: { size?: number }) {
   )
 }
 
-/** What would move the needle: the day's first focus picks, as many as they like. */
+/** The day's actions, as many as they like. Any of them can be focused later. */
 export function OnboardingNeedle() {
   const nav = useNav()
   const draft = useOnboardingDraft()
@@ -193,8 +190,8 @@ export function OnboardingNeedle() {
   return (
     <ListStep
       step={5}
-      heading="What would move the needle right now?"
-      sub="The things that would make a real difference to what you’re working towards. Two, five, whatever today needs. They’ll be your first focus picks."
+      heading="What’s on your day?"
+      sub="The actions you want on the list. Two, five, whatever today needs. Any of them can hold a focus session."
       example="Finish the pitch deck"
       lines={draft.day.needle}
       onLines={(next) => draft.setDay((day) => ({ ...day, needle: next }))}
@@ -206,7 +203,7 @@ export function OnboardingNeedle() {
             <HollowCircle />
           </View>
           <Text variant="meta" color={colors.inkSoft} layout={{ flex: 1 }}>
-            Each one gets focus circles: one circle is one focus session, 30 minutes unless you change it in Account.
+            Each action can hold focus circles: one circle is one focus session, 30 minutes unless you change it in Account.
           </Text>
         </View>
       }
@@ -226,7 +223,7 @@ export function OnboardingNeedle() {
   )
 }
 
-function PreviewLine({ title, focused }: { title: string; focused?: boolean }) {
+function PreviewLine({ title, focusable }: { title: string; focusable?: boolean }) {
   return (
     <View
       layout={{
@@ -237,16 +234,10 @@ function PreviewLine({ title, focused }: { title: string; focused?: boolean }) {
         paddingVertical: spacing.sm + 2,
       }}
     >
-      {focused ? (
-        <View
-          layout={{ position: 'absolute', left: 0, top: spacing.sm, bottom: spacing.sm, width: 3 }}
-          style={{ background: colors.brand, cornerRadius: 2 }}
-        />
-      ) : null}
       <Icon name="square-outline" size={22} color={colors.inkFaint} />
       <View layout={{ flex: 1, gap: spacing.xs }}>
         <Text numberOfLines={2}>{title}</Text>
-        {focused ? <HollowCircle size={12} /> : null}
+        {focusable ? <HollowCircle size={12} /> : null}
       </View>
     </View>
   )
@@ -308,15 +299,9 @@ export function OnboardingYourDay() {
           {morning.map((routine) => (
             <PreviewLine key={routine.text} title={routine.text} />
           ))}
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm + 2 }}>
-            <Icon name={plan.needle.length > 0 ? 'star' : 'star-outline'} size={20} color={colors.brand} />
-            <Text color={plan.needle.length > 0 ? colors.inkFaint : colors.ink}>
-              {plan.needle.length > 0 ? `Picked ${plan.needle.length} for today` : 'Pick today’s focus'}
-            </Text>
-          </View>
 
           {plan.needle.map((title) => (
-            <PreviewLine key={title} title={title} focused />
+            <PreviewLine key={title} title={title} focusable />
           ))}
 
           {evening.length > 0 ? (

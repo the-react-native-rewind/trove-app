@@ -27,9 +27,10 @@
 // - One list for the day. Morning and Evening routines sit at its edges under
 //   folding headers; everything else is the day's own run of lines. There is
 //   no "Today's 3" or "Rest of the day" section.
-// - A focus pick is a mark on a line (a green edge and focus circles), as many
-//   as you like. Picking lifts a line to the top of the open lines once; after
-//   that it drags anywhere. Un-picking leaves it where it is.
+// - Any linked action on the day can start a focus session. Quick notes stay
+//   simple tick-off lines.
+// - Calendar meetings sit inline as quiet time anchors. Actions drag above or
+//   below them; meetings stay in time order.
 // - Each of Morning, the day and Evening is its own DragList, so a drag stays
 //   inside its section.
 // - There is no floating + any more. The add row under the day offers actions
@@ -47,7 +48,6 @@ import {
   useKeyboardInset,
   useSafeAreaInsets,
   View,
-  type LinearGradientBackground,
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -61,7 +61,6 @@ import {
   useAddTodayText,
   useCheckTodayItem,
   useConvertTodayItem,
-  useDayState,
   useDeleteTodayItem,
   useDismissTodayItem,
   useMoveTodayItem,
@@ -71,7 +70,6 @@ import {
   usePlannerFinishStats,
   useRenameTodayItem,
   useRestoreTodayItem,
-  useSetFocusPicks,
   useSetRoutineSection,
   useSetTodayRepeat,
   useSkipTodayRoutine,
@@ -82,14 +80,21 @@ import {
 } from '@/data/today'
 import { useFocusSession } from '@/hooks/useFocusSession'
 import { useIsWide } from '@/hooks/useIsWide'
+import { usePlannerCalendar } from '@/hooks/usePlannerCalendar'
 import { useFoldOverrides } from '@/hooks/usePlannerDeviceState'
 import { track } from '@/lib/analytics'
 import { celebrate } from '@/lib/celebrate'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { formatDayLabel } from '@/lib/format'
-import { hapticLight, hapticMedium, hapticSelection, hapticSuccess } from '@/lib/haptics'
+import { hapticLight, hapticMedium, hapticSuccess } from '@/lib/haptics'
 import { breakBannerText, breakSuggestion, canFocus, circleRow, showsCircles } from '@/lib/focus'
 import { useMomentumChime } from '@/lib/momentumSound'
+import {
+  interleaveOpenDay,
+  linesInDayOrder,
+  meetingRowLabel,
+  placementFromDayOrder,
+} from '@/lib/calendar'
 import {
   buildPlannerRows,
   defaultRepeatSection,
@@ -97,8 +102,6 @@ import {
   guardrail,
   linesTowardCap,
   plannedLines,
-  risingRanks,
-  togglePick,
   type PlannerRow,
 } from '@/lib/planner'
 import { rankAfterDrop } from '@/lib/rank'
@@ -125,7 +128,6 @@ import {
 import { canWrite } from '@/lib/types'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
-import { useWindowSize } from '@/platform/window'
 import { colors, radii, resolveAccent, spacing } from '@/theme/tokens'
 import { Button } from '@/ui/Button'
 import { DragList, type DragHandle } from '@/ui/DragList'
@@ -142,7 +144,7 @@ import { showUndoToast, Toast } from '@/ui/toast'
 import { CollapsingScreenHeader, useCollapsingHeader } from './CollapsingHeader'
 import { InboxSection } from './InboxSection'
 import { InlineAddRow } from './InlineAddRow'
-import { BreakBanner, FocusRow, GuardrailRow, PickStepRow, SectionHeaderRow } from './planner/PlannerRows'
+import { BreakBanner, CalendarPromptRow, FocusRow, GuardrailRow, MeetingAnchorRow, SectionHeaderRow } from './planner/PlannerRows'
 import { DayHeader, DayProgress, useDayPan } from './today/DayHeader'
 import {
   choiceLayout,
@@ -166,8 +168,8 @@ const ADD_MATCHES = 4
 
 type DayScope = 'yesterday' | 'today' | 'tomorrow'
 
-/** Which sheet is showing. pick chooses the day's focus. */
-type SheetMode = 'menu' | 'edit' | 'repeat' | 'tick' | 'pick' | 'action'
+/** Which sheet is showing. */
+type SheetMode = 'menu' | 'edit' | 'repeat' | 'tick' | 'action'
 
 /** Where an open add row is: between ticked and open lines, the end of the day, or a routine section. */
 type AddAt = 'between' | 'end' | PlannerSection
@@ -198,7 +200,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const nav = useNav()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()
-  const windowSize = useWindowSize()
   const isWide = useIsWide()
   const collapse = useCollapsingHeader(insets.top, 64)
   const today = localToday()
@@ -235,8 +236,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   // What is typed in the open add row, for matching actions you already have.
   const [addDraft, setAddDraft] = useState('')
   const [addClear, setAddClear] = useState(0)
-  // The pick sheet's working set of picks.
-  const [pickDraft, setPickDraft] = useState<string[]>([])
   const [repeatSection, setRepeatSection] = useState<PlannerSection>('morning')
   // The last line written at the +, so the next one goes under it, not above.
   const seamAnchor = useRef<string | null>(null)
@@ -252,10 +251,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const { isPro } = usePro()
   const { userId } = useAuth()
   const { data: profile } = useProfile()
-  // Today and tomorrow have a Pick step; other days do not.
-  const pickable = dayOffset === 0 || dayOffset === 1
-  const dayState = useDayState(activeDay, pickable)
-  const setPicks = useSetFocusPicks()
   const addRoutine = useAddTodayRoutine(activeDay)
   const setRoutineSection = useSetRoutineSection()
   const finishStats = usePlannerFinishStats(today, viewingToday)
@@ -314,17 +309,12 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     () =>
       buildPlannerRows({
         lines,
-        picked: Boolean(dayState.data?.pickedAt),
         folded: { morning: folded.morning, evening: folded.evening },
-        pickable,
         guardrail: showGuard ? guard.text : null,
-        // Keeps the Morning header, with its + and the Pick step, on today and
-        // tomorrow even before there are morning routines.
+        // Keeps the Morning header, with its +, even before there are morning routines.
         morningGhost: true,
-        // The same for Evening, so there is always a + to add an evening routine.
-        eveningAlways: true,
       }),
-    [lines, dayState.data?.pickedAt, folded.morning, folded.evening, pickable, showGuard, guard.text],
+    [lines, folded.morning, folded.evening, showGuard, guard.text],
   )
   const guardShownFor = useRef<string | null>(null)
   useEffect(() => {
@@ -427,44 +417,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     hapticLight()
     fold.setOverride(section, isFolded ? 'open' : 'folded')
     track('planner_section_toggled', { section, to: isFolded ? 'open' : 'folded' })
-  }
-
-  /** Lines that can be picked for focus on this day: the day's own, not routines or previews. */
-  const pickCandidates = useMemo(
-    () => ordered.filter((line) => !line.routineId && !line.virtual && !line.id.startsWith('pending')),
-    [ordered],
-  )
-  const currentPicks = useMemo(() => pickCandidates.filter((line) => line.focused).map((line) => line.id), [pickCandidates])
-
-  function savePicks(picks: string[]) {
-    const ranks = risingRanks(lines, picks)
-    setPicks.mutate(
-      { day: activeDay, picks, ranks },
-      {
-        onSuccess: () => track('picks_completed', { count: picks.length, day: viewingToday ? 'today' : 'tomorrow' }),
-        onError: (error) => quietError('Couldn’t save your focus', error),
-      },
-    )
-  }
-
-  function openPicks() {
-    hapticLight()
-    setPickDraft(currentPicks)
-    setSheet('pick')
-  }
-
-  function finishPicks() {
-    const picks = pickCandidates.filter((line) => pickDraft.includes(line.id)).map((line) => line.id)
-    closeSheet()
-    hapticSuccess()
-    savePicks(picks)
-  }
-
-  /** From the line's menu: pick it, or remove it from the day's focus. */
-  function toggleFocus(line: TodayLine) {
-    closeSheet()
-    hapticLight()
-    savePicks(togglePick(currentPicks, line.id))
   }
 
   function countAfter(line: TodayLine, checked: boolean): number {
@@ -771,11 +723,12 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     setSheet('menu')
   }
 
-  /** The circles and the session control under an action, when it has any. */
+  /** The circles and the session control under a linked action. */
   function focusBelow(line: TodayLine) {
-    if (viewingFuture && !line.focused) return undefined
+    if (viewingFuture || !canFocus(line)) return undefined
     const state = line.taskId ? (focus.byTask.get(line.taskId) ?? null) : null
     if (!showsCircles(line, state)) return undefined
+    if (!viewingToday && !(state && (state.todayCount > 0 || state.runningId))) return undefined
     const running = Boolean(focus.running && focus.running.taskId === line.taskId)
     const row = circleRow(state, running)
     return (
@@ -810,7 +763,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         onOpenMenu={() => openMenu(line)}
         onBringToday={() => bringToToday(line)}
         onMakeAction={() => openMakeAction(line)}
-        focused={Boolean(line.focused)}
         below={focusBelow(line)}
       />
     )
@@ -874,7 +826,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const eveningHeader = plannerRows.find(
     (row): row is Extract<PlannerRow, { kind: 'header' }> => row.kind === 'header' && row.section === 'evening',
   )
-  const pickStep = plannerRows.find((row): row is Extract<PlannerRow, { kind: 'pickStep' }> => row.kind === 'pickStep')
   const morningLines = plannerRows.flatMap((row) => (row.kind === 'line' && row.zone === 'morning' ? [row.line] : []))
   const eveningLines = plannerRows.flatMap((row) => (row.kind === 'line' && row.zone === 'evening' ? [row.line] : []))
 
@@ -882,7 +833,16 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   // row of its own, and the open lines below it are the ones that drag.
   const doneLines = ordered.slice(0, dayDone)
   const openLines = ordered.slice(dayDone)
-  const canReorder = openLines.length > 1
+  const calendar = usePlannerCalendar(
+    userId,
+    activeDay,
+    openLines.map((line) => line.id),
+  )
+  const dayItems = useMemo(
+    () => interleaveOpenDay(openLines, calendar.meetings, calendar.placement, calendar.now),
+    [openLines, calendar.meetings, calendar.placement, calendar.now],
+  )
+  const canReorder = openLines.length > 1 || (openLines.length > 0 && calendar.meetings.length > 0)
   const breakState = focus.breakState
   const breakLine = breakState && viewingToday ? breakSuggestion(lines, breakState.skip) : null
   const rows = (
@@ -901,12 +861,20 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           onDismiss={() => focus.setBreakState(null)}
         />
       ) : null}
+      {calendar.showPrompt && viewingToday ? (
+        <CalendarPromptRow
+          onEnable={() => {
+            hapticLight()
+            void calendar.setCalendarEnabled(true)
+          }}
+          onDismiss={() => calendar.hidePrompt()}
+        />
+      ) : null}
       {morningHeader ? (
         <SectionHeaderRow
           section="morning"
           count={{ done: morningHeader.done, total: morningHeader.total }}
           folded={morningHeader.folded}
-          needsPicks={morningHeader.needsPicks}
           onToggle={() => toggleFold('morning', morningHeader.folded)}
           onAdd={viewingPast ? undefined : () => openRoutineAdd('morning', morningHeader.folded)}
         />
@@ -915,7 +883,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         <>
           {sectionList(morningLines)}
           {routineAddRow('morning')}
-          {pickStep ? <PickStepRow picked={pickStep.picked} done={pickStep.done} onPress={openPicks} /> : null}
         </>
       ) : null}
       {doneLines.map((line) => renderLine(line, undefined))}
@@ -939,14 +906,27 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         </InlineAddRow>
       ) : null}
       <DragList
-        items={openLines}
-        keyOf={(line) => line.id}
-        // With one open line there is nowhere to move it to.
-        canDrag={() => canReorder}
-        renderRow={renderLine}
-        onReorder={({ data, from, to }) =>
-          reorder({ data: [...doneLines, ...data], from: from + dayDone, to: to + dayDone })
+        items={dayItems}
+        keyOf={(item) => item.key}
+        canDrag={(item) => item.kind === 'line' && canReorder}
+        canPass={(item) => item.kind === 'line' || item.kind === 'meeting'}
+        renderRow={(item, handle) =>
+          item.kind === 'meeting' ? (
+            <MeetingAnchorRow label={meetingRowLabel(item.meeting)} passed={item.passed} />
+          ) : (
+            renderLine(item.line, handle)
+          )
         }
+        onReorder={({ data, from, to }) => {
+          const moved = data[to]
+          if (!moved || moved.kind !== 'line') return
+          calendar.savePlacement(placementFromDayOrder(data))
+          const nextOpen = linesInDayOrder(data)
+          const nextFrom = openLines.findIndex((line) => line.id === moved.line.id)
+          const nextTo = nextOpen.findIndex((line) => line.id === moved.line.id)
+          if (nextFrom < 0 || nextTo < 0) return
+          reorder({ data: [...doneLines, ...nextOpen], from: nextFrom + dayDone, to: nextTo + dayDone })
+        }}
       />
       <InlineAddRow
         placeholder="Add a line, or find an action"
@@ -968,7 +948,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           section="evening"
           count={{ done: eveningHeader.done, total: eveningHeader.total }}
           folded={eveningHeader.folded}
-          needsPicks={false}
           onToggle={() => toggleFold('evening', eveningHeader.folded)}
           onAdd={viewingPast ? undefined : () => openRoutineAdd('evening', eveningHeader.folded)}
         />
@@ -1029,10 +1008,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     isRepeatMask(repeatDays) &&
     !dayMatches(repeatDays, repeatLine.day)
 
-  // The add-action list scrolls under a pinned title + search; capped so the
-  // header stays on screen when the keyboard is up.
-  const pickerListMax = Math.round(windowSize.height * 0.56)
-
   return (
     <View
       // Stands in for KeyboardAvoidingView: the inset is what the keyboard
@@ -1088,9 +1063,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       <FadeSheet
         visible={sheet !== null}
         wide={isWide}
-        // Follows the sheet that is on screen, so it does not change (and
-        // remount the content) while the picker is sliding away.
-        scroll={shown !== 'pick'}
+        scroll
         onClose={() => closeSheet()}
         onClosed={() => {
           const next = afterClose.current
@@ -1108,11 +1081,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                 ? 'Edit line'
                 : shown === 'repeat'
                   ? 'Repeat'
-                  : shown === 'pick'
-                    ? viewingToday
-                      ? 'Today’s focus'
-                      : 'Tomorrow’s focus'
-                    : shown === 'action'
+                  : shown === 'action'
                       ? 'Make it an action'
                       : shown === 'tick' && tickLine
                         ? todayLineTitle(tickLine)
@@ -1139,17 +1108,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                     if (!taskId) return
                     closeSheet(() => nav.push('Task', { id: taskId }))
                   }}
-                />
-              ) : null}
-              {pickable && menuLine && pickCandidates.some((line) => line.id === menuLine.id) ? (
-                <SheetAction
-                  label={menuLine.focused ? 'Remove from focus' : 'Pick for focus'}
-                  detail={
-                    menuLine.focused
-                      ? 'It stays where it is in the day.'
-                      : 'Marks it as one of the day’s focus and lifts it to the top.'
-                  }
-                  onPress={() => menuLine && toggleFocus(menuLine)}
                 />
               ) : null}
               {viewingToday && menuLine && canFocus(menuLine) && menuLine.checkedAt === null ? (
@@ -1334,65 +1292,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
               <SheetAction label="Finished" detail="Mark the action done" quiet onPress={() => chooseTick('done')} />
             </>
           ) : null}
-          {shown === 'pick' ? (
-            <>
-              <Text variant="meta" color={colors.inkSoft}>
-                Mark what matters most. As many as you like. New picks move to the top of the day once; after that
-                they stay where you put them.
-              </Text>
-              <View>
-                <Scroll
-                  layout={{ flex: 0, flexShrink: 1, maxHeight: pickerListMax }}
-                  contentLayout={{ gap: spacing.sm, paddingTop: spacing.xs, paddingBottom: spacing.sm }}
-                >
-                  {pickCandidates
-                    .filter((line) => line.checkedAt === null)
-                    .map((line) => {
-                      const on = pickDraft.includes(line.id)
-                      return (
-                        <Pressable
-                          key={line.id}
-                          onPress={() => {
-                            hapticSelection()
-                            setPickDraft((current) => togglePick(current, line.id))
-                          }}
-                          layout={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: spacing.md,
-                            paddingVertical: spacing.md,
-                            paddingHorizontal: spacing.md,
-                          }}
-                          style={{ background: on ? colors.brandSoft : colors.surfaceAlt, cornerRadius: radii.button }}
-                        >
-                          <Icon name={on ? 'star' : 'star-outline'} size={20} color={on ? colors.brand : colors.inkFaint} />
-                          <View layout={{ flex: 1, gap: 2 }}>
-                            <Text variant="bodyMedium" numberOfLines={2}>
-                              {todayLineTitle(line)}
-                            </Text>
-                            {line.spaceName ? <CircleBadge name={line.spaceName} color={line.spaceColor} /> : null}
-                          </View>
-                        </Pressable>
-                      )
-                    })}
-                  {pickCandidates.every((line) => line.checkedAt !== null) ? (
-                    <Text variant="meta" color={colors.inkSoft}>
-                      Nothing open on this day yet. Add a few lines, then pick.
-                    </Text>
-                  ) : null}
-                </Scroll>
-                <View
-                  isUserInteractionEnabled={false}
-                  layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 12 }}
-                  style={{ background: PICKER_FADE }}
-                />
-              </View>
-              <SheetAction
-                label={pickDraft.length > 0 ? `Done · ${pickDraft.length} picked` : 'Done'}
-                onPress={finishPicks}
-              />
-            </>
-          ) : null}
           {shown === 'action' ? (
             <>
               <Text variant="meta" color={colors.inkSoft}>
@@ -1422,12 +1321,4 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       </FadeSheet>
     </View>
   )
-}
-
-// colors.surface fading to clear, top to bottom.
-const PICKER_FADE: LinearGradientBackground = {
-  type: 'linear-gradient',
-  colors: [colors.surface, 'rgba(251, 246, 236, 0)'],
-  start: { x: 0.5, y: 0 },
-  end: { x: 0.5, y: 1 },
 }

@@ -67,13 +67,19 @@ export function DragList<T>({
   items,
   keyOf,
   canDrag,
+  canPass,
   renderRow,
   onReorder,
 }: {
   items: T[]
   keyOf: (item: T) => string
-  /** Rows that cannot be dragged also cannot be passed: a drag stays among its draggable neighbours. */
+  /** Rows that cannot be dragged. By default a drag also cannot pass them. */
   canDrag?: (item: T) => boolean
+  /**
+   * Rows a drag may pass even when they cannot be dragged, such as calendar
+   * meetings. Defaults to `canDrag`.
+   */
+  canPass?: (item: T) => boolean
   /** `handle` is undefined on a row that cannot be dragged. */
   renderRow: (item: T, handle: DragHandle | undefined, index: number) => ReactNode
   onReorder: (event: ReorderEvent<T>) => void
@@ -85,8 +91,8 @@ export function DragList<T>({
   const settling = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A drop whose order has not been reported yet.
   const pending = useRef<{ from: number; to: number; keys: string[] } | null>(null)
-  const latest = useRef({ items, keyOf, canDrag, onReorder })
-  latest.current = { items, keyOf, canDrag, onReorder }
+  const latest = useRef({ items, keyOf, canDrag, canPass, onReorder })
+  latest.current = { items, keyOf, canDrag, canPass, onReorder }
 
   const order = items.map(keyOf).join('\n')
 
@@ -160,14 +166,16 @@ export function DragList<T>({
         const frame = row.getFrame()
         frames.push({ y: frame.y, height: frame.height })
       }
-      const draggable = (index: number) => {
+      const passable = (index: number) => {
         const item = current.items[index]
-        return item !== undefined && (current.canDrag?.(item) ?? true)
+        if (item === undefined) return false
+        if (current.canPass) return current.canPass(item)
+        return current.canDrag?.(item) ?? true
       }
       let min = from
-      while (min > 0 && draggable(min - 1)) min -= 1
+      while (min > 0 && passable(min - 1)) min -= 1
       let max = from
-      while (max < keys.length - 1 && draggable(max + 1)) max += 1
+      while (max < keys.length - 1 && passable(max + 1)) max += 1
       drag.current = { key, from, to: from, min, max, keys, frames, shifts: keys.map(() => 0) }
       const row = rows.current.get(key)
       row?.setScale(LIFT_SCALE, LIFT_SCALE, 1)

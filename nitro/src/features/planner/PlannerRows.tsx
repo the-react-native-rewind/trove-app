@@ -1,9 +1,7 @@
 // Ported from src/components/planner/{PlannerRows,FocusCircles,BreakBanner}.tsx
 // on the planner-best-day branch, reworked to the one-list Planner:
-// - No "Today's 3" or "Rest of the day" captions and no empty pick slots.
-//   Morning and Evening keep their folding headers; the day has none.
-// - The pick step reads "Pick today's focus" and shows how many are picked,
-//   with no limit.
+// - Morning and Evening keep their folding headers; the day has none.
+// - Meetings sit in the day as quiet time anchors, with no checkbox.
 //
 // Dropped: row animations (fold, circle fill) and accessibility props.
 
@@ -23,15 +21,12 @@ export function SectionHeaderRow({
   section,
   count,
   folded,
-  needsPicks,
   onToggle,
   onAdd,
 }: {
   section: PlannerSection
   count: SectionCount
   folded: boolean
-  /** Morning only: the Pick step is still open. */
-  needsPicks: boolean
   onToggle: () => void
   /** Opens the add row for a new routine in this section. */
   onAdd?: () => void
@@ -49,11 +44,6 @@ export function SectionHeaderRow({
         <Text variant="bodyMedium" color={colors.inkSoft}>
           {label}
         </Text>
-        {folded && needsPicks ? (
-          <Text variant="meta" color={colors.brand} layout={{ marginLeft: spacing.sm }}>
-            · Pick today’s focus
-          </Text>
-        ) : null}
         <View layout={{ marginLeft: spacing.xs }}>
           <Icon name={folded ? 'chevron-forward' : 'chevron-down'} size={16} color={colors.inkFaint} />
         </View>
@@ -67,34 +57,60 @@ export function SectionHeaderRow({
   )
 }
 
-/** The last step of the morning: choose the day's focus. Any number. */
-export function PickStepRow({ picked, done, onPress }: { picked: number; done: boolean; onPress: () => void }) {
+/** A meeting from the device calendar. Not a task: no checkbox, no drag handle. */
+export function MeetingAnchorRow({ label, passed }: { label: string; passed: boolean }) {
   return (
-    <View>
-      <Pressable
-        onPress={onPress}
-        layout={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: spacing.sm }}
-      >
-        <View layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={done ? 'star' : 'star-outline'} size={20} color={colors.brand} />
-        </View>
-        <View layout={{ flex: 1, gap: 2, paddingVertical: spacing.sm }}>
-          <Text variant="body" color={done ? colors.inkSoft : colors.ink}>
-            Pick today’s focus
-          </Text>
-          <Text variant="meta" color={colors.inkFaint}>
-            {picked > 0
-              ? `${picked} picked · tap to change`
-              : done
-                ? 'Nothing picked · tap to choose'
-                : 'Mark what matters most today. As many as you like.'}
-          </Text>
-        </View>
-        <View layout={{ width: 44, alignItems: 'center' }}>
-          <Icon name="chevron-forward" size={16} color={colors.inkFaint} />
-        </View>
-      </Pressable>
-      <Divider />
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 36,
+        paddingLeft: 52,
+        paddingRight: spacing.lg,
+        paddingVertical: spacing.xs,
+        gap: spacing.sm,
+      }}
+    >
+      <View
+        layout={{ width: 18, height: 1 }}
+        style={{ background: passed ? colors.hairlineSoft : colors.hairline }}
+      />
+      <Text variant="meta" color={passed ? colors.inkFaint : colors.inkSoft} numberOfLines={1} layout={{ flex: 1 }}>
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+/** A quiet prompt to show meetings in the Planner. Dismiss hides it on this device. */
+export function CalendarPromptRow({
+  onEnable,
+  onDismiss,
+}: {
+  onEnable: () => void
+  onDismiss: () => void
+}) {
+  return (
+    <View
+      layout={{
+        marginHorizontal: spacing.lg,
+        marginTop: spacing.sm,
+        padding: spacing.md,
+        gap: spacing.sm,
+      }}
+      style={{ background: colors.surfaceAlt, cornerRadius: radii.card }}
+    >
+      <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
+        <Text variant="body" layout={{ flex: 1 }}>
+          Show meetings from your calendar beside the day’s actions.
+        </Text>
+        <Pressable onPress={onDismiss} layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="close" size={16} color={colors.inkSoft} />
+        </Pressable>
+      </View>
+      <Text variant="meta" color={colors.brand} onPress={onEnable}>
+        Allow calendar access
+      </Text>
     </View>
   )
 }
@@ -146,7 +162,7 @@ export function FocusRow({
   onStop: () => void
 }) {
   const rows = circleLines(filled + (running ? 1 : 0))
-  // A pick with no sessions yet still shows one empty circle, as a place to start.
+  // An action with no sessions yet still shows one empty circle, as a place to start.
   const showEmpty = rows.length === 0
   let drawn = 0
   return (

@@ -33,8 +33,7 @@ function daysLabel(mask: number): 'every' | 'weekdays' | 'custom' {
 
 /**
  * Write the built day: the evening start, morning and evening routines in list
- * order, the needle actions in Personal on the plan day, and those actions as
- * the day's focus picks. Each step is best-effort — one failure never stops the rest — and
+ * order, and the day's actions in Personal on the plan day. Each step is best-effort — one failure never stops the rest — and
  * `profiles.onboarded_at` is stamped at the end so the gate lets them through.
  * No circles are made here; Personal holds everything to start with.
  */
@@ -83,7 +82,6 @@ export function useApplyOnboarding() {
       for (const routine of plan.evening) await addRoutine(routine, 'evening');
 
       const personal = spaces.find((space) => space.is_default) ?? spaces[0];
-      const picks: string[] = [];
       if (personal) {
         for (const title of plan.needle) {
           try {
@@ -95,24 +93,18 @@ export function useApplyOnboarding() {
               due_date: null,
             });
             created += 1;
-            const itemId = await addPlannedTask.mutateAsync({
+            await addPlannedTask.mutateAsync({
               taskId: task.id,
               title: task.title,
               spaceName: personal.name,
               spaceColor: resolveAccent(personal.color),
             });
-            if (itemId) picks.push(itemId);
           } catch {
             failed += 1;
           }
         }
       } else {
         failed += plan.needle.length;
-      }
-
-      if (picks.length > 0) {
-        const { error } = await supabase.rpc('set_focus_picks', { p_day: planDay, p_item_ids: picks });
-        if (error) failed += 1;
       }
 
       await markOnboarded(userId, qc);

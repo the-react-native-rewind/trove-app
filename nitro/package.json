@@ -23,7 +23,8 @@
     "react": "19.3.0",
     "app-viewtraits": "workspace:*",
     "app-media": "workspace:*",
-    "app-billing": "workspace:*"
+    "app-billing": "workspace:*",
+    "app-calendar": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

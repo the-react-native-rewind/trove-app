@@ -11,6 +11,7 @@
         "@tanstack/react-query": "^5.101.2",
         "app-appstate": "workspace:*",
         "app-billing": "workspace:*",
+        "app-calendar": "workspace:*",
         "app-clipboard": "workspace:*",
         "app-crypto": "workspace:*",
         "app-dialog": "workspace:*",
@@ -44,6 +45,13 @@
     },
     "Modules/Billing": {
       "name": "app-billing",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Calendar": {
+      "name": "app-calendar",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -280,6 +288,8 @@
     "app-appstate": ["app-appstate@workspace:Modules/AppState"],
 
     "app-billing": ["app-billing@workspace:Modules/Billing"],
+
+    "app-calendar": ["app-calendar@workspace:Modules/Calendar"],
 
     "app-clipboard": ["app-clipboard@workspace:Modules/Clipboard"],
 

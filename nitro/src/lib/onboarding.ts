@@ -18,7 +18,7 @@ export type OnboardingDay = {
   /** Lines as typed, in order. Days are read out of each with parseHabit. */
   morning: string[];
   evening: string[];
-  /** The things that would move the needle: the day's first focus picks. As many as they like. */
+  /** The day's actions. As many as they like. */
   needle: string[];
   /** HH:MM, when the evening routine opens. */
   eveningStartsAt: string;
