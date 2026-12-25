@@ -140,6 +140,60 @@ export function useCreateProject(spaceId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.projects(spaceId) });
       qc.invalidateQueries({ queryKey: qk.projectMembers(spaceId) });
+      qc.invalidateQueries({ queryKey: ['projects', 'all-visible'] });
+    },
+  });
+}
+
+export function useUpdateProject(spaceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      id: string;
+      name: string;
+      color?: string;
+      description?: string | null;
+    }) => {
+      const { error } = await supabase
+        .from('projects')
+        .update({
+          name: input.name.trim(),
+          color: input.color?.trim() || 'sage',
+          description: input.description?.trim() || null,
+        })
+        .eq('id', input.id);
+      if (error) throw error;
+    },
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: qk.projects(spaceId) });
+      qc.invalidateQueries({ queryKey: ['project', vars.id] });
+      qc.invalidateQueries({ queryKey: ['projects', 'all-visible'] });
+    },
+  });
+}
+
+/**
+ * Archive a project. Writers can update `archived_at`; only owners and admins
+ * can hard-delete. Actions stay in the circle: the foreign key sets
+ * `project_id` to null on delete, and archiving hides the project while
+ * leaving its actions on the circle list.
+ */
+export function useArchiveProject(spaceId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (projectId: string) => {
+      const { error } = await supabase
+        .from('projects')
+        .update({ archived_at: new Date().toISOString() })
+        .eq('id', projectId);
+      if (error) throw error;
+    },
+    onSuccess: (_data, projectId) => {
+      qc.invalidateQueries({ queryKey: qk.projects(spaceId) });
+      qc.invalidateQueries({ queryKey: qk.projectMembers(spaceId) });
+      qc.invalidateQueries({ queryKey: ['project', projectId] });
+      qc.invalidateQueries({ queryKey: ['projects', 'all-visible'] });
+      qc.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
 }

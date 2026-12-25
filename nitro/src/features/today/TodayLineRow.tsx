@@ -13,6 +13,7 @@ import { Divider } from '@/ui/Divider'
 import type { DragHandle } from '@/ui/DragList'
 import { FADE_IN_DOWN, FadeIn } from '@/ui/FadeIn'
 import { Icon } from '@/ui/Icon'
+import { CompletePulse } from '@/ui/CompletePulse'
 import { Pressable } from '@/ui/Pressable'
 import { Text } from '@/ui/Text'
 
@@ -90,7 +91,7 @@ export function TodayLineRow({
   return (
     // Rises in as the Expo row did. The delay is counted from its place in the day.
     <FadeIn enabled={enters} delay={Math.min(index, 10) * 24} duration={260} offsetY={FADE_IN_DOWN}>
-      <View style={{ background: colors.paper }}>
+      <CompletePulse active={checked && Boolean(line.taskId)} style={{ background: colors.paper }}>
         <View layout={rowLayout}>
           <Pressable onPress={onToggle} disabled={planningTomorrow} layout={slotLayout}>
             <Icon
@@ -143,7 +144,7 @@ export function TodayLineRow({
           )}
         </View>
         <Divider />
-      </View>
+      </CompletePulse>
     </FadeIn>
   )
 }

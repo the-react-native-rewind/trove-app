@@ -12,6 +12,7 @@
         "app-appstate": "workspace:*",
         "app-billing": "workspace:*",
         "app-calendar": "workspace:*",
+        "app-celebration": "workspace:*",
         "app-clipboard": "workspace:*",
         "app-crypto": "workspace:*",
         "app-dialog": "workspace:*",
@@ -52,6 +53,13 @@
     },
     "Modules/Calendar": {
       "name": "app-calendar",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/Celebration": {
+      "name": "app-celebration",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -290,6 +298,8 @@
     "app-billing": ["app-billing@workspace:Modules/Billing"],
 
     "app-calendar": ["app-calendar@workspace:Modules/Calendar"],
+
+    "app-celebration": ["app-celebration@workspace:Modules/Celebration"],
 
     "app-clipboard": ["app-clipboard@workspace:Modules/Clipboard"],
 

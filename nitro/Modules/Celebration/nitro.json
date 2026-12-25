@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "celebration"
+  ],
+  "apple": {
+    "moduleName": "Celebration"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "celebration"
+    ],
+    "cxxLibName": "Celebration"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
