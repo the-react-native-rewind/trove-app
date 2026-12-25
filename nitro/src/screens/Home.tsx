@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 
 import { useTaskMediaForTasks, type Attachment } from '@/data/attachments'
 import { useRoster } from '@/data/members'
+import { useCreateNote, useNotes } from '@/data/notes'
 import { useProjects } from '@/data/projects'
 import { useSpaces } from '@/data/spaces'
 import { useMoveTaskStatus, useTasks, useUpdateTaskRank } from '@/data/tasks'
@@ -47,6 +48,7 @@ import { CollapsingScreenHeader, useCollapsingHeader } from '@/features/Collapsi
 import { GoalsView } from '@/features/GoalsView'
 import { MineMenuSheet } from '@/features/MineMenuSheet'
 import { ProjectFormSheet } from '@/features/ProjectFormSheet'
+import { NotesPane } from '@/features/NotesPane'
 import { ProjectsPane, type ProjectStat } from '@/features/ProjectsPane'
 import { planDayLabel, ScheduleDaySheet } from '@/features/ScheduleDaySheet'
 import { KanbanBoard } from '@/features/KanbanBoard'
@@ -243,6 +245,7 @@ const NO_SPACES: SpaceWithMeta[] = []
 const NO_TASKS: TaskWithRefs[] = []
 const NO_ROSTER: RosterMember[] = []
 const NO_PROJECTS: Project[] = []
+const NO_NOTES: import('@/lib/notes').Note[] = []
 const NO_LINKS: Record<string, string> = {}
 const NO_PLANS: Record<string, ScheduledTaskDay> = {}
 
@@ -362,6 +365,14 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     refetch: refetchProjects,
     isRefetching: projectsRefetching,
   } = useProjects(isMine ? 'all' : selectedSpaceId)
+  const {
+    data: notes = NO_NOTES,
+    isLoading: notesLoading,
+    isError: notesError,
+    refetch: refetchNotes,
+    isRefetching: notesRefetching,
+  } = useNotes(isMine ? 'all' : selectedSpaceId)
+  const createNote = useCreateNote(selectedSpaceId)
   const selection = useSelection()
   useAndroidBack(selection.active, selection.exit)
   const [reordering, setReordering] = useState(false)
@@ -376,7 +387,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   // The action whose Today chip was held, while its day sheet is open.
   const [scheduling, setScheduling] = useState<TaskWithRefs | null>(null)
 
-  const [boardTab, setBoardTab] = useState<'actions' | 'projects'>('actions')
+  const [boardTab, setBoardTab] = useState<'actions' | 'projects' | 'notes'>('actions')
   const [menuOpen, setMenuOpen] = useState(false)
   const [mineMenuOpen, setMineMenuOpen] = useState(false)
   const [projectFormOpen, setProjectFormOpen] = useState(false)
@@ -413,6 +424,8 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const openActions = useMemo(() => visibleTasks.filter((task) => task.status !== 'done'), [visibleTasks])
 
   const showingProjects = !isMine && boardTab === 'projects'
+  const showingNotes = !isMine && boardTab === 'notes'
+  const showingAlt = showingProjects || showingNotes
   const items = openActions
   // Reordering by hand is about the order you chose, so the list being
   // reordered shows rank order rather than the urgency order the board reads
@@ -441,6 +454,13 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
 
   function openCreate() {
     hapticLight()
+    if (showingNotes) {
+      createNote.mutate(undefined, {
+        onSuccess: (note) => nav.push('Note', { id: note.id }),
+        onError: () => Toast.show({ type: 'error', text1: 'Couldn’t create that note' }),
+      })
+      return
+    }
     if (showingProjects) {
       setProjectFormOpen(true)
       return
@@ -448,7 +468,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     nav.push('TaskNew', isMine ? undefined : { spaceId: selectedSpaceId })
   }
 
-  function selectBoardTab(next: 'actions' | 'projects') {
+  function selectBoardTab(next: 'actions' | 'projects' | 'notes') {
     if (next === boardTab) return
     hapticLight()
     selection.exit()
@@ -588,6 +608,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     ? { ...REORDER_PADDING, top: collapse.contentOffset + REORDER_PADDING.top }
     : REORDER_PADDING
   const onRefreshProjects = useCallback(() => void refetchProjects(), [refetchProjects])
+  const onRefreshNotes = useCallback(() => void refetchNotes(), [refetchNotes])
 
   const headerBody = (
     <>
@@ -666,12 +687,13 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
               options={[
                 { key: 'actions' as const, label: 'Actions', count: openActions.length },
                 { key: 'projects' as const, label: 'Projects', count: projects.length },
+                { key: 'notes' as const, label: 'Notes', count: notes.length },
               ]}
               value={boardTab}
               onChange={selectBoardTab}
             />
           </View>
-          {showingProjects ? null : (
+          {showingAlt ? null : (
             <Pressable
               onPress={() => {
                 hapticLight()
@@ -802,6 +824,18 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
           canWriteTask={canWriteTask}
           mediaByTaskId={mediaByTask}
         />
+      ) : showingNotes ? (
+        <NotesPane
+          notes={notes}
+          isLoading={notesLoading}
+          isError={notesError}
+          refreshing={notesRefetching}
+          onRefresh={onRefreshNotes}
+          onOpen={(note) => nav.push('Note', { id: note.id })}
+          contentPadding={listPadding}
+          onScroll={collapsible ? collapse.onScroll : undefined}
+          refreshOffset={refreshOffset}
+        />
       ) : showingProjects ? (
         <ProjectsPane
           projects={projects}
@@ -851,7 +885,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
         </CollapsingScreenHeader>
       ) : null}
 
-      <SelectionActionBar tasks={tasks} projects={isMine || showingProjects ? [] : projects} />
+      <SelectionActionBar tasks={tasks} projects={isMine || showingAlt ? [] : projects} />
 
       <ScheduleDaySheet
         title={scheduling?.title ?? null}
@@ -865,7 +899,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
         onClose={() => setScheduling(null)}
       />
 
-      {canReorderList && !selection.active && !showingProjects ? (
+      {canReorderList && !selection.active && !showingAlt ? (
         <Pressable
           onPress={toggleReorder}
           layout={{ ...fabLayout, left: spacing.lg, bottom: insets.bottom + spacing.lg }}

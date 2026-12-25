@@ -117,6 +117,12 @@ export const MCP_TOOL_NAMES = [
   'list_goals',
   'create_goal',
   'update_goal',
+  'list_notes',
+  'get_note',
+  'create_note',
+  'update_note',
+  'pin_note',
+  'delete_note',
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -206,6 +212,18 @@ export const toolDescriptions: Record<McpToolName, string> = {
     'Create a goal in a circle (beta). Name the circle with circle_id, circle_name, or personal: true. Owners, admins, and members can add goals; viewers cannot. title is required (up to 200 characters). Give exactly one result: outcome (a written line, up to 500 characters) for a written goal, or target_value (above zero) for a counted goal, with optional current_value (defaults to 0), unit (up to 40 characters: a trailing word like paying users, or the symbol for currency), and number_format (plain, currency, or percent; defaults to plain). description is the optional why (up to 4000 characters). project_ids optionally ties projects from the same circle to it. Goals have no due date; put any deadline in the title or description. Returns the goal, including its id and circle_id.',
   update_goal:
     'Change one goal (beta). Pass goal_id from list_goals. Any field you pass is replaced: title, description (null clears it), outcome (written goals), target_value, current_value, unit, number_format (counted goals). reached: true marks it reached, false puts it back in play. circle_id moves it to another circle you can write in; links to projects outside the new circle are dropped. project_ids replaces the full list of linked projects, which must be in the goal\'s circle; an empty list unlinks them all. Owners, admins, and members of the goal\'s circle can update it; viewers cannot.',
+  list_notes:
+    'List the notes in one circle. A note is a flat scratchpad: title and body, no folders. Name the circle with circle_id, circle_name, or personal: true. Every member of the circle can read its notes, including viewers and members limited to some projects. Pinned notes come first, then the rest by most recently updated. An empty title is allowed.',
+  get_note:
+    'Get one note by id, including title, body, pinned, circle_id, created_by, created_at, and updated_at. Anyone who can see the note\'s circle can read it.',
+  create_note:
+    'Create a note in a circle the caller can edit (owner, admin, or member). Name the circle with circle_id, circle_name, or personal: true. title and body are optional and default to empty. pinned defaults to false. Title is up to 200 characters. Body is up to 20000 characters. Viewers cannot create notes. Returns the note, including its id.',
+  update_note:
+    'Change a note\'s title, body, or pinned flag. Pass note_id. Any field you omit stays as it is. Title is up to 200 characters. Body is up to 20000 characters. Owners, admins, and members of the note\'s circle can update it; viewers cannot. A note stays in its circle.',
+  pin_note:
+    'Pin a note to the top of its circle, or unpin it. Pass note_id and pinned (true to pin, false to unpin). Same permission as update_note. Idempotent when the note is already in that state.',
+  delete_note:
+    'Delete a note. Pass note_id. Owners, admins, and members of the note\'s circle can delete it; viewers cannot. This cannot be undone.',
 };
 
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';
@@ -369,6 +387,30 @@ export type GoalRecord = {
   created_at: string;
   updated_at: string;
   project_ids: string[];
+};
+
+export type NoteRecord = {
+  id: string;
+  circle_id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type NoteWrite = {
+  circleId: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+};
+
+export type NotePatch = {
+  title?: string;
+  body?: string;
+  pinned?: boolean;
 };
 
 export type GoalWrite = {
@@ -688,6 +730,12 @@ export interface TroveStore {
   updateGoal(id: string, patch: GoalPatch): Promise<GoalRecord | null>;
   /** Replace the projects tied to a goal. The handler has checked they are in its circle. */
   setGoalProjects(goalId: string, projectIds: string[]): Promise<void>;
+  /** Notes in one circle, or every note the caller can see when circleId is omitted. */
+  listNotes(filter?: { circleId?: string }): Promise<NoteRecord[]>;
+  getNote(id: string): Promise<NoteRecord | null>;
+  insertNote(input: NoteWrite): Promise<NoteRecord>;
+  updateNote(id: string, patch: NotePatch): Promise<NoteRecord | null>;
+  deleteNote(id: string): Promise<boolean>;
 }
 
 export type ToolResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -3006,6 +3054,162 @@ export async function updateGoal(
       updated = { ...updated, project_ids: projectIds as string[] };
     }
     return { ok: true, data: { goal: updated } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export const NOTE_TITLE_MAX = 200;
+export const NOTE_BODY_MAX = 20000;
+
+function sortNoteRecords(notes: NoteRecord[]): NoteRecord[] {
+  return [...notes].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const byUpdated = b.updated_at.localeCompare(a.updated_at);
+    if (byUpdated !== 0) return byUpdated;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+function noteTitleText(value: string | undefined): string {
+  return (value ?? '').trim();
+}
+
+function noteBodyText(value: string | undefined): string {
+  return value ?? '';
+}
+
+export async function listNotes(
+  store: TroveStore,
+  input: CircleTarget,
+): Promise<ToolResult<{ notes: NoteRecord[] }>> {
+  try {
+    const circles = await store.listCircles();
+    const circle = resolveCircle(circles, input, 'required');
+    if ('error' in circle) return { ok: false, error: circle.error };
+    const notes = await store.listNotes({ circleId: circle.id });
+    return { ok: true, data: { notes: sortNoteRecords(notes) } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function getNote(
+  store: TroveStore,
+  input: { note_id: string },
+): Promise<ToolResult<{ note: NoteRecord }>> {
+  try {
+    if (!isUuid(input.note_id)) return { ok: false, error: 'note_id must be a uuid.' };
+    const note = await store.getNote(input.note_id);
+    if (!note) return { ok: false, error: 'Note not found' };
+    return { ok: true, data: { note } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export type CreateNoteInput = CircleTarget & {
+  title?: string;
+  body?: string;
+  pinned?: boolean;
+};
+
+export async function createNote(
+  store: TroveStore,
+  input: CreateNoteInput,
+): Promise<ToolResult<{ note: NoteRecord }>> {
+  try {
+    const circles = await store.listCircles();
+    const circle = resolveCircle(circles, input, 'required');
+    if ('error' in circle) return { ok: false, error: circle.error };
+    if (!canWrite(circle.role)) return { ok: false, error: 'You cannot add a note in this circle' };
+
+    const title = noteTitleText(input.title);
+    if (title.length > NOTE_TITLE_MAX) {
+      return { ok: false, error: `Title must be ${NOTE_TITLE_MAX} characters or fewer.` };
+    }
+    const body = noteBodyText(input.body);
+    if (body.length > NOTE_BODY_MAX) {
+      return { ok: false, error: `Body must be ${NOTE_BODY_MAX} characters or fewer.` };
+    }
+
+    const note = await store.insertNote({
+      circleId: circle.id,
+      title,
+      body,
+      pinned: input.pinned === true,
+    });
+    return { ok: true, data: { note } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export type UpdateNoteInput = {
+  note_id: string;
+  title?: string;
+  body?: string;
+  pinned?: boolean;
+};
+
+export async function updateNote(
+  store: TroveStore,
+  input: UpdateNoteInput,
+): Promise<ToolResult<{ note: NoteRecord }>> {
+  try {
+    if (!isUuid(input.note_id)) return { ok: false, error: 'note_id must be a uuid.' };
+    const note = await store.getNote(input.note_id);
+    if (!note) return { ok: false, error: 'Note not found' };
+    const circles = await store.listCircles();
+    const circle = circles.find((item) => item.id === note.circle_id);
+    if (!canWrite(circle?.role)) return { ok: false, error: 'You cannot change notes in this circle' };
+
+    const patch: NotePatch = {};
+    if (input.title !== undefined) {
+      const title = noteTitleText(input.title);
+      if (title.length > NOTE_TITLE_MAX) {
+        return { ok: false, error: `Title must be ${NOTE_TITLE_MAX} characters or fewer.` };
+      }
+      patch.title = title;
+    }
+    if (input.body !== undefined) {
+      if (input.body.length > NOTE_BODY_MAX) {
+        return { ok: false, error: `Body must be ${NOTE_BODY_MAX} characters or fewer.` };
+      }
+      patch.body = input.body;
+    }
+    if (input.pinned !== undefined) patch.pinned = input.pinned;
+    if (Object.keys(patch).length === 0) return { ok: false, error: 'Nothing to update' };
+
+    const updated = await store.updateNote(note.id, patch);
+    if (!updated) return { ok: false, error: 'Note not found' };
+    return { ok: true, data: { note: updated } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function pinNote(
+  store: TroveStore,
+  input: { note_id: string; pinned: boolean },
+): Promise<ToolResult<{ note: NoteRecord }>> {
+  return updateNote(store, { note_id: input.note_id, pinned: input.pinned });
+}
+
+export async function deleteNote(
+  store: TroveStore,
+  input: { note_id: string },
+): Promise<ToolResult<{ deleted: true; note_id: string }>> {
+  try {
+    if (!isUuid(input.note_id)) return { ok: false, error: 'note_id must be a uuid.' };
+    const note = await store.getNote(input.note_id);
+    if (!note) return { ok: false, error: 'Note not found' };
+    const circles = await store.listCircles();
+    const circle = circles.find((item) => item.id === note.circle_id);
+    if (!canWrite(circle?.role)) return { ok: false, error: 'You cannot delete notes in this circle' };
+    const deleted = await store.deleteNote(note.id);
+    if (!deleted) return { ok: false, error: 'Note not found' };
+    return { ok: true, data: { deleted: true, note_id: note.id } };
   } catch (error) {
     return fail(error);
   }

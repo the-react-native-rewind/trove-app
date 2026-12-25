@@ -33,6 +33,7 @@ export type Routes = {
     | undefined
   Goal: { id: string }
   GoalNew: undefined
+  Note: { id: string }
   SpaceNew: undefined
   SpaceMembers: { id: string }
   SpaceSettings: { id: string }
@@ -84,6 +85,7 @@ const hrefPatterns: [pattern: string, route: RouteName][] = [
   ['/task/:id/edit', 'TaskEdit'],
   ['/goal-new', 'GoalNew'],
   ['/goal/:id', 'Goal'],
+  ['/note/:id', 'Note'],
   ['/space-new', 'SpaceNew'],
   ['/space/:id/members', 'SpaceMembers'],
   ['/space/:id/settings', 'SpaceSettings'],

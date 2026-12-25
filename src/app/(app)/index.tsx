@@ -14,6 +14,7 @@ import { PeopleView } from '@/components/desk/PeopleView';
 import { TaskPanelOverlay } from '@/components/desk/TaskSidePanel';
 import { MineMenuSheet } from '@/components/MineMenuSheet';
 import { GoalsPane } from '@/components/GoalsPane';
+import { NotesPane } from '@/components/NotesPane';
 import { TodayView } from '@/components/TodayView';
 import { ProjectFormSheet } from '@/components/ProjectFormSheet';
 import { ProjectsPane, type ProjectStat } from '@/components/ProjectsPane';
@@ -27,6 +28,7 @@ import { AccentDot } from '@/components/ui/Indicators';
 import { Text } from '@/components/ui/Text';
 import { useTaskMediaForTasks } from '@/data/attachments';
 import { useRoster } from '@/data/members';
+import { useCreateNote, useNotes } from '@/data/notes';
 import { useProjects } from '@/data/projects';
 import { useMoveTaskStatus, useTasks, useUpdateTask, useUpdateTaskRank } from '@/data/tasks';
 import { useCircleGoals } from '@/data/goals';
@@ -62,7 +64,7 @@ import { colors, radii, shadows, spacing } from '@/theme/tokens';
 // A render error on the board shows a retry screen instead of closing the app.
 export { ErrorBoundary } from 'expo-router';
 
-type BoardTab = 'actions' | 'projects' | 'goals';
+type BoardTab = 'actions' | 'projects' | 'notes' | 'goals';
 
 const EMPTY_COPY: Record<ListStatus, { title: string; body: string }> = {
   todo: { title: 'All clear', body: 'Nothing to do right now. Tap the plus to add the next thing.' },
@@ -119,6 +121,14 @@ function SpaceBoard() {
     refetch: refetchProjects,
     isRefetching: projectsRefetching,
   } = useProjects(isMine ? 'all' : selectedSpaceId);
+  const {
+    data: notes = [],
+    isLoading: notesLoading,
+    isError: notesError,
+    refetch: refetchNotes,
+    isRefetching: notesRefetching,
+  } = useNotes(isMine ? 'all' : selectedSpaceId);
+  const createNote = useCreateNote(selectedSpaceId);
   const selection = useSelection();
   const [reordering, setReordering] = useState(false);
   const reorderActive = reordering && canReorderList && !selection.active;
@@ -184,7 +194,8 @@ function SpaceBoard() {
   const goalsEnabled = !isMine && profile?.goals_enabled === true;
   const { data: circleGoals = [] } = useCircleGoals(selectedSpaceId, goalsEnabled);
   const showingGoals = goalsEnabled && boardTab === 'goals';
-  const showingProjects = !isMine && (boardTab === 'projects' || showingGoals);
+  const showingNotes = !isMine && boardTab === 'notes';
+  const showingProjects = !isMine && (boardTab === 'projects' || showingGoals || showingNotes);
   const items = openActions;
   // Reordering by hand is about the order you chose, so the list being dragged
   // shows rank order rather than the urgency order the board reads in. A drop
@@ -334,6 +345,13 @@ function SpaceBoard() {
     hapticLight();
     if (showingGoals) {
       router.push(`/goal-new?spaceId=${encodeURIComponent(selectedSpaceId)}` as never);
+      return;
+    }
+    if (showingNotes) {
+      createNote.mutate(undefined, {
+        onSuccess: (note) => router.push(`/note/${note.id}` as never),
+        onError: () => Toast.show({ type: 'error', text1: 'Couldn’t create that note' }),
+      });
       return;
     }
     if (showingProjects) {
@@ -519,6 +537,7 @@ function SpaceBoard() {
               options={[
                 { key: 'actions' as const, label: 'Actions', count: openActions.length },
                 { key: 'projects' as const, label: 'Projects', count: projects.length },
+                { key: 'notes' as const, label: 'Notes', count: notes.length },
                 ...(goalsEnabled
                   ? [{ key: 'goals' as const, label: 'Goals', count: circleGoals.length }]
                   : []),
@@ -715,6 +734,17 @@ function SpaceBoard() {
           onScroll={collapse.onScroll}
           contentContainerStyle={listContentStyle}
         />
+      ) : showingNotes ? (
+        <NotesPane
+          notes={notes}
+          isLoading={notesLoading}
+          isError={notesError}
+          refreshing={notesRefetching}
+          onRefresh={() => void refetchNotes()}
+          onOpen={(note) => router.push(`/note/${note.id}` as never)}
+          onScroll={collapse.onScroll}
+          contentContainerStyle={listContentStyle}
+        />
       ) : showingProjects ? (
         <ProjectsPane
           projects={projects}
@@ -811,7 +841,9 @@ function SpaceBoard() {
         <Pressable
           onPress={openCreate}
           accessibilityRole="button"
-          accessibilityLabel={showingGoals ? 'Set a goal' : showingProjects ? 'Add project' : 'Add action'}
+          accessibilityLabel={
+            showingGoals ? 'Set a goal' : showingNotes ? 'Add note' : showingProjects ? 'Add project' : 'Add action'
+          }
           style={[
             styles.fab,
             styles.fabRight,

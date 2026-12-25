@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
+import type { ReactNode } from 'react';
 
 import { colors, fonts } from '@/theme/tokens';
 
@@ -10,7 +11,7 @@ import { colors, fonts } from '@/theme/tokens';
  * (a web deep link or refresh), it shows a close button that goes home, so a
  * screen never dead-ends.
  */
-export function StandardHeader({ title }: { title: string }) {
+export function StandardHeader({ title, right }: { title: string; right?: ReactNode }) {
   const router = useRouter();
   const canGoBack = router.canGoBack();
   return (
@@ -23,6 +24,7 @@ export function StandardHeader({ title }: { title: string }) {
         headerTintColor: colors.ink,
         headerStyle: { backgroundColor: colors.paper },
         headerTitleStyle: { fontFamily: fonts.displaySemiBold, fontSize: 18, color: colors.ink },
+        headerRight: right ? () => right : undefined,
         headerLeft: canGoBack
           ? undefined
           : () => (

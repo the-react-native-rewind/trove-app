@@ -29,6 +29,9 @@ import {
   type GoalPatch,
   type GoalRecord,
   type GoalWrite,
+  type NotePatch,
+  type NoteRecord,
+  type NoteWrite,
   type ProjectPatch,
   type ProjectRecord,
   type ProjectWrite,
@@ -149,7 +152,88 @@ export async function supabaseStore(userId: string, accessToken: string): Promis
     insertGoal: (input) => insertGoal(db, userId, input),
     updateGoal: (id, patch) => updateGoal(db, id, patch),
     setGoalProjects: (goalId, projectIds) => setGoalProjects(db, goalId, projectIds),
+    listNotes: (filter) => listNotes(db, filter),
+    getNote: (id) => getNote(db, id),
+    insertNote: (input) => insertNote(db, userId, input),
+    updateNote: (id, patch) => updateNoteRow(db, id, patch),
+    deleteNote: (id) => deleteNoteRow(db, id),
   };
+}
+
+const NOTE_SELECT = 'id, space_id, created_by, title, body, pinned, created_at, updated_at';
+
+type NoteRow = {
+  id: string;
+  space_id: string;
+  created_by: string | null;
+  title: string;
+  body: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+function noteRecord(row: NoteRow): NoteRecord {
+  return {
+    id: row.id,
+    circle_id: row.space_id,
+    title: row.title,
+    body: row.body,
+    pinned: row.pinned,
+    created_by: row.created_by,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+async function listNotes(db: SupabaseClient, filter?: { circleId?: string }): Promise<NoteRecord[]> {
+  let query = db
+    .from('notes')
+    .select(NOTE_SELECT)
+    .order('pinned', { ascending: false })
+    .order('updated_at', { ascending: false });
+  if (filter?.circleId) query = query.eq('space_id', filter.circleId);
+  const { data, error } = await query;
+  throwIf(error);
+  return ((data ?? []) as NoteRow[]).map(noteRecord);
+}
+
+async function getNote(db: SupabaseClient, id: string): Promise<NoteRecord | null> {
+  const { data, error } = await db.from('notes').select(NOTE_SELECT).eq('id', id).maybeSingle();
+  throwIf(error);
+  return data ? noteRecord(data as NoteRow) : null;
+}
+
+async function insertNote(db: SupabaseClient, userId: string, input: NoteWrite): Promise<NoteRecord> {
+  const id = crypto.randomUUID();
+  const { error } = await db.from('notes').insert({
+    id,
+    space_id: input.circleId,
+    created_by: userId,
+    title: input.title,
+    body: input.body,
+    pinned: input.pinned,
+  });
+  throwIf(error);
+  const note = await getNote(db, id);
+  if (!note) throw new TroveError('Note not found');
+  return note;
+}
+
+async function updateNoteRow(db: SupabaseClient, id: string, patch: NotePatch): Promise<NoteRecord | null> {
+  const row: Record<string, unknown> = {};
+  if (patch.title !== undefined) row.title = patch.title;
+  if (patch.body !== undefined) row.body = patch.body;
+  if (patch.pinned !== undefined) row.pinned = patch.pinned;
+  const { error } = await db.from('notes').update(row).eq('id', id);
+  throwIf(error);
+  return getNote(db, id);
+}
+
+async function deleteNoteRow(db: SupabaseClient, id: string): Promise<boolean> {
+  const { error, count } = await db.from('notes').delete({ count: 'exact' }).eq('id', id);
+  throwIf(error);
+  return (count ?? 0) > 0;
 }
 
 const GOAL_SELECT =

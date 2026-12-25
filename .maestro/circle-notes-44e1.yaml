@@ -1,0 +1,62 @@
+appId: com.rewind.trove
+---
+# NOT VALIDATED PAST SIGN-IN. When this was written, the backend rejected the
+# test account ("That email and password do not match"). Every step after
+# "Sign in" comes from the source code and has never run on a device.
+#
+# Circle Notes: create a note in a circle, check that it autosaves and shows in
+# the Notes list, pin it, then delete it.
+# Needs supabase/migrations/0046_notes.sql applied on the backend.
+- launchApp:
+    clearState: true
+
+# Log in (a fresh install opens on the welcome screen)
+- extendedWaitUntil:
+    visible: "I already have an account"
+    timeout: 60000
+- tapOn: "I already have an account"
+- tapOn: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 20000
+
+# Notes only exists inside a circle, so open the first one in the drawer
+- extendedWaitUntil:
+    visible: "Open circles"
+    timeout: 20000
+- tapOn: "Open circles"
+- tapOn:
+    below: "Your circles"
+- tapOn: "Notes.*"
+
+# Create a note; typing autosaves after a short delay
+- tapOn: "Add note"
+- tapOn: "Title"
+- inputText: "Maestro QA note"
+- tapOn: "Write a note"
+- inputText: "Saved by autosave"
+- waitForAnimationToEnd
+- hideKeyboard
+- tapOn: "Navigate up"
+
+# The list shows the saved title and body preview
+- assertVisible: "Maestro QA note"
+- assertVisible: "Saved by autosave"
+
+# Pin it
+- tapOn: "Maestro QA note"
+- tapOn: "Note actions"
+- tapOn: "Pin to top"
+- assertVisible: "Pinned"
+
+# Delete it, which also keeps repeat runs clean
+- tapOn: "Note actions"
+- tapOn: "Delete note"
+- assertVisible: "Delete this note?"
+- tapOn: "Delete"
+- assertVisible: "Add note"
+- assertNotVisible: "Maestro QA note"

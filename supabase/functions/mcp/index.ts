@@ -74,6 +74,12 @@ import {
   listGoals,
   createGoal,
   updateGoal,
+  listNotes,
+  getNote,
+  createNote,
+  updateNote,
+  pinNote,
+  deleteNote,
   type ToolResult,
   type TroveStore,
 } from '../_shared/mcpTools.ts';
@@ -933,6 +939,77 @@ function buildServer(store: TroveStore, siteUrl: string): McpServer {
       }),
     },
     async (args) => asTool(await updateGoal(store, args)),
+  );
+
+  server.registerTool(
+    'list_notes',
+    {
+      ...described('list_notes'),
+      inputSchema: z.object({ ...circleTarget }),
+    },
+    async (args) => asTool(await listNotes(store, args)),
+  );
+
+  server.registerTool(
+    'get_note',
+    {
+      ...described('get_note'),
+      inputSchema: z.object({
+        note_id: z.string().uuid(),
+      }),
+    },
+    async (args) => asTool(await getNote(store, args)),
+  );
+
+  server.registerTool(
+    'create_note',
+    {
+      ...described('create_note'),
+      inputSchema: z.object({
+        ...circleTarget,
+        title: z.string().optional().describe('Optional title, up to 200 characters. Empty is allowed.'),
+        body: z.string().optional().describe('Optional body, up to 20000 characters.'),
+        pinned: z.boolean().optional().describe('Pin the note to the top of the circle. Defaults to false.'),
+      }),
+    },
+    async (args) => asTool(await createNote(store, args)),
+  );
+
+  server.registerTool(
+    'update_note',
+    {
+      ...described('update_note'),
+      inputSchema: z.object({
+        note_id: z.string().uuid(),
+        title: z.string().optional().describe('New title, up to 200 characters. Empty is allowed.'),
+        body: z.string().optional().describe('New body, up to 20000 characters.'),
+        pinned: z.boolean().optional().describe('True pins the note. False unpins it.'),
+      }),
+    },
+    async (args) => asTool(await updateNote(store, args)),
+  );
+
+  server.registerTool(
+    'pin_note',
+    {
+      ...described('pin_note'),
+      inputSchema: z.object({
+        note_id: z.string().uuid(),
+        pinned: z.boolean().describe('True pins the note to the top. False unpins it.'),
+      }),
+    },
+    async (args) => asTool(await pinNote(store, args)),
+  );
+
+  server.registerTool(
+    'delete_note',
+    {
+      ...described('delete_note'),
+      inputSchema: z.object({
+        note_id: z.string().uuid(),
+      }),
+    },
+    async (args) => asTool(await deleteNote(store, args)),
   );
 
   return server;

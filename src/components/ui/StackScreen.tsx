@@ -12,18 +12,20 @@ export function StackScreen({
   footer,
   refreshing,
   onRefresh,
+  headerRight,
 }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
+  headerRight?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.fill}>
-      <StandardHeader title={title} />
+      <StandardHeader title={title} right={headerRight} />
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"

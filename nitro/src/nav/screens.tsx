@@ -6,6 +6,7 @@ import { Account } from '@/screens/Account'
 import { Connect } from '@/screens/Connect'
 import { Goal } from '@/screens/Goal'
 import { GoalNew } from '@/screens/GoalNew'
+import { Note } from '@/screens/Note'
 import { Insights } from '@/screens/Insights'
 import { Invite } from '@/screens/Invite'
 import { OAuthConsent } from '@/screens/OAuthConsent'
@@ -57,6 +58,7 @@ export const screens: Record<RouteName, ComponentType> = {
   TaskNew,
   Goal,
   GoalNew,
+  Note,
   SpaceNew,
   SpaceMembers,
   SpaceSettings,
