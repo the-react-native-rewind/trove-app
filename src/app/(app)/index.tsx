@@ -892,7 +892,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   segmentRow: { flexDirection: 'row', alignItems: 'center' },
   segmentTabs: { flex: 1 },
-  filterBtn: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  filterBtn: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   filterRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

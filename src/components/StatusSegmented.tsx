@@ -37,12 +37,19 @@ export function SegmentTabs<T extends string>({
             <Text
               variant="bodyMedium"
               color={active ? colors.onBrand : colors.inkSoft}
+              numberOfLines={1}
+              style={styles.label}
             >
               {label}
             </Text>
             {count === undefined ? null : (
               <View style={styles.badge}>
-                <Text variant="meta" color={active ? colors.onBrand : colors.inkFaint}>
+                <Text
+                  variant="meta"
+                  color={active ? colors.onBrand : colors.inkFaint}
+                  numberOfLines={1}
+                  style={styles.count}
+                >
                   {count}
                 </Text>
               </View>
@@ -77,23 +84,28 @@ const styles = StyleSheet.create({
   // vertical space (which would stretch the pills to fill the screen).
   bar: { flexGrow: 0, flexShrink: 0 },
   track: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    flexWrap: 'nowrap',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
     alignItems: 'center',
   },
   seg: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs + 2,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
+    flexShrink: 0,
+    gap: spacing.xs,
+    minHeight: 40,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.sm,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
     borderColor: colors.hairline,
   },
   segActive: { backgroundColor: colors.brand, borderColor: colors.brand },
-  badge: { minWidth: 18, alignItems: 'center' },
-  badgeActive: {},
+  label: { fontSize: 14, lineHeight: 18 },
+  badge: { minWidth: 16, alignItems: 'center', flexShrink: 0 },
+  count: { fontSize: 12, lineHeight: 16 },
 });

@@ -699,7 +699,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
                 hapticLight()
                 setShowFilter((value) => !value)
               }}
-              layout={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}
+              layout={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm }}
             >
               <Icon name={assigneeFilter.size ? 'funnel' : 'funnel-outline'} size={20} color={colors.ink} />
             </Pressable>
