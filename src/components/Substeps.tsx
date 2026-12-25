@@ -23,6 +23,7 @@ import {
   allSubstepsDone,
   hasSubstepDetail,
   positionAfterMove,
+  substepCardLabel,
   substepProgressLabel,
   type Substep,
   type SubstepCounts,
@@ -33,7 +34,7 @@ function oops(text1: string) {
   Toast.show({ type: 'error', text1, text2: 'Please try again.' });
 }
 
-/** "2/5 steps" on a card. Renders nothing when the action has no sub-steps. */
+/** "2/5 steps" on a card, plus the next open step. Renders nothing when the action has no sub-steps. */
 export function SubstepProgress({
   task,
   textStyle,
@@ -46,13 +47,33 @@ export function SubstepProgress({
   const label = substepProgressLabel(task);
   if (!label) return null;
   const complete = allSubstepsDone(task);
+  const nextTitle = complete ? null : task.next_substep_title?.trim() || null;
   const ink = complete ? colors.brand : colors.inkFaint;
+  const cardLabel = substepCardLabel(task) ?? label;
   return (
-    <View style={styles.progress} accessibilityLabel={`${label} done`}>
+    <View
+      style={[styles.progress, nextTitle ? styles.progressWithNext : null]}
+      accessibilityLabel={`${cardLabel} done`}
+    >
       <Ionicons name={complete ? 'checkbox' : 'checkbox-outline'} size={iconSize} color={ink} />
-      <Text variant="meta" color={complete ? colors.brand : colors.inkSoft} style={textStyle}>
+      <Text
+        variant="meta"
+        color={complete ? colors.brand : colors.inkSoft}
+        style={[textStyle, styles.progressCount, { color: complete ? colors.brand : colors.inkSoft }]}
+      >
         {label}
       </Text>
+      {nextTitle ? (
+        <Text
+          variant="meta"
+          color={colors.inkSoft}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[textStyle, styles.progressNext, { color: colors.inkSoft }]}
+        >
+          · {nextTitle}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -485,7 +506,10 @@ const styles = StyleSheet.create({
   section: { gap: spacing.xs },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   loading: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
-  progress: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%' },
+  progressWithNext: { flexShrink: 1, minWidth: 0 },
+  progressCount: { flexShrink: 0 },
+  progressNext: { flexShrink: 1, minWidth: 0 },
   step: { borderRadius: radii.button },
   stepOpen: {
     backgroundColor: colors.surfaceAlt,

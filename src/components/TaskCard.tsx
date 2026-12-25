@@ -18,7 +18,7 @@ import { AvatarStack } from './ui/Avatar';
 import { InProgressTag, SpaceTag } from './ui/Indicators';
 import { Text } from './ui/Text';
 import { SubstepProgress } from './Substeps';
-import { substepProgressLabel } from '@/lib/substeps';
+import { substepCardLabel } from '@/lib/substeps';
 
 type TaskCardProps = {
   task: TaskWithRefs;
@@ -117,7 +117,7 @@ export function TaskCard({
     inProgress ? 'In progress' : null,
     assigneeNames ? `Assigned to ${assigneeNames}` : null,
     repeats,
-    substepProgressLabel(task),
+    substepCardLabel(task),
     handoffNote ? `${handoffName}: ${handoffNote}` : null,
   ]
     .filter(Boolean)

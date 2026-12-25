@@ -12,6 +12,7 @@ import {
   type TaskHandoff,
 } from '@/lib/handoff';
 import { MINE_VIEW_ID } from '@/lib/mine';
+import { getNextSubstepTitle, type SubstepOrder } from '@/lib/substeps';
 import { positionBetween } from '@/lib/position';
 import { qk } from '@/lib/queryClient';
 import { supabase } from '@/lib/supabase';
@@ -30,23 +31,26 @@ import Toast from 'react-native-toast-message';
 export { positionBetween };
 
 export const TASK_SELECT =
-  '*, space:spaces(id,name,color), project:projects(id,name), assignees:task_assignees(position, profile:profiles(id,display_name,avatar_url)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,note_edited_at,created_at,from_profile:profiles!task_handoffs_from_user_id_fkey(id,display_name,avatar_url),to_profile:profiles!task_handoffs_to_user_id_fkey(id,display_name,avatar_url)), agent_log_entries(count)';
+  '*, space:spaces(id,name,color), project:projects(id,name), assignees:task_assignees(position, profile:profiles(id,display_name,avatar_url)), latest_handoff:task_handoffs(id,from_user_id,to_user_id,status,note,note_edited_at,created_at,from_profile:profiles!task_handoffs_from_user_id_fkey(id,display_name,avatar_url),to_profile:profiles!task_handoffs_to_user_id_fkey(id,display_name,avatar_url)), agent_log_entries(count), substeps:task_substeps(title, done, position, created_at)';
 
 const HANDOFF_SELECT =
   'id, from_user_id, to_user_id, status, note, note_edited_at, created_at, from_profile:profiles!task_handoffs_from_user_id_fkey(id,display_name,avatar_url), to_profile:profiles!task_handoffs_to_user_id_fkey(id,display_name,avatar_url)';
 
 export function mapTaskRow(row: unknown): TaskWithRefs {
-  const record = row as Omit<TaskWithRefs, 'assignees' | 'latest_handoff' | 'agent_log_count'> & {
+  const record = row as Omit<TaskWithRefs, 'assignees' | 'latest_handoff' | 'agent_log_count' | 'next_substep_title'> & {
     assignees?: AssigneeLink[] | null;
     latest_handoff?: unknown;
     agent_log_entries?: unknown;
+    substeps?: SubstepOrder[] | null;
+    next_substep_title?: string | null;
   };
-  const { latest_handoff: rawHandoff, agent_log_entries: rawLog, ...rest } = record;
+  const { latest_handoff: rawHandoff, agent_log_entries: rawLog, substeps, ...rest } = record;
   return {
     ...rest,
     assignees: normalizeAssignees(record.assignees),
     latest_handoff: normalizeLatestHandoff(rawHandoff),
     agent_log_count: normalizeLogCount(rawLog),
+    next_substep_title: substeps ? getNextSubstepTitle(substeps) : (record.next_substep_title ?? null),
   };
 }
 
