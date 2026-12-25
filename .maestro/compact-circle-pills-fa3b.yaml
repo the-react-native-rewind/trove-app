@@ -1,0 +1,54 @@
+appId: com.rewind.trove
+---
+# NOT VALIDATED PAST SIGN-IN. The backend rejected the test account ("That email
+# and password do not match"). Every step after "Sign in" comes from the source
+# code and has never run on a device.
+#
+# Circle Home: the Actions, Projects and Notes pills stay on one row
+# (nitro/src/features/StatusSegmented.tsx). A pill that wraps starts again at
+# the left edge, so the rightOf checks fail.
+# Limits: the filter icon has no label and is not checked, and an emulator wider
+# than the 375pt iPhone may not wrap even without the fix.
+- launchApp:
+    clearState: true
+
+# Log in (a fresh install opens on the welcome screen)
+- extendedWaitUntil:
+    visible: "I already have an account"
+    timeout: 60000
+- tapOn: "I already have an account"
+- tapOn: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 20000
+
+# Open the drawer. The menu button has no label, so match its Ionicons "menu"
+# glyph (U+F451).
+- extendedWaitUntil:
+    visible: "\uF451"
+    timeout: 20000
+- tapOn: "\uF451"
+
+# Open the first circle
+- extendedWaitUntil:
+    visible: "Your circles"
+    timeout: 10000
+- tapOn:
+    below: "Your circles"
+    index: 0
+
+# All three pills, left to right on one row
+- extendedWaitUntil:
+    visible: "Actions"
+    timeout: 20000
+- assertVisible:
+    text: "Projects"
+    rightOf: "Actions"
+- assertVisible:
+    text: "Notes"
+    rightOf: "Projects"
