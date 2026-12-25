@@ -1,0 +1,94 @@
+appId: com.rewind.trove
+---
+# NOT YET VALIDATED: written from the source. While authoring, the backend
+# rejected the test account's sign-in ("That email and password do not match"),
+# so nothing after the login steps has run on a device.
+#
+# Behaviour: an Action card shows the first incomplete sub-step beside the
+# count, moves on to the next one when it is ticked, and shows only the count
+# when every sub-step is done.
+#
+# Each run creates one action in the test account and does not delete it.
+- launchApp:
+    clearState: true
+
+# Log in
+- tapOn: "I already have an account"
+- tapOn: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 20000
+
+# A per-run id keeps earlier runs' actions from satisfying the assertions
+- evalScript: ${output.run = String(Date.now() % 1000000)}
+
+# Go to My Actions
+- tapOn: "Open circles"
+- tapOn: "My Actions.*"
+
+# Create an action (five-step sheet)
+- tapOn: "Add action"
+- tapOn: "What needs doing?"
+- inputText: "Maestro checklist ${output.run}"
+- hideKeyboard
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Add action"
+
+# The title may be reworded on save, so match on the run id
+- scrollUntilVisible:
+    element: ".*${output.run}.*"
+    timeout: 30000
+- tapOn: ".*${output.run}.*"
+
+# Add two sub-steps
+- scrollUntilVisible:
+    element: "Add a sub-step"
+- tapOn: "Add a sub-step"
+- inputText: "Alpha ${output.run}"
+- pressKey: Enter
+- inputText: "Beta ${output.run}"
+- pressKey: Enter
+- hideKeyboard
+- back
+
+# The card previews the first open sub-step
+- scrollUntilVisible:
+    element: ".*0/2 steps · Alpha ${output.run}.*"
+    timeout: 20000
+
+# Tick the first sub-step (index 0 is the checkbox, left of the title)
+- tapOn: ".*0/2 steps · Alpha ${output.run}.*"
+- scrollUntilVisible:
+    element: "Alpha ${output.run}"
+- tapOn:
+    text: "Alpha ${output.run}"
+    index: 0
+- back
+
+# The preview moves on to the second sub-step
+- scrollUntilVisible:
+    element: ".*1/2 steps · Beta ${output.run}.*"
+    timeout: 20000
+- assertNotVisible: ".*steps · Alpha ${output.run}.*"
+
+# Tick the last sub-step: only the count remains
+- tapOn: ".*1/2 steps · Beta ${output.run}.*"
+- scrollUntilVisible:
+    element: "Beta ${output.run}"
+- tapOn:
+    text: "Beta ${output.run}"
+    index: 0
+- back
+- scrollUntilVisible:
+    element: ".*${output.run}.*2/2 steps.*"
+    timeout: 20000
+- assertNotVisible: ".*2/2 steps ·.*${output.run}.*"
+- assertNotVisible: ".*steps · (Alpha|Beta) ${output.run}.*"
