@@ -10,7 +10,9 @@ import {
   patchSubstepList,
   positionAfterMove,
   positionAtEnd,
+  getNextSubstepTitle,
   sortSubsteps,
+  substepCardLabel,
   substepMediaPath,
   substepProgressLabel,
 } from './substeps';
@@ -38,6 +40,60 @@ test('steps sort by position, then creation', () => {
     { id: 'a', position: 1, created_at: '2026-12-01T10:00:01Z' },
   ]);
   assert.deepEqual(sorted.map((s) => s.id), ['a', 'b', 'c']);
+});
+
+test('next sub-step title is the first incomplete step in display order', () => {
+  assert.equal(getNextSubstepTitle(undefined), null);
+  assert.equal(getNextSubstepTitle(null), null);
+  assert.equal(getNextSubstepTitle([]), null);
+  assert.equal(
+    getNextSubstepTitle([
+      { title: 'Done already', done: true, position: 1, created_at: '2026-12-01T10:00:00Z' },
+      { title: 'Also done', done: true, position: 2, created_at: '2026-12-01T10:00:01Z' },
+    ]),
+    null,
+  );
+  assert.equal(
+    getNextSubstepTitle([
+      { title: '  Call vet in Santa Fe  ', done: false, position: 1, created_at: '2026-12-01T10:00:00Z' },
+    ]),
+    'Call vet in Santa Fe',
+  );
+  // Earlier steps that are ticked are skipped; later open steps wait.
+  assert.equal(
+    getNextSubstepTitle([
+      { title: 'Book the flight', done: true, position: 1, created_at: '2026-12-01T10:00:00Z' },
+      { title: 'Pack a bag', done: false, position: 2, created_at: '2026-12-01T10:00:01Z' },
+      { title: 'Print tickets', done: false, position: 3, created_at: '2026-12-01T10:00:02Z' },
+    ]),
+    'Pack a bag',
+  );
+  // Display order is position, then creation — not the array order.
+  assert.equal(
+    getNextSubstepTitle([
+      { title: 'Later step', done: false, position: 2, created_at: '2026-12-01T10:00:00Z' },
+      { title: 'First by time', done: false, position: 1, created_at: '2026-12-01T10:00:02Z' },
+      { title: 'Tied earlier', done: false, position: 1, created_at: '2026-12-01T10:00:01Z' },
+    ]),
+    'Tied earlier',
+  );
+  assert.equal(
+    getNextSubstepTitle([{ title: '   ', done: false, position: 1, created_at: '2026-12-01T10:00:00Z' }]),
+    null,
+  );
+});
+
+test('card label adds the next open step beside the count', () => {
+  assert.equal(substepCardLabel({ substep_count: 0 }), null);
+  assert.equal(
+    substepCardLabel({ substep_count: 1, substep_done_count: 0, next_substep_title: 'Call vet' }),
+    '0/1 step · Call vet',
+  );
+  assert.equal(
+    substepCardLabel({ substep_count: 2, substep_done_count: 2, next_substep_title: 'Should hide' }),
+    '2/2 steps',
+  );
+  assert.equal(substepCardLabel({ substep_count: 3, substep_done_count: 1 }), '1/3 steps');
 });
 
 test('new steps go to the end', () => {

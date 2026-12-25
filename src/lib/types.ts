@@ -46,6 +46,8 @@ export type TaskWithRefs = Task & {
   assignees: TaskAssignee[];
   latest_handoff: TaskHandoff | null;
   agent_log_count: number;
+  /** First incomplete sub-step title in display order, or null. */
+  next_substep_title?: string | null;
 };
 
 /** A roster entry: membership joined with the member's profile. */

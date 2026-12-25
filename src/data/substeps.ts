@@ -6,6 +6,7 @@ import {
   cleanSubstepInstruction,
   cleanSubstepTitle,
   countsFromSteps,
+  getNextSubstepTitle,
   patchSubstepList,
   positionAtEnd,
   sortSubsteps,
@@ -69,7 +70,7 @@ export function useSubsteps(taskId: string, enabled = true) {
 
 /** Keep the card counters in step with an optimistic change. */
 function writeCounts(qc: QueryClient, taskId: string, steps: Substep[]) {
-  const counts = countsFromSteps(steps);
+  const counts = { ...countsFromSteps(steps), next_substep_title: getNextSubstepTitle(steps) };
   const apply = (data: unknown): unknown => {
     if (Array.isArray(data)) {
       return data.map((item) =>

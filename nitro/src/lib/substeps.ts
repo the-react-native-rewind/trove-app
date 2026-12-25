@@ -37,7 +37,12 @@ export type Substep = {
 export type SubstepCounts = {
   substep_count?: number | null;
   substep_done_count?: number | null;
+  /** Title of the first incomplete sub-step, when the list loaded it. */
+  next_substep_title?: string | null;
 };
+
+/** Fields needed to pick the next open step in display order. */
+export type SubstepOrder = Pick<Substep, 'title' | 'done' | 'position' | 'created_at'>;
 
 /** "2/5 steps", or null when the action has no sub-steps. */
 export function substepProgressLabel(task: SubstepCounts): string | null {
@@ -56,6 +61,27 @@ export function allSubstepsDone(task: SubstepCounts): boolean {
 /** Steps in display order: position, then creation time. */
 export function sortSubsteps<T extends Pick<Substep, 'position' | 'created_at'>>(steps: readonly T[]): T[] {
   return [...steps].sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
+}
+
+/**
+ * Title of the first incomplete sub-step in the same order as the action
+ * detail screen, or null when there are none or every step is done.
+ */
+export function getNextSubstepTitle(steps: readonly SubstepOrder[] | null | undefined): string | null {
+  if (!steps?.length) return null;
+  const next = sortSubsteps(steps).find((step) => !step.done);
+  if (!next) return null;
+  const title = next.title.trim();
+  return title || null;
+}
+
+/** Count plus the next open step, for a card footer and its accessibility label. */
+export function substepCardLabel(task: SubstepCounts): string | null {
+  const label = substepProgressLabel(task);
+  if (!label) return null;
+  if (allSubstepsDone(task)) return label;
+  const next = task.next_substep_title?.trim();
+  return next ? `${label} · ${next}` : label;
 }
 
 /** Position for a step added at the end of the list. */
@@ -124,7 +150,9 @@ export function patchSubstepList<T extends { id: string }>(
 }
 
 /** The counters a card shows, recomputed from a list (optimistic updates). */
-export function countsFromSteps(steps: readonly Pick<Substep, 'done'>[]): Required<SubstepCounts> {
+export function countsFromSteps(
+  steps: readonly Pick<Substep, 'done'>[],
+): Required<Pick<SubstepCounts, 'substep_count' | 'substep_done_count'>> {
   return {
     substep_count: steps.length,
     substep_done_count: steps.filter((step) => step.done).length,

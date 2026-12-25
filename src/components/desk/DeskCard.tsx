@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { Attachment } from '@/data/attachments';
-import { substepProgressLabel } from '@/lib/substeps';
+import { substepCardLabel } from '@/lib/substeps';
 import { dueBand, isDuePressing, normalizeStatus } from '@/lib/board';
 import { cardNotes, isStale, isUntouched, staleLabel, untouchedLabel } from '@/lib/desk';
 import { formatDueDate } from '@/lib/format';
@@ -94,7 +94,7 @@ export function DeskCard({
       : 'Unassigned',
     due ? `Due ${due}` : null,
     repeats ? 'Repeats' : null,
-    substepProgressLabel(task),
+    substepCardLabel(task),
     stale ? `No updates for ${staleLabel(task, now).replace('Quiet ', '')}` : null,
     untouched ? `Not started, ${untouchedLabel(task, now)}` : null,
   ]

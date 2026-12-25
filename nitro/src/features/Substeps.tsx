@@ -51,7 +51,7 @@ function oops(text1: string) {
   Toast.show({ type: 'error', text1, text2: 'Please try again.' })
 }
 
-/** "2/5 steps" on a card. Renders nothing when the action has no sub-steps. */
+/** "2/5 steps" on a card, plus the next open step. Renders nothing when the action has no sub-steps. */
 export function SubstepProgress({
   task,
   iconSize = 13,
@@ -63,13 +63,32 @@ export function SubstepProgress({
   const label = substepProgressLabel(task)
   if (!label) return null
   const complete = allSubstepsDone(task)
+  const nextTitle = complete ? null : task.next_substep_title?.trim() || null
   const ink = complete ? colors.brand : colors.inkFaint
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+    <View
+      layout={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        maxWidth: '100%',
+        ...(nextTitle ? { flexShrink: 1, minWidth: 0 } : {}),
+      }}
+    >
       <Icon name={complete ? 'checkbox' : 'checkbox-outline'} size={iconSize} color={ink} />
-      <Text variant="meta" color={complete ? colors.brand : colors.inkSoft}>
+      <Text variant="meta" color={complete ? colors.brand : colors.inkSoft} layout={{ flexShrink: 0 }}>
         {label}
       </Text>
+      {nextTitle ? (
+        <Text
+          variant="meta"
+          color={colors.inkSoft}
+          numberOfLines={1}
+          layout={{ flexShrink: 1, minWidth: 0 }}
+        >
+          · {nextTitle}
+        </Text>
+      ) : null}
     </View>
   )
 }
