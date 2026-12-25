@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 
-import { useCreateProject } from '@/data/projects'
+import { useCreateProject, useUpdateProject } from '@/data/projects'
+import type { Project } from '@/lib/types'
 import { radii, spacing } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
@@ -15,14 +16,19 @@ import { ColorPicker } from '@/features/form'
 export function ProjectFormSheet({
   visible,
   spaceId,
+  project,
   onClose,
 }: {
   visible: boolean
   spaceId: string
+  /** When set, the sheet edits this project instead of creating one. */
+  project?: Project | null
   onClose: () => void
 }) {
   const colors = useColors()
   const create = useCreateProject(spaceId)
+  const update = useUpdateProject(spaceId)
+  const editing = Boolean(project)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState('sage')
@@ -30,15 +36,15 @@ export function ProjectFormSheet({
   const [wasOpen, setWasOpen] = useState(visible)
   if (visible && !wasOpen) {
     setWasOpen(true)
-    setName('')
-    setDescription('')
-    setColor('sage')
+    setName(project?.name ?? '')
+    setDescription(project?.description ?? '')
+    setColor(project?.color ?? 'sage')
     setError(null)
   } else if (!visible && wasOpen) {
     setWasOpen(false)
   }
 
-  async function onCreate() {
+  async function onSave() {
     const trimmed = name.trim()
     if (!trimmed) {
       setError('Give the project a name.')
@@ -46,16 +52,27 @@ export function ProjectFormSheet({
     }
     setError(null)
     try {
-      await create.mutateAsync({
-        name: trimmed,
-        color,
-        description: description.trim() || null,
-      })
+      if (project) {
+        await update.mutateAsync({
+          id: project.id,
+          name: trimmed,
+          color,
+          description: description.trim() || null,
+        })
+      } else {
+        await create.mutateAsync({
+          name: trimmed,
+          color,
+          description: description.trim() || null,
+        })
+      }
       onClose()
     } catch {
-      setError('Could not create that project. Try again.')
+      setError(editing ? 'Could not save that project. Try again.' : 'Could not create that project. Try again.')
     }
   }
+
+  const pending = editing ? update.isPending : create.isPending
 
   return (
     <FadeSheet visible={visible} onClose={onClose} scroll>
@@ -63,7 +80,7 @@ export function ProjectFormSheet({
         layout={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}
         style={{ background: colors.surface, cornerRadius: radii.lg, maskedCorners: ['topLeft', 'topRight'] }}
       >
-        <Text variant="sectionHeading">New project</Text>
+        <Text variant="sectionHeading">{editing ? 'Edit project' : 'New project'}</Text>
         <TextField label="Name" value={name} onChangeText={setName} placeholder="Greenhouse" autoFocus />
         <TextField label="Description" value={description} onChangeText={setDescription} placeholder="Optional" />
         <ColorPicker value={color} onChange={setColor} />
@@ -72,7 +89,11 @@ export function ProjectFormSheet({
             {error}
           </Text>
         ) : null}
-        <Button label="Create project" onPress={() => void onCreate()} loading={create.isPending} />
+        <Button
+          label={editing ? 'Save project' : 'Create project'}
+          onPress={() => void onSave()}
+          loading={pending}
+        />
       </SheetBottom>
     </FadeSheet>
   )

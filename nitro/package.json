@@ -24,7 +24,8 @@
     "app-viewtraits": "workspace:*",
     "app-media": "workspace:*",
     "app-billing": "workspace:*",
-    "app-calendar": "workspace:*"
+    "app-calendar": "workspace:*",
+    "app-celebration": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

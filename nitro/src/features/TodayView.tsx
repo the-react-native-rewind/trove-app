@@ -84,10 +84,23 @@ import { usePlannerCalendar } from '@/hooks/usePlannerCalendar'
 import { useFoldOverrides } from '@/hooks/usePlannerDeviceState'
 import { track } from '@/lib/analytics'
 import { celebrate } from '@/lib/celebrate'
+import { playActionSpark, playConfetti } from '@/lib/celebration'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
+import {
+  dayIsCleared,
+  daySummary,
+  earnedMedals,
+  routineSectionComplete,
+} from '@/lib/medals'
+import {
+  hasCelebratedDay,
+  hasRoutineMedal,
+  markDayCelebrated,
+  markRoutineMedal,
+} from '@/lib/medalStore'
 import { formatDayLabel } from '@/lib/format'
 import { hapticLight, hapticMedium, hapticSuccess } from '@/lib/haptics'
-import { breakBannerText, breakSuggestion, canFocus, circleRow, showsCircles } from '@/lib/focus'
+import { breakBannerText, breakSuggestion, canFocus, circleRow, cleanFocusMinutes, showsCircles } from '@/lib/focus'
 import { useMomentumChime } from '@/lib/momentumSound'
 import {
   interleaveOpenDay,
@@ -146,7 +159,9 @@ import { CollapsingScreenHeader, useCollapsingHeader } from './CollapsingHeader'
 import { InboxSection } from './InboxSection'
 import { InlineAddRow } from './InlineAddRow'
 import { BreakBanner, CalendarPromptRow, FocusRow, GuardrailRow, MeetingAnchorRow, SectionHeaderRow } from './planner/PlannerRows'
+import { DayCompleteCelebration } from './today/DayCompleteCelebration'
 import { DayHeader, DayProgress, useDayPan } from './today/DayHeader'
+import { DayMedalStrip } from './today/DayMedalStrip'
 import {
   choiceLayout,
   CircleBadge,
@@ -231,6 +246,13 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const [repeatChoice, setRepeatChoice] = useState<RepeatChoice>('every')
   const [customDays, setCustomDays] = useState<number[]>([1, 2, 3, 4, 5])
   const [tickLine, setTickLine] = useState<TodayLine | null>(null)
+  const [dayCompleteOpen, setDayCompleteOpen] = useState(false)
+  const medalWatch = useRef<{
+    day: string
+    cleared: boolean
+    morning: boolean
+    evening: boolean
+  } | null>(null)
   const [actionLine, setActionLine] = useState<TodayLine | null>(null)
   // Which add row is open, if any. Held here so it survives the row it sits
   // under changing as lines are ticked and added.
@@ -326,6 +348,42 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   }, [showGuard, activeDay, planned, guard.threshold, guard.personalised])
   const writableCircles = spaces.filter((space) => canWrite(space.role))
   const doneCount = useMemo(() => lines.filter((line) => line.checkedAt !== null).length, [lines])
+
+  useEffect(() => {
+    if (!viewingToday || activeQuery.data === undefined) return
+    const cleared = dayIsCleared(lines, today)
+    const morning = routineSectionComplete(lines, today, 'morning')
+    const evening = routineSectionComplete(lines, today, 'evening')
+    const previous = medalWatch.current
+    if (previous === null || previous.day !== today) {
+      medalWatch.current = { day: today, cleared, morning, evening }
+      return
+    }
+    const justCleared = cleared && !previous.cleared
+    const justMorning = morning && !previous.morning
+    const justEvening = evening && !previous.evening
+    medalWatch.current = { day: today, cleared, morning, evening }
+
+    if (justCleared && !hasCelebratedDay(today)) {
+      markDayCelebrated(today)
+      if (morning) markRoutineMedal(today, 'morning')
+      if (evening) markRoutineMedal(today, 'evening')
+      playConfetti()
+      hapticSuccess()
+      setDayCompleteOpen(true)
+      return
+    }
+    if (justMorning && !hasRoutineMedal(today, 'morning')) {
+      markRoutineMedal(today, 'morning')
+      playActionSpark()
+      hapticSuccess()
+    }
+    if (justEvening && !hasRoutineMedal(today, 'evening')) {
+      markRoutineMedal(today, 'evening')
+      playActionSpark()
+      hapticSuccess()
+    }
+  }, [lines, viewingToday, today, activeQuery.data])
   // The day's own run, top to bottom: ticked lines lead in the order they were
   // ticked, then everything still open. Routines sit in their sections.
   const dayLines = useMemo(
@@ -1059,8 +1117,22 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
             wide={isWide}
           />
           <DayProgress done={doneCount} total={lines.length} viewingFuture={viewingFuture} wide={isWide} />
+          <DayMedalStrip medals={earnedMedals(lines, activeDay)} wide={isWide} />
         </View>
       </CollapsingScreenHeader>
+
+      {dayCompleteOpen ? (
+        <DayCompleteCelebration
+          medals={earnedMedals(lines, today)}
+          actionsCompleted={daySummary(lines, today).actionsCompleted}
+          routinesChecked={daySummary(lines, today).routinesChecked}
+          focusMinutes={
+            [...focus.byTask.values()].reduce((sum, state) => sum + state.todayCount, 0) *
+            cleanFocusMinutes(profile?.focus_minutes)
+          }
+          onDone={() => setDayCompleteOpen(false)}
+        />
+      ) : null}
 
       <FadeSheet
         visible={sheet !== null}

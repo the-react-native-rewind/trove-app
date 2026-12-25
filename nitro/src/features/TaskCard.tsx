@@ -27,6 +27,7 @@ import { AvatarStack } from '@/ui/Avatar'
 import { Divider } from '@/ui/Divider'
 import { Icon } from '@/ui/Icon'
 import { InProgressTag, SpaceTag } from '@/ui/Indicators'
+import { CompletePulse } from '@/ui/CompletePulse'
 import { Pressable } from '@/ui/Pressable'
 import { cardShadow } from '@/ui/shadows'
 import { Text } from '@/ui/Text'
@@ -168,7 +169,8 @@ export function TaskCard({
     showDone
 
   return (
-    <View
+    <CompletePulse
+      active={done}
       layout={{ borderWidth: 1 }}
       style={{ background: surface, borderColor: border, cornerRadius: radii.card, boxShadow: cardShadow }}
     >
@@ -352,6 +354,6 @@ export function TaskCard({
           </View>
         ) : null}
       </Pressable>
-    </View>
+    </CompletePulse>
   )
 }

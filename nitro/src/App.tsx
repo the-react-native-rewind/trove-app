@@ -3,6 +3,7 @@ import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
 import { BillingSync } from '@/data/pro'
+import { CelebrationHost } from '@/features/CelebrationHost'
 import { IntroSplash } from '@/features/IntroSplash'
 import { OnboardingDraftProvider } from '@/features/onboarding/draft'
 import { queryClient } from '@/lib/queryClient'
@@ -19,6 +20,7 @@ export function App() {
       <AuthProvider>
         <SpaceProvider>
           <BillingSync />
+          <CelebrationHost />
           {/* Above the navigator so the draft survives moving between the onboarding screens. */}
           <OnboardingDraftProvider>
             <View layout={{ flex: 1 }} style={{ background: colors.paper }}>

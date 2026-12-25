@@ -19,8 +19,12 @@ import {
   type RoutineStat,
 } from '@/data/insights'
 import { usePro } from '@/data/pro'
+import { useTodayList } from '@/data/today'
 import { ProPreview } from '@/features/ProPreview'
+import { DayMedalStrip } from '@/features/today/DayMedalStrip'
 import { hapticSelection } from '@/lib/haptics'
+import { earnedMedals } from '@/lib/medals'
+import { localToday } from '@/lib/today'
 import { radii, resolveAccent, spacing } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
 import { EmptyState } from '@/ui/EmptyState'
@@ -100,6 +104,9 @@ export function Insights() {
   const [range, setRange] = useState<InsightsRange>(30)
   const { isPro, isLoading: proLoading } = usePro()
   const { data, isLoading, isError } = useInsights(range)
+  const today = localToday()
+  const todayLines = useTodayList(today)
+  const todayMedals = earnedMedals(todayLines.data ?? [], today)
 
   if (!proLoading && !isPro) {
     return (
@@ -123,6 +130,12 @@ export function Insights() {
         }}
       >
         <RangeToggle range={range} onChange={setRange} />
+        {todayMedals.length > 0 ? (
+          <View layout={{ gap: spacing.xs }}>
+            <Text variant="sectionHeading">Today’s medals</Text>
+            <DayMedalStrip medals={todayMedals} padded={false} />
+          </View>
+        ) : null}
         {isLoading ? (
           <View layout={{ paddingVertical: spacing.xxl, alignItems: 'center' }}>
             <Spinner />

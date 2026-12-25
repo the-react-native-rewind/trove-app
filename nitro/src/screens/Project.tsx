@@ -15,20 +15,24 @@ import {
   type ListItem,
   type ListRenderers,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useTaskMediaForTasks, type Attachment } from '@/data/attachments'
-import { useProject } from '@/data/projects'
+import { useArchiveProject, useProject } from '@/data/projects'
 import { useSpaces } from '@/data/spaces'
 import { useMoveTaskStatus, useTasks } from '@/data/tasks'
+import { ProjectFormSheet } from '@/features/ProjectFormSheet'
 import { TaskRow } from '@/features/TaskRow'
 import { sortTasksByUrgency } from '@/lib/board'
+import { confirmDialog } from '@/lib/dialog'
 import { hapticLight } from '@/lib/haptics'
 import { canWrite, type TaskStatus, type TaskWithRefs } from '@/lib/types'
 import { useNav, useParams } from '@/nav/navigation'
-import { spacing } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
+import { Button } from '@/ui/Button'
 import { EmptyState } from '@/ui/EmptyState'
+import { FadeSheet, SheetBottom } from '@/ui/FadeSheet'
 import { Header } from '@/ui/Header'
 import { Icon } from '@/ui/Icon'
 import { AccentDot } from '@/ui/Indicators'
@@ -37,6 +41,7 @@ import { Screen } from '@/ui/Screen'
 import { floatingShadow } from '@/ui/shadows'
 import { Spinner } from '@/ui/Spinner'
 import { Text } from '@/ui/Text'
+import { Toast } from '@/ui/toast'
 
 type Rows = {
   intro: { color: string; description: string }
@@ -56,8 +61,11 @@ export function Project() {
   const { data: project, isLoading: projectLoading } = useProject(projectId ?? '')
   const { data: tasks, isLoading, isError } = useTasks(spaceId ?? '')
   const moveStatus = useMoveTaskStatus()
+  const archive = useArchiveProject(spaceId ?? '')
   const role = spaces?.find((space) => space.id === spaceId)?.role
   const writable = canWrite(role)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   // One list: open actions by urgency, then done ones at the bottom (most
   // recently finished first), faded out in the row below.
   const actions = useMemo(() => {
@@ -74,6 +82,29 @@ export function Project() {
   function addAction() {
     hapticLight()
     nav.push('TaskNew', { spaceId: spaceId ?? '', projectId: projectId ?? '' })
+  }
+
+  async function deleteProject() {
+    if (!project) return
+    setMenuOpen(false)
+    const confirmed = await confirmDialog({
+      title: 'Delete this project?',
+      message:
+        'Its actions stay in the circle and remain on the Actions list.',
+      confirmLabel: 'Delete project',
+      destructive: true,
+    })
+    if (!confirmed) return
+    try {
+      await archive.mutateAsync(project.id)
+      nav.back()
+    } catch {
+      Toast.show({
+        type: 'error',
+        text1: 'Could not delete that project',
+        text2: 'Please try again.',
+      })
+    }
   }
 
   // The renderers below are created once, so they reach these through a ref.
@@ -180,7 +211,22 @@ export function Project() {
 
   return (
     <Screen edges={[]}>
-      <Header title={project?.name ?? 'Project'} />
+      <Header
+        title={project?.name ?? 'Project'}
+        right={
+          writable && project ? (
+            <Pressable
+              onPress={() => {
+                hapticLight()
+                setMenuOpen(true)
+              }}
+              layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Icon name="ellipsis-horizontal" size={22} color={colors.ink} />
+            </Pressable>
+          ) : null
+        }
+      />
       <List
         dataSource={source}
         renderers={renderers}
@@ -206,6 +252,35 @@ export function Project() {
           <Icon name="add" size={30} color={colors.onBrand} />
         </Pressable>
       ) : null}
+      <FadeSheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        <SheetBottom
+          layout={{ padding: spacing.lg, gap: spacing.md }}
+          style={{ background: colors.surface, cornerRadius: radii.lg, maskedCorners: ['topLeft', 'topRight'] }}
+        >
+          <Text variant="sectionHeading">{project?.name ?? 'Project'}</Text>
+          <Button
+            label="Edit project"
+            variant="secondary"
+            size="md"
+            onPress={() => {
+              setMenuOpen(false)
+              setEditOpen(true)
+            }}
+          />
+          <Button
+            label="Delete project"
+            variant="danger"
+            size="md"
+            onPress={() => void deleteProject()}
+          />
+        </SheetBottom>
+      </FadeSheet>
+      <ProjectFormSheet
+        visible={editOpen}
+        spaceId={spaceId ?? ''}
+        project={project}
+        onClose={() => setEditOpen(false)}
+      />
     </Screen>
   )
 }
