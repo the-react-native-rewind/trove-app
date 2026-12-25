@@ -1,0 +1,53 @@
+appId: com.rewind.trove
+---
+# NOT YET VALIDATED: written from the source. While authoring, the backend
+# sign-in was rejected, so nothing after the login steps has run on a device.
+#
+# Behaviour: ticking the last open line on Today opens the day medal screen,
+# and the medal stays on Today after it is dismissed.
+# (Sparks and confetti are no-ops on Android, so they are not tested.)
+#
+# Precondition: the test account has no other unticked lines on today's list.
+- launchApp:
+    clearState: true
+
+- tapOn:
+    text: "I already have an account"
+- tapOn:
+    text: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    text: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Sign in"
+- extendedWaitUntil:
+    notVisible:
+      text: "Sign in"
+    timeout: 15000
+
+# Add a plain line to Today
+- tapOn:
+    text: "Add a line, or @ a task"
+- inputText: "Maestro medal line"
+- pressKey: Enter
+- hideKeyboard
+- assertVisible: "Maestro medal line"
+
+# Tick it. The checkbox has no label, so select it by its position.
+- tapOn:
+    leftOf:
+      text: "Maestro medal line"
+
+# The medal screen opens. The title and tier depend on how many lines were ticked.
+- extendedWaitUntil:
+    visible: "Done for today"
+    timeout: 10000
+- assertVisible: "Day cleared|A full day"
+- assertVisible: "(Bronze|Silver|Gold) day"
+
+# Dismiss it; the medal remains in the strip on Today
+- tapOn: "Done for today"
+- assertNotVisible: "Done for today"
+- assertVisible: "(Bronze|Silver|Gold) day"
