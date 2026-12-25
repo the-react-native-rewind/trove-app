@@ -22,6 +22,7 @@ import {
   type TroveStore,
   type FocusSessionEntry,
   type GoalRecord,
+  type NoteRecord,
   addRoutine,
   listFocusSessions,
   listRoutines,
@@ -32,6 +33,12 @@ import {
   createGoal,
   listGoals,
   updateGoal,
+  createNote,
+  deleteNote,
+  getNote,
+  listNotes,
+  pinNote,
+  updateNote,
   addAgentLogEntry,
   addTaskAttachment,
   assignTask,
@@ -131,6 +138,12 @@ test('the tool catalog matches the handlers we ship', () => {
     'list_goals',
     'create_goal',
     'update_goal',
+    'list_notes',
+    'get_note',
+    'create_note',
+    'update_note',
+    'pin_note',
+    'delete_note',
   ]);
   assert.deepEqual(TASK_STATUSES, ['todo', 'in_progress', 'done']);
   assert.equal(/use handoff_task/.test(toolDescriptions.assign_task), true);
@@ -1477,6 +1490,7 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
   }[] = [];
   const projectMembers: { project_id: string; user_id: string }[] = [];
   const goals: GoalRecord[] = [];
+  const notes: NoteRecord[] = [];
   const substeps: SubstepRecord[] = [];
   const agentLogs: {
     id: string;
@@ -2322,6 +2336,49 @@ function memoryStore(options?: { houseRole?: Role; recentInvites?: number }): Tr
       if (!goal) throw new TroveError('Goal not found');
       goal.project_ids = [...projectIds];
     },
+    async listNotes(filter) {
+      const visible = new Set(circles.map((circle) => circle.id));
+      return notes
+        .filter((note) => visible.has(note.circle_id))
+        .filter((note) => (filter?.circleId ? note.circle_id === filter.circleId : true))
+        .map((note) => ({ ...note }));
+    },
+    async getNote(id) {
+      const note = notes.find((item) => item.id === id);
+      if (!note) return null;
+      const visible = circles.some((circle) => circle.id === note.circle_id);
+      return visible ? { ...note } : null;
+    },
+    async insertNote(input) {
+      counter += 1;
+      const note: NoteRecord = {
+        id: `00000000-0000-4000-a000-${String(counter).padStart(12, '0')}`,
+        circle_id: input.circleId,
+        title: input.title,
+        body: input.body,
+        pinned: input.pinned,
+        created_by: ME,
+        created_at: `2026-12-01T00:00:${String(counter % 60).padStart(2, '0')}.000Z`,
+        updated_at: `2026-12-01T00:00:${String(counter % 60).padStart(2, '0')}.000Z`,
+      };
+      notes.push(note);
+      return { ...note };
+    },
+    async updateNote(id, patch) {
+      const note = notes.find((item) => item.id === id);
+      if (!note) return null;
+      if (patch.title !== undefined) note.title = patch.title;
+      if (patch.body !== undefined) note.body = patch.body;
+      if (patch.pinned !== undefined) note.pinned = patch.pinned;
+      note.updated_at = `2026-12-02T00:00:${String((counter += 1) % 60).padStart(2, '0')}.000Z`;
+      return { ...note };
+    },
+    async deleteNote(id) {
+      const index = notes.findIndex((item) => item.id === id);
+      if (index < 0) return false;
+      notes.splice(index, 1);
+      return true;
+    },
     async addInboxItem(input) {
       const text = input.text.trim();
       if (!text) throw new TroveError('Write the line before adding it');
@@ -2449,6 +2506,49 @@ test('goals live in a circle: create, list, link projects and reach them', async
     assert.equal(relocated.data.goal.circle_id, PERSONAL);
     assert.deepEqual(relocated.data.goal.project_ids, []);
   }
+});
+
+test('notes stay in a circle, pin to the top, and stay read-only for viewers', async () => {
+  const store = memoryStore();
+  const movie = await createNote(store, { circle_id: HOUSE, title: 'Movie list', body: 'Heat' });
+  assert.equal(movie.ok, true);
+  const deal = await createNote(store, { circle_id: HOUSE, title: 'Deal outline', body: 'Terms' });
+  assert.equal(deal.ok, true);
+  if (!movie.ok || !deal.ok) return;
+
+  const pinned = await pinNote(store, { note_id: movie.data.note.id, pinned: true });
+  assert.equal(pinned.ok, true);
+
+  const listed = await listNotes(store, { circle_id: HOUSE });
+  assert.equal(listed.ok, true);
+  if (!listed.ok) return;
+  assert.deepEqual(
+    listed.data.notes.map((note) => note.title),
+    ['Movie list', 'Deal outline'],
+  );
+
+  const fetched = await getNote(store, { note_id: deal.data.note.id });
+  assert.equal(fetched.ok, true);
+  if (fetched.ok) assert.equal(fetched.data.note.body, 'Terms');
+
+  const edited = await updateNote(store, { note_id: deal.data.note.id, body: 'Signed' });
+  assert.equal(edited.ok, true);
+
+  store.setRole(HOUSE, 'viewer');
+  const readable = await listNotes(store, { circle_id: HOUSE });
+  assert.equal(readable.ok && readable.data.notes.length, 2);
+  const refused = await createNote(store, { circle_id: HOUSE, title: 'Nope' });
+  assert.equal(refused.ok, false);
+  const edit = await updateNote(store, { note_id: deal.data.note.id, title: 'Changed' });
+  assert.equal(edit.ok, false);
+  const removed = await deleteNote(store, { note_id: deal.data.note.id });
+  assert.equal(removed.ok, false);
+
+  store.setRole(HOUSE, 'owner');
+  const deleted = await deleteNote(store, { note_id: deal.data.note.id });
+  assert.equal(deleted.ok, true);
+  const after = await listNotes(store, { circle_id: HOUSE });
+  assert.equal(after.ok && after.data.notes.length, 1);
 });
 
 test('viewers read a circle\'s goals but cannot set or change them', async () => {

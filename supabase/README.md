@@ -34,6 +34,12 @@ On the hosted project, migrations 0001–0011 are already applied. Apply `0012_a
 
 `0019_task_rank_admin.sql` lets only an owner or admin change `tasks.rank`. Members can still edit the other columns. A new task and a move between circles still receive a rank from the database.
 
+`0046_notes.sql` adds circle notes: a flat scratchpad in each circle, with pinned notes first and the rest ordered by most recently updated. Members read; owners, admins, and members write. Apply it on the hosted project, then deploy the `mcp` function so the note tools are available:
+
+```bash
+supabase functions deploy mcp --no-verify-jwt
+```
+
 `0045_planner_best_day.sql` builds the Planner's "best day" shape. `today_routines.section` (`morning` or `evening`, default `morning`) puts every routine in the Morning or Evening section; `add_today_routine` and `set_today_routine_section` create and move them, and `set_today_repeat` takes an optional section. `profiles.evening_starts_at` (default 18:00) is when the Evening section opens. `today_items.focus_slot` (1–3) marks Today's 3; `set_focus_picks` sets a day's picks and stamps `today_day_state.picked_at`. Moving or dismissing a line clears its slot. `focus_sessions` holds personal 30-minute focus sessions: `start_focus_session`, `complete_focus_session`, `stop_focus_session` and `list_focus_state` (which completes an expired session lazily, so no cron is needed). `planner_finish_stats` returns the soft guardrail's baseline. Existing routines all start in Morning; the app offers a one-time review. Test with `supabase/tests/planner_best_day.sql` on a local database only. Apply it on the hosted project, then deploy the `mcp` function so `list_today` returns sections and picks:
 
 ```bash

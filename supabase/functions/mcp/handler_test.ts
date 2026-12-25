@@ -80,6 +80,11 @@ function stubStore(): TroveStore {
     insertGoal: unused,
     updateGoal: unused,
     setGoalProjects: unused,
+    listNotes: async () => [],
+    getNote: unused,
+    insertNote: unused,
+    updateNote: unused,
+    deleteNote: unused,
   };
 }
 
@@ -249,7 +254,7 @@ Deno.test('initialize returns the server card', async () => {
   const { json } = await readBody(response);
   const result = json.result as { serverInfo?: Record<string, unknown>; instructions?: string };
   assertEquals(result.serverInfo?.title, 'Trove');
-  assertEquals(result.serverInfo?.version, '1.9.0');
+  assertEquals(result.serverInfo?.version, '1.10.0');
   assert(String(result.instructions).includes('How to work with Trove'), String(result.instructions).slice(0, 80));
   assertEquals(result.serverInfo?.websiteUrl, 'https://troving.app');
   const icons = result.serverInfo?.icons as Array<{ src?: string }> | undefined;
