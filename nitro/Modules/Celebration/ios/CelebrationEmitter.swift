@@ -2,26 +2,27 @@ internal import QuartzCore
 internal import UIKit
 
 enum CelebrationEmitter {
-  static func spark(in bounds: CGRect) -> CAEmitterLayer {
-    let emitter = CAEmitterLayer()
-    emitter.emitterShape = .point
-    emitter.emitterMode = .points
-    emitter.renderMode = .additive
-    emitter.emitterPosition = CGPoint(x: bounds.midX, y: bounds.midY * 0.72)
-    emitter.emitterSize = CGSize(width: 1, height: 1)
-    emitter.beginTime = CACurrentMediaTime()
-    emitter.birthRate = 1
-    emitter.seed = UInt32.random(in: 1...UInt32.max)
-
+  /// Punchy full-page burst used when an action is ticked off.
+  static func spark(in bounds: CGRect) -> [CAEmitterLayer] {
     let colors: [UIColor] = [
       UIColor(red: 0.82, green: 0.60, blue: 0.25, alpha: 1),
       UIColor(red: 0.55, green: 0.68, blue: 0.45, alpha: 1),
       UIColor(red: 0.98, green: 0.93, blue: 0.82, alpha: 1),
+      UIColor(red: 0.30, green: 0.39, blue: 0.27, alpha: 1),
+      UIColor(red: 0.75, green: 0.29, blue: 0.24, alpha: 1),
     ]
-    emitter.emitterCells = colors.enumerated().map { index, color in
-      sparkCell(color: color, delay: Float(index) * 0.01)
+    let origins: [CGPoint] = [
+      CGPoint(x: bounds.midX, y: bounds.midY),
+      CGPoint(x: bounds.width * 0.18, y: bounds.height * 0.22),
+      CGPoint(x: bounds.width * 0.82, y: bounds.height * 0.22),
+      CGPoint(x: bounds.width * 0.18, y: bounds.height * 0.78),
+      CGPoint(x: bounds.width * 0.82, y: bounds.height * 0.78),
+      CGPoint(x: bounds.midX, y: bounds.height * 0.18),
+      CGPoint(x: bounds.midX, y: bounds.height * 0.82),
+    ]
+    return origins.enumerated().map { index, origin in
+      burst(at: origin, in: bounds, colors: colors, delay: Float(index) * 0.012)
     }
-    return emitter
   }
 
   static func confetti(in bounds: CGRect) -> CAEmitterLayer {
@@ -46,23 +47,72 @@ enum CelebrationEmitter {
     return emitter
   }
 
+  private static func burst(
+    at origin: CGPoint,
+    in bounds: CGRect,
+    colors: [UIColor],
+    delay: Float
+  ) -> CAEmitterLayer {
+    let emitter = CAEmitterLayer()
+    emitter.frame = bounds
+    emitter.emitterShape = .point
+    emitter.emitterMode = .points
+    emitter.renderMode = .unordered
+    emitter.emitterPosition = origin
+    emitter.emitterSize = CGSize(width: 1, height: 1)
+    emitter.beginTime = CACurrentMediaTime()
+    emitter.birthRate = 1
+    emitter.seed = UInt32.random(in: 1...UInt32.max)
+    emitter.masksToBounds = false
+
+    var cells: [CAEmitterCell] = colors.enumerated().map { index, color in
+      sparkCell(color: color, delay: delay + Float(index) * 0.004)
+    }
+    cells.append(contentsOf: colors.prefix(3).enumerated().map { index, color in
+      flakeCell(color: color, delay: delay + Float(index) * 0.006)
+    })
+    emitter.emitterCells = cells
+    return emitter
+  }
+
   private static func sparkCell(color: UIColor, delay: Float) -> CAEmitterCell {
     let cell = CAEmitterCell()
-    cell.contents = CelebrationParticleImage.disc(diameter: 7, color: color)
-    cell.birthRate = 28
-    cell.lifetime = 0.55
-    cell.lifetimeRange = 0.12
-    cell.velocity = 92
-    cell.velocityRange = 36
+    cell.contents = CelebrationParticleImage.disc(diameter: 9, color: color)
+    cell.birthRate = 22
+    cell.lifetime = 1.15
+    cell.lifetimeRange = 0.18
+    cell.velocity = 460
+    cell.velocityRange = 180
     cell.emissionRange = .pi * 2
-    cell.scale = 0.28
-    cell.scaleRange = 0.12
-    cell.scaleSpeed = -0.22
-    cell.alphaSpeed = -1.6
-    cell.spin = 2.4
-    cell.spinRange = 1.6
+    cell.scale = 0.42
+    cell.scaleRange = 0.16
+    cell.scaleSpeed = -0.18
+    cell.alphaSpeed = -0.85
+    cell.spin = 3.2
+    cell.spinRange = 2.2
+    cell.yAcceleration = 80
     cell.beginTime = CFTimeInterval(delay)
-    cell.duration = 0.12
+    cell.duration = 0.16
+    return cell
+  }
+
+  private static func flakeCell(color: UIColor, delay: Float) -> CAEmitterCell {
+    let cell = CAEmitterCell()
+    cell.contents = CelebrationParticleImage.flake(size: CGSize(width: 8, height: 12), color: color)
+    cell.birthRate = 10
+    cell.lifetime = 1.2
+    cell.lifetimeRange = 0.16
+    cell.velocity = 380
+    cell.velocityRange = 140
+    cell.emissionRange = .pi * 2
+    cell.scale = 0.7
+    cell.scaleRange = 0.22
+    cell.spin = 4.4
+    cell.spinRange = 2.8
+    cell.yAcceleration = 120
+    cell.alphaSpeed = -0.8
+    cell.beginTime = CFTimeInterval(delay)
+    cell.duration = 0.16
     return cell
   }
 

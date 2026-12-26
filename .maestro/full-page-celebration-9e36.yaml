@@ -1,0 +1,73 @@
+appId: com.rewind.trove
+---
+# NOT YET VALIDATED: written from the source. While authoring, the backend
+# rejected the test account's sign-in ("That email and password do not match"),
+# so nothing after the login steps has run on a device.
+#
+# Behaviour: ticking off an action fires a full-page celebration that never
+# intercepts touches, so the app stays usable while it plays.
+#
+# Maestro cannot assert on the confetti (it is drawn on a canvas and is not in
+# the view hierarchy). This flow checks the tick and the touch handling; look at
+# the screenshot to see the burst itself. Maestro may wait for the screen to
+# settle between steps, so the drawer tap can land after the burst has ended.
+#
+# Each run creates one action in the test account and does not delete it.
+- launchApp:
+    clearState: true
+
+# Log in
+- extendedWaitUntil:
+    visible: "I already have an account"
+    timeout: 60000
+- tapOn: "I already have an account"
+- tapOn: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 20000
+
+# A per-run id keeps earlier runs' actions from satisfying the assertions
+- evalScript: ${output.run = String(Date.now() % 1000000)}
+
+# Go to My Actions
+- tapOn: "Open circles"
+- tapOn: "My Actions.*"
+
+# Create an action (five-step sheet)
+- tapOn: "Add action"
+- tapOn: "What needs doing?"
+- inputText: "Maestro celebrate ${output.run}"
+- hideKeyboard
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Next"
+- tapOn: "Add action"
+
+# The title may be reworded on save, so match on the run id
+- scrollUntilVisible:
+    element: "Mark .*${output.run}.* done"
+    timeout: 30000
+    centerElement: true
+
+# Tick it off, which starts the celebration
+- tapOn:
+    text: "Mark .*${output.run}.* done"
+    waitToSettleTimeoutMs: 100
+- takeScreenshot: full-page-celebration
+
+# The overlay must not swallow this tap
+- tapOn:
+    text: "Open circles"
+    retryTapIfNoChange: false
+- assertVisible: "New circle"
+
+# Back on My Actions, the ticked action can no longer be marked done
+- tapOn: "My Actions.*"
+- assertVisible: "Add action"
+- assertNotVisible: "Mark .*${output.run}.* done"

@@ -1,6 +1,6 @@
 import { playActionSpark } from '@/lib/celebration'
 
-// Tiny singleton so data-layer mutations can fire the action spark
+// Tiny singleton so data-layer mutations can fire the action celebration
 // without threading React context through everything.
 type Handler = () => void
 
