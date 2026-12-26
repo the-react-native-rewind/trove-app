@@ -8,7 +8,7 @@ function fire(run: () => void) {
   }
 }
 
-/** Short spark burst for finishing one action. */
+/** Punchy full-page burst for finishing one action. */
 export function playActionSpark() {
   fire(() => Celebration.playActionSpark())
 }

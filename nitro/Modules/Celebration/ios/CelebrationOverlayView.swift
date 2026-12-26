@@ -7,6 +7,8 @@ final class CelebrationOverlayView: UIView {
     isUserInteractionEnabled = false
     backgroundColor = .clear
     isOpaque = false
+    clipsToBounds = false
+    layer.masksToBounds = false
     autoresizingMask = [.flexibleWidth, .flexibleHeight]
   }
 
