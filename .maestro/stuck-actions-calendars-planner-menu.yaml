@@ -1,0 +1,29 @@
+appId: com.rewind.trove
+---
+# SMOKE TEST ONLY: it does not cover this PR's new behaviour.
+# Every UI change in this PR is in nitro/, but CI builds and installs the root
+# Expo app, which only gets a type-file change (src/lib/database.types.ts).
+# The new screens (Planner hold menu, Calendars, stuck actions) are not in that
+# build, so this only checks that sign-in still reaches Today.
+#
+# NOT VALIDATED past the sign-in button: while authoring, the backend rejected
+# the test credentials ("That email and password do not match").
+- launchApp:
+    clearState: true
+
+- tapOn:
+    text: "I already have an account"
+- tapOn:
+    text: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn:
+    text: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Sign in"
+
+# Today is the signed-in landing screen
+- extendedWaitUntil:
+    visible: "Today"
+    timeout: 20000
