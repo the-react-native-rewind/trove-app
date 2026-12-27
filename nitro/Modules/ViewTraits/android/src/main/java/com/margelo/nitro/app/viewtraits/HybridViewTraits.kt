@@ -213,6 +213,15 @@ class HybridViewTraits : HybridViewTraitsSpec() {
 
   override fun endRefreshing(scroll: HybridViewSpec) = Unit
 
+  override fun scrollToEnd(scroll: HybridViewSpec, animated: Boolean) {
+    val view = native(scroll) ?: return
+    view.post {
+      val content = (view as? ViewGroup)?.getChildAt(0) ?: return@post
+      val end = maxOf(0, content.height - view.height + view.paddingBottom)
+      if (animated && view is android.widget.ScrollView) view.smoothScrollTo(0, end) else view.scrollTo(0, end)
+    }
+  }
+
   private fun hideKeyboard(view: View) {
     val manager = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
     manager?.hideSoftInputFromWindow(view.windowToken, 0)

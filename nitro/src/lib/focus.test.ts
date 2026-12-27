@@ -86,13 +86,16 @@ test('circles wrap after eight', () => {
   assert.deepEqual(circleLines(11), [8, 3]);
 });
 
-test('who gets circles: any linked action, never quick items or routines', () => {
+test('who gets circles: a linked action once focused on, never quick items or routines', () => {
   const action = line('action', { taskId: 't2' });
   const quick = line('quick');
   const routineLine = line('routine', { taskId: 't3', routineId: 'r' });
-  assert.equal(showsCircles(action, null), true);
-  assert.equal(showsCircles(quick, { todayCount: 3, runningId: null }), false);
-  assert.equal(showsCircles(routineLine, { todayCount: 3, runningId: null }), false);
+  assert.equal(showsCircles(action, null), false);
+  assert.equal(showsCircles(action, { todayCount: 0, totalCount: 0, runningId: null }), false);
+  assert.equal(showsCircles(action, { todayCount: 0, totalCount: 0, runningId: 's' }), true);
+  assert.equal(showsCircles(action, { todayCount: 0, totalCount: 2, runningId: null }), true);
+  assert.equal(showsCircles(quick, { todayCount: 3, totalCount: 3, runningId: null }), false);
+  assert.equal(showsCircles(routineLine, { todayCount: 3, totalCount: 3, runningId: null }), false);
   assert.equal(canFocus(action), true);
   assert.equal(canFocus(quick), false);
   assert.equal(canFocus(routineLine), false);

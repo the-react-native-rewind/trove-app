@@ -7,6 +7,8 @@
  * Pure helpers, shared by the app and its tests.
  */
 
+import { localToday } from './today';
+
 export const SUBSTEP_TITLE_MAX = 500;
 export const SUBSTEP_INSTRUCTION_MAX = 4000;
 
@@ -56,6 +58,38 @@ export function substepProgressLabel(task: SubstepCounts): string | null {
 export function allSubstepsDone(task: SubstepCounts): boolean {
   const total = task.substep_count ?? 0;
   return total > 0 && (task.substep_done_count ?? 0) >= total;
+}
+
+/** How many steps the planner shows under an action. */
+export const PLANNER_STEP_CAP = 5;
+
+/** The planner day a timestamp falls on, after the day-end hour. */
+function localDayOf(iso: string): string {
+  return localToday(new Date(iso));
+}
+
+/**
+ * What the planner shows under an action, at most PLANNER_STEP_CAP steps:
+ * the open ones first, in step order, then steps ticked on `today` (a local
+ * YYYY-MM-DD) below them, so a ticked step sinks. Open steps take the room
+ * first. A step ticked a moment ago has no `done_at` yet and counts as today.
+ */
+export function plannerSubsteps<T extends Pick<Substep, 'done' | 'done_at' | 'position' | 'created_at'>>(
+  steps: readonly T[],
+  today: string,
+): { shown: T[]; hiddenOpen: number; done: number; total: number; allDone: boolean } {
+  const ordered = sortSubsteps(steps);
+  const open = ordered.filter((step) => !step.done);
+  const doneToday = ordered.filter((step) => step.done && (!step.done_at || localDayOf(step.done_at) === today));
+  const shownOpen = open.slice(0, PLANNER_STEP_CAP);
+  const shown = [...shownOpen, ...doneToday.slice(0, PLANNER_STEP_CAP - shownOpen.length)];
+  return {
+    shown,
+    hiddenOpen: open.length - shownOpen.length,
+    done: ordered.length - open.length,
+    total: ordered.length,
+    allDone: ordered.length > 0 && open.length === 0,
+  };
 }
 
 /** Steps in display order: position, then creation time. */

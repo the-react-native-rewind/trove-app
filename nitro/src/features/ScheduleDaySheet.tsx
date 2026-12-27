@@ -8,6 +8,7 @@
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
+import { useSubsteps } from '@/data/substeps'
 import { useIsWide } from '@/hooks/useIsWide'
 import { formatDayLabel } from '@/lib/format'
 import { hapticLight } from '@/lib/haptics'
@@ -31,6 +32,10 @@ export function planDayLabel(day: string, asOf = localToday()): string {
 /**
  * Pick which day's plan an action goes on. Opened by holding the Today chip.
  * `currentDay` is the day it is planned on now, if any.
+ *
+ * With `stuckTaskId` it is opened from a stuck action that already has open
+ * steps: the steps say what to do, so the sheet explains why a day helps and
+ * shows the next step.
  */
 export function ScheduleDaySheet({
   title,
@@ -38,9 +43,12 @@ export function ScheduleDaySheet({
   onPick,
   onRemove,
   onClose,
+  stuckTaskId = null,
 }: {
   /** The action's title. Null closes the sheet. */
   title: string | null
+  /** Set when opened from a stuck action's "Put it on a day". */
+  stuckTaskId?: string | null
   currentDay: string | null
   onPick: (day: string) => void
   onRemove: () => void
@@ -53,6 +61,7 @@ export function ScheduleDaySheet({
   const [heldTitle, setHeldTitle] = useState(title)
   const [showPicker, setShowPicker] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
+  const [heldStuckId, setHeldStuckId] = useState(stuckTaskId)
   // Keep the last title on screen while the sheet slides away, and start each
   // opening with the calendar closed.
   if (title !== null && title !== heldTitle) {
@@ -60,6 +69,7 @@ export function ScheduleDaySheet({
     setShowPicker(false)
     setPicked(null)
   }
+  if (title !== null && stuckTaskId !== heldStuckId) setHeldStuckId(stuckTaskId)
 
   return (
     <FadeSheet visible={title !== null} wide={isWide} scroll onClose={onClose}>
@@ -70,7 +80,7 @@ export function ScheduleDaySheet({
       >
         <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
           <Text variant="sectionHeading" layout={{ flex: 1 }}>
-            Put on a day
+            {heldStuckId ? 'Give it a day' : 'Put on a day'}
           </Text>
           <Pressable onPress={onClose} layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={24} color={colors.inkSoft} />
@@ -81,6 +91,7 @@ export function ScheduleDaySheet({
             {heldTitle}
           </Text>
         ) : null}
+        {heldStuckId ? <WhyADay taskId={heldStuckId} /> : null}
 
         <DayRow label="Today" selected={currentDay === today} onPress={() => onPick(today)} />
         <DayRow label="Tomorrow" selected={currentDay === tomorrow} onPress={() => onPick(tomorrow)} />
@@ -118,6 +129,35 @@ export function ScheduleDaySheet({
         ) : null}
       </SheetBottom>
     </FadeSheet>
+  )
+}
+
+/** Why a stuck action with steps needs a day, and the step to start with. */
+function WhyADay({ taskId }: { taskId: string }) {
+  const colors = useColors()
+  const steps = useSubsteps(taskId)
+  const next = steps.data?.find((step) => !step.done)
+  return (
+    <View layout={{ gap: spacing.sm }}>
+      <View
+        layout={{ flexDirection: 'row', gap: spacing.sm, padding: spacing.md }}
+        style={{ background: colors.brandSoft, cornerRadius: radii.button }}
+      >
+        <Icon name="bulb-outline" size={18} color={colors.brandDeep} />
+        <Text variant="body" color={colors.brandDeep} layout={{ flex: 1 }}>
+          This action already has its steps. What it is missing is a when: research on follow-through finds that
+          deciding the day you will do something makes you much more likely to do it.
+        </Text>
+      </View>
+      {next ? (
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Icon name="footsteps-outline" size={16} color={colors.inkSoft} />
+          <Text variant="meta" color={colors.inkSoft} numberOfLines={2} layout={{ flex: 1 }}>
+            Start with: {next.title}
+          </Text>
+        </View>
+      ) : null}
+    </View>
   )
 }
 

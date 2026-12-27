@@ -1,11 +1,11 @@
 import { ScrollView, ScrollViewContent } from 'nitro-ui-renderer'
-import { useRef, type ComponentProps, type ReactNode } from 'react'
+import { useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
 
 import { useScrollTraits, type ScrollTraits } from './scrollTraits'
 
 type ContentProps = ComponentProps<typeof ScrollViewContent>
 type ScrollProps = ComponentProps<typeof ScrollView>
-type NativeScroll = NonNullable<Parameters<Extract<NonNullable<ScrollProps['ref']>, (...args: never[]) => unknown>>[0]>
+export type NativeScroll = NonNullable<Parameters<Extract<NonNullable<ScrollProps['ref']>, (...args: never[]) => unknown>>[0]>
 
 export type ScrollViewProps = ScrollTraits & {
   children?: ReactNode
@@ -22,6 +22,8 @@ export type ScrollViewProps = ScrollTraits & {
    * when the content pads for it, such as a list under a floating header.
    */
   contentInsetAdjustmentBehavior?: ScrollProps['contentInsetAdjustmentBehavior']
+  /** Receives the native scroll view, for `viewTraits.scrollToEnd`. */
+  scrollRef?: RefObject<NativeScroll | null>
 }
 
 /**
@@ -43,8 +45,10 @@ export function Scroll({
   refreshing,
   refreshOffset,
   refreshTint,
+  scrollRef,
 }: ScrollViewProps) {
-  const native = useRef<NativeScroll | null>(null)
+  const own = useRef<NativeScroll | null>(null)
+  const native = scrollRef ?? own
   useScrollTraits(native, { keyboardDismissMode, onRefresh, refreshing, refreshOffset, refreshTint })
   return (
     <ScrollView

@@ -90,11 +90,36 @@ export function shiftDay(iso: string, amount: number): string {
   return `${date.getUTCFullYear()}-${monthText}-${dayText}`;
 }
 
-/** The device-local calendar date, which is the day the app asks the database for. */
-export function localToday(now = new Date()): string {
-  const month = `${now.getMonth() + 1}`.padStart(2, '0');
-  const day = `${now.getDate()}`.padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
+/** The hour the planner's day turns over by default. Work before it still counts as the day before. */
+export const DAY_ENDS_DEFAULT = 4;
+export const DAY_ENDS_MAX = 6;
+
+let dayEndsHour = DAY_ENDS_DEFAULT;
+
+/** Sets the hour (0 to DAY_ENDS_MAX, 0 being midnight) the day turns over. */
+export function setDayEndsHour(hour: number) {
+  dayEndsHour = Number.isFinite(hour) ? Math.min(DAY_ENDS_MAX, Math.max(0, Math.round(hour))) : DAY_ENDS_DEFAULT;
+}
+
+export function getDayEndsHour(): number {
+  return dayEndsHour;
+}
+
+/** "Midnight", "1am" … "6am". */
+export function dayEndsLabel(hour: number): string {
+  return hour === 0 ? 'Midnight' : `${hour}am`;
+}
+
+/**
+ * The device-local date the planner is on, which is the day the app asks the
+ * database for. Until the day-end hour it is still the day before, so work
+ * past midnight lands on the day it belongs to.
+ */
+export function localToday(now = new Date(), endsHour = dayEndsHour): string {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - endsHour, now.getMinutes());
+  const month = `${at.getMonth() + 1}`.padStart(2, '0');
+  const day = `${at.getDate()}`.padStart(2, '0');
+  return `${at.getFullYear()}-${month}-${day}`;
 }
 
 export type TodaySourceItem = {

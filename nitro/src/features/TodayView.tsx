@@ -10,9 +10,8 @@
 //   scroll while a line is held: a scroll view cannot be scrolled from
 //   JavaScript. Only unticked lines have a handle: ticked lines read in the order they
 //   were ticked whatever their rank, so dragging one never moved it.
-// - Swipe actions. There are none. Edit is a tap on the line; Tomorrow, Drop,
-//   Today (move to today) and Remove are all in the menu a long press opens,
-//   where the Expo app already had them.
+// - Swipe actions. There are none. Edit is a tap on the line; moving a day
+//   back or forward, Drop and Remove are in the menu a long press opens.
 // - The list is a Scroll with one row per line. A day is short (the free plan
 //   caps it), and NitroUI's List could not hold the inline add rows.
 // - Pull to refresh is iOS only (Modules/ViewTraits). The "couldn't load"
@@ -27,8 +26,14 @@
 // - One list for the day. Morning and Evening routines sit at its edges under
 //   folding headers; everything else is the day's own run of lines. There is
 //   no "Today's 3" or "Rest of the day" section.
-// - Any linked action on the day can start a focus session. Quick notes stay
-//   simple tick-off lines.
+// - Any linked action on the day can start a focus session, from its hold
+//   menu. Its circles show under it once it has been focused on. Quick notes
+//   stay simple tick-off lines.
+// - "Today" turns over at the day-end hour (Account, 4am by default), not at
+//   midnight, and the hold menu moves a line on to tomorrow.
+// - A linked action with sub-steps shows its progress and up to five steps
+//   under it, tickable in place. Once all are ticked it asks whether the
+//   action is done.
 // - Calendar meetings sit inline as quiet time anchors. Actions drag above or
 //   below them; meetings stay in time order.
 // - Each of Morning, the day and Evening is its own DragList, so a drag stays
@@ -65,9 +70,9 @@ import {
   useDismissTodayItem,
   useMoveTodayItem,
   useMoveTodayItemToDay,
+  useScheduleTaskOnDay,
   useOpenTaskChoices,
   usePlaceTodayRoutine,
-  usePlannerFinishStats,
   useRenameTodayItem,
   useRestoreTodayItem,
   useSetRoutineSection,
@@ -80,6 +85,7 @@ import {
 } from '@/data/today'
 import { useFocusSession } from '@/hooks/useFocusSession'
 import { useIsWide } from '@/hooks/useIsWide'
+import { refreshEverything } from '@/data/autoRefresh'
 import { usePlannerCalendar } from '@/hooks/usePlannerCalendar'
 import { useFoldOverrides } from '@/hooks/usePlannerDeviceState'
 import { track } from '@/lib/analytics'
@@ -112,7 +118,6 @@ import {
   buildPlannerRows,
   defaultRepeatSection,
   foldState,
-  guardrail,
   linesTowardCap,
   plannedLines,
   type PlannerRow,
@@ -158,7 +163,11 @@ import { showUndoToast, Toast } from '@/ui/toast'
 import { CollapsingScreenHeader, useCollapsingHeader } from './CollapsingHeader'
 import { InboxSection } from './InboxSection'
 import { InlineAddRow } from './InlineAddRow'
-import { BreakBanner, CalendarPromptRow, FocusRow, GuardrailRow, MeetingAnchorRow, SectionHeaderRow } from './planner/PlannerRows'
+import { PickActionSheet } from './planner/PickActionSheet'
+import { PlannerSubsteps } from './planner/PlannerSubsteps'
+import { AddSubstepSheet } from './AddSubstepSheet'
+import { ScheduleDaySheet } from './ScheduleDaySheet'
+import { BreakBanner, CalendarPromptRow, EmptyDayAddRow, FocusRow, MeetingAnchorRow, SectionHeaderRow } from './planner/PlannerRows'
 import { DayCompleteCelebration } from './today/DayCompleteCelebration'
 import { DayHeader, DayProgress, useDayPan } from './today/DayHeader'
 import { DayMedalStrip } from './today/DayMedalStrip'
@@ -254,9 +263,12 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     evening: boolean
   } | null>(null)
   const [actionLine, setActionLine] = useState<TodayLine | null>(null)
+  const [substepFor, setSubstepFor] = useState<{ id: string; spaceId: string; title: string } | null>(null)
+  const [pickingDayFor, setPickingDayFor] = useState<TodayLine | null>(null)
   // Which add row is open, if any. Held here so it survives the row it sits
   // under changing as lines are ticked and added.
   const [addingAt, setAddingAt] = useState<AddAt | null>(null)
+  const [pickingAction, setPickingAction] = useState(false)
   // What is typed in the open add row, for matching actions you already have.
   const [addDraft, setAddDraft] = useState('')
   const [addClear, setAddClear] = useState(0)
@@ -277,7 +289,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const { data: profile } = useProfile()
   const addRoutine = useAddTodayRoutine(activeDay)
   const setRoutineSection = useSetRoutineSection()
-  const finishStats = usePlannerFinishStats(today, viewingToday)
   const fold = useFoldOverrides(userId, activeDay)
 
   // Free Trove holds a capped number of things on a day. Adding past it opens
@@ -292,6 +303,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const check = useCheckTodayItem()
   const move = useMoveTodayItem()
   const moveDay = useMoveTodayItemToDay()
+  const scheduleDay = useScheduleTaskOnDay()
   const placeRoutine = usePlaceTodayRoutine()
   const updateRoutine = useUpdateTodayRoutine()
   const rename = useRenameTodayItem()
@@ -327,25 +339,16 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     override: fold.overrides,
   })
   const planned = plannedLines(lines).length
-  const guard = guardrail(planned, finishStats.data)
-  const showGuard = (viewingToday || viewingFuture) && guard.show
   const plannerRows = useMemo(
     () =>
       buildPlannerRows({
         lines,
         folded: { morning: folded.morning, evening: folded.evening },
-        guardrail: showGuard ? guard.text : null,
         // Keeps the Morning header, with its +, even before there are morning routines.
         morningGhost: true,
       }),
-    [lines, folded.morning, folded.evening, showGuard, guard.text],
+    [lines, folded.morning, folded.evening],
   )
-  const guardShownFor = useRef<string | null>(null)
-  useEffect(() => {
-    if (!showGuard || guardShownFor.current === activeDay) return
-    guardShownFor.current = activeDay
-    track('guardrail_shown', { planned, threshold: guard.threshold, personalised: guard.personalised })
-  }, [showGuard, activeDay, planned, guard.threshold, guard.personalised])
   const writableCircles = spaces.filter((space) => canWrite(space.role))
   const doneCount = useMemo(() => lines.filter((line) => line.checkedAt !== null).length, [lines])
 
@@ -522,9 +525,13 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   }
 
   function chooseTick(mode: 'today' | 'done') {
-    const line = tickLine
-    const taskId = line?.taskId
-    if (!line || !taskId) return
+    if (tickLine) finishLine(tickLine, mode)
+  }
+
+  /** Ticks a linked line: done for today, or the whole action done. */
+  function finishLine(line: TodayLine, mode: 'today' | 'done') {
+    const taskId = line.taskId
+    if (!taskId) return
     closeSheet()
     const taskStatus = mode === 'done' ? 'done' : 'in_progress'
     if (mode === 'done') void focus.abandonFor(taskId)
@@ -713,26 +720,9 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     void pending.catch((error) => quietError('Couldn’t move that line', error))
   }
 
-  function planLine(line: TodayLine, action: 'tomorrow' | 'not-today') {
+  function dropLine(line: TodayLine) {
     closeSheet()
     if (!canRescheduleTodayLine(line)) return
-    if (action === 'tomorrow') {
-      moveDay.mutate(
-        { id: line.id, day: tomorrow },
-        {
-          onSuccess: () => {
-            showUndoToast('Moved to tomorrow', () => {
-              moveDay.mutate(
-                { id: line.id, day: today },
-                { onError: (error) => quietError('Couldn’t undo that', error) },
-              )
-            })
-          },
-          onError: (error) => quietError('Couldn’t move that line', error),
-        },
-      )
-      return
-    }
     dismiss.mutate(line.id, {
       onSuccess: () => {
         showUndoToast(viewingPast ? 'Dropped' : 'Off today', () => {
@@ -761,6 +751,57 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     )
   }
 
+  /** One tap away: today's lines go to tomorrow, any other day's come to today. */
+  const moveTarget = dayOffset === 0 ? tomorrow : today
+  const yesterday = shiftDay(today, -1)
+
+  const dropLabel = Math.abs(dayOffset) > 1 ? 'Drop from that day' : `Drop from ${dayLabel.toLowerCase()}`
+
+  function relativeDayLabel(day: string): string {
+    if (day === today) return 'Today'
+    if (day === yesterday) return 'Yesterday'
+    if (day === tomorrow) return 'Tomorrow'
+    return formatDayLabel(day)
+  }
+
+  function moveToDay(line: TodayLine, day: string) {
+    closeSheet()
+    if (!canRescheduleTodayLine(line)) return
+    hapticMedium()
+    const from = line.day
+    moveDay.mutate(
+      { id: line.id, day },
+      {
+        onSuccess: () => {
+          showUndoToast(`Moved to ${relativeDayLabel(day).toLowerCase()}`, () => {
+            moveDay.mutate({ id: line.id, day: from }, { onError: (error) => quietError('Couldn’t undo that', error) })
+          })
+        },
+        onError: (error) => quietError('Couldn’t move that line', error),
+      },
+    )
+  }
+
+  /** "Pick a day…": the next three days move the line; later ones schedule the action there. */
+  function pickDay(day: string) {
+    const line = pickingDayFor
+    setPickingDayFor(null)
+    const taskId = line?.taskId
+    if (!line || !taskId || day === line.day) return
+    if (day === yesterday || day === today || day === tomorrow) {
+      moveToDay(line, day)
+      return
+    }
+    hapticMedium()
+    scheduleDay.mutate(
+      { taskId, day, replaceItemId: line.id },
+      {
+        onSuccess: () => Toast.show({ type: 'success', text1: `Moved to ${formatDayLabel(day)}` }),
+        onError: (error) => quietError('Couldn’t move that line', error),
+      },
+    )
+  }
+
   function bringToToday(line: TodayLine) {
     closeSheet()
     hapticMedium()
@@ -775,6 +816,12 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     // Keep the spinner up briefly even when the refetch returns instantly.
     const minSpin = new Promise<void>((resolve) => setTimeout(() => resolve(), 900))
     void Promise.all([activeQuery.refetch(), minSpin]).finally(() => setRefreshing(false))
+  }
+
+  /** The header's refresh button: the day, and everything else on screen. */
+  function refreshAll() {
+    refreshDay()
+    void refreshEverything({ force: true })
   }
 
   function openMenu(line: TodayLine) {
@@ -823,8 +870,29 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         onOpenMenu={() => openMenu(line)}
         onBringToday={() => bringToToday(line)}
         onMakeAction={() => openMakeAction(line)}
-        below={focusBelow(line)}
+        below={belowLine(line)}
       />
+    )
+  }
+
+  /** Focus circles, then the action's next sub-steps. */
+  function belowLine(line: TodayLine) {
+    const focusRow = focusBelow(line)
+    const steps =
+      line.taskId && line.checkedAt === null && !viewingPast ? (
+        <PlannerSubsteps
+          taskId={line.taskId}
+          canTick={!viewingPast}
+          onMore={() => openEditor(line)}
+          onFinishAction={() => onToggle(line)}
+        />
+      ) : null
+    if (!focusRow && !steps) return undefined
+    return (
+      <>
+        {focusRow}
+        {steps}
+      </>
     )
   }
 
@@ -923,9 +991,9 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       ) : null}
       {calendar.showPrompt && viewingToday ? (
         <CalendarPromptRow
-          onEnable={() => {
+          onConnect={() => {
             hapticLight()
-            void calendar.setCalendarEnabled(true)
+            nav.push('Calendars')
           }}
           onDismiss={() => calendar.hidePrompt()}
         />
@@ -944,6 +1012,14 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           {sectionList(morningLines)}
           {routineAddRow('morning')}
         </>
+      ) : null}
+      {planned === 0 && !focus.running && !viewingPast ? (
+        <EmptyDayAddRow
+          onPress={() => {
+            hapticLight()
+            setPickingAction(true)
+          }}
+        />
       ) : null}
       {doneLines.map((line) => renderLine(line, undefined))}
       {betweenIndex >= 0 ? (
@@ -1002,7 +1078,6 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       >
         {addingAt === 'end' ? matchRows(() => undefined) : null}
       </InlineAddRow>
-      {showGuard ? <GuardrailRow text={guard.text} /> : null}
       {eveningHeader ? (
         <SectionHeaderRow
           section="evening"
@@ -1113,6 +1188,8 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
             onToday={goToToday}
             onMenu={() => onOpenDrawer?.()}
             onInsights={() => nav.push('Insights')}
+            onRefresh={isWide ? refreshAll : undefined}
+            refreshing={refreshing}
             showMenu={!isWide}
             wide={isWide}
           />
@@ -1133,6 +1210,34 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           onDone={() => setDayCompleteOpen(false)}
         />
       ) : null}
+
+      <PickActionSheet
+        visible={pickingAction}
+        takenTaskIds={takenTaskIds}
+        onClose={() => setPickingAction(false)}
+        onPick={(task) => {
+          setPickingAction(false)
+          pickTask({
+            id: task.id,
+            title: task.title,
+            spaceName: task.space?.name ?? 'Circle',
+            spaceColor: task.space?.color ?? 'sage',
+          })
+        }}
+      />
+
+      <AddSubstepSheet task={substepFor} onClose={() => setSubstepFor(null)} />
+      <ScheduleDaySheet
+        title={pickingDayFor ? todayLineTitle(pickingDayFor) : null}
+        currentDay={pickingDayFor?.day ?? null}
+        onPick={pickDay}
+        onRemove={() => {
+          const line = pickingDayFor
+          setPickingDayFor(null)
+          if (line) dropLine(line)
+        }}
+        onClose={() => setPickingDayFor(null)}
+      />
 
       <FadeSheet
         visible={sheet !== null}
@@ -1172,21 +1277,9 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
           </View>
           {shown === 'menu' ? (
             <>
-              <SheetAction label="Edit" onPress={() => menuLine && openEditor(menuLine)} />
-              {menuLine?.taskId ? (
-                <SheetAction
-                  label="Open action"
-                  detail="Jump to this action in its circle."
-                  onPress={() => {
-                    const taskId = menuLine?.taskId
-                    if (!taskId) return
-                    closeSheet(() => nav.push('Task', { id: taskId }))
-                  }}
-                />
-              ) : null}
               {viewingToday && menuLine && canFocus(menuLine) && menuLine.checkedAt === null ? (
                 <SheetAction
-                  label={focus.running?.taskId === menuLine.taskId ? 'Stop the focus session' : 'Start a focus session'}
+                  label={focus.running?.taskId === menuLine.taskId ? 'Stop focus session' : 'Start focus session'}
                   detail={`One circle is one session of ${profile?.focus_minutes ?? 30} minutes. Change it in Account.`}
                   onPress={() => {
                     const line = menuLine
@@ -1195,6 +1288,46 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                       if (focus.running?.taskId === line.taskId) void focus.stopSession()
                       else void focus.startSession(line)
                     })
+                  }}
+                />
+              ) : null}
+              {menuLine?.taskId && menuLine.spaceId && !menuLine.routineId ? (
+                <SheetAction
+                  label="Add a sub-step"
+                  detail="Break it into something small you can start on."
+                  onPress={() => {
+                    const line = menuLine
+                    if (!line?.taskId || !line.spaceId) return
+                    const target = { id: line.taskId, spaceId: line.spaceId, title: todayLineTitle(line) }
+                    closeSheet(() => setSubstepFor(target))
+                  }}
+                />
+              ) : null}
+              {!menuLine?.taskId ? (
+                <SheetAction label="Edit" onPress={() => menuLine && openEditor(menuLine)} />
+              ) : null}
+              {menuLine && canRescheduleTodayLine(menuLine) ? (
+                <SheetAction
+                  label={`Move to ${relativeDayLabel(moveTarget).toLowerCase()}`}
+                  detail={moveTarget === today ? 'Brings it onto today.' : 'Takes it off today and puts it on tomorrow.'}
+                  onPress={() => menuLine && moveToDay(menuLine, moveTarget)}
+                />
+              ) : null}
+              {viewingFuture && menuLine?.virtual && menuLine.routineId && !routineAlreadyToday(menuLine) ? (
+                <SheetAction
+                  label="Move to today"
+                  detail="Brings it onto today."
+                  onPress={() => menuLine && moveLine(menuLine)}
+                />
+              ) : null}
+              {menuLine?.taskId && !menuLine.routineId && canRescheduleTodayLine(menuLine) ? (
+                <SheetAction
+                  label="Pick a day…"
+                  detail="Put it on another day of the week, or later."
+                  onPress={() => {
+                    const line = menuLine
+                    if (!line) return
+                    closeSheet(() => setPickingDayFor(line))
                   }}
                 />
               ) : null}
@@ -1217,39 +1350,18 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                   }}
                 />
               ) : null}
-              <SheetAction
-                label={menuLine?.routineActive ? `Repeat · ${repeatLabel(menuLine.repeatDays ?? EVERY_DAY)}` : 'Repeat'}
-                detail="Bring it back automatically on the days you pick."
-                onPress={() => {
-                  if (menuLine) openRepeat(menuLine)
-                }}
-              />
+              {menuLine && (!menuLine.taskId || menuLine.routineId) ? (
+                <SheetAction
+                  label={menuLine.routineActive ? `Repeat · ${repeatLabel(menuLine.repeatDays ?? EVERY_DAY)}` : 'Repeat'}
+                  detail="Bring it back automatically on the days you pick."
+                  onPress={() => openRepeat(menuLine)}
+                />
+              ) : null}
               {menuLine && canMakeTodayAction(menuLine) ? (
                 <SheetAction
                   label="Convert to action"
                   detail="Add it to a circle as an action. The line stays here."
                   onPress={() => menuLine && openMakeAction(menuLine)}
-                />
-              ) : null}
-              {viewingToday && menuLine && canRescheduleTodayLine(menuLine) ? (
-                <SheetAction
-                  label="Send to tomorrow"
-                  detail="Moves off today onto tomorrow."
-                  onPress={() => menuLine && planLine(menuLine, 'tomorrow')}
-                />
-              ) : null}
-              {viewingPast && menuLine && canRescheduleTodayLine(menuLine) ? (
-                <SheetAction
-                  label="Move to today"
-                  detail="Brings it onto today."
-                  onPress={() => menuLine && bringToToday(menuLine)}
-                />
-              ) : null}
-              {viewingFuture && menuLine && !(menuLine.virtual && routineAlreadyToday(menuLine)) ? (
-                <SheetAction
-                  label="Move to today"
-                  detail="Brings it onto today."
-                  onPress={() => menuLine && moveLine(menuLine)}
                 />
               ) : null}
               {menuLine?.routineId && menuLine.routineActive ? (
@@ -1260,14 +1372,15 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                 />
               ) : viewingFuture ? (
                 <SheetAction
-                  label="Drop"
+                  label={dropLabel}
                   destructive
                   detail="Removes it from that day."
                   onPress={() => menuLine && removeFromDay(menuLine)}
                 />
               ) : (
                 <SheetAction
-                  label="Drop"
+                  label={dropLabel}
+                  destructive
                   detail={
                     menuLine?.taskId
                       ? viewingToday
@@ -1277,7 +1390,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
                         ? 'Takes it off today.'
                         : 'Takes it off that day.'
                   }
-                  onPress={() => menuLine && planLine(menuLine, 'not-today')}
+                  onPress={() => menuLine && dropLine(menuLine)}
                 />
               )}
               {menuLine?.routineActive ? (

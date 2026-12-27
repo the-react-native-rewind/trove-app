@@ -11,6 +11,10 @@ function mmkv(): MMKV {
 }
 
 export const storage = {
+  /** For settings needed before the first render. */
+  getItemSync(key: string): string | null {
+    return mmkv().getString(key) ?? null
+  },
   async getItem(key: string): Promise<string | null> {
     return mmkv().getString(key) ?? null
   },

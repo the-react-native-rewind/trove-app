@@ -41,3 +41,19 @@ export function httpLinkUrl(url: string): string | null {
     return null;
   }
 }
+
+const PREVIEW_CACHE_LIMIT = 500;
+const previews = new Map<string, string>();
+
+/**
+ * `plainTextFromMarkdown`, remembered by source. A list row binds on the UI
+ * thread every time it scrolls into view, so it reads the result from here.
+ */
+export function cachedPlainText(source: string): string {
+  const hit = previews.get(source);
+  if (hit !== undefined) return hit;
+  const text = plainTextFromMarkdown(source);
+  if (previews.size >= PREVIEW_CACHE_LIMIT) previews.delete(previews.keys().next().value as string);
+  previews.set(source, text);
+  return text;
+}

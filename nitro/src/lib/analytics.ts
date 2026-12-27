@@ -34,7 +34,6 @@ export type AnalyticsEvent =
   | 'focus_session_abandoned'
   | 'break_suggestion_shown'
   | 'break_suggestion_acted'
-  | 'guardrail_shown'
   | 'evening_completed'
   | 'day_closed'
   | 'line_ticked';

@@ -8,6 +8,7 @@ import {
   countsFromSteps,
   hasSubstepDetail,
   patchSubstepList,
+  plannerSubsteps,
   positionAfterMove,
   positionAtEnd,
   getNextSubstepTitle,
@@ -159,4 +160,45 @@ test('optimistic helpers', () => {
   ]);
   assert.equal(patchSubstepList<{ id: string; done: boolean }>(undefined, 'a', { done: true }), undefined);
   assert.deepEqual(countsFromSteps(patched ?? []), { substep_count: 2, substep_done_count: 2 });
+});
+
+test('planner shows up to five steps, open first, today’s ticks sunk below', () => {
+  const at = (position: number, done: boolean, done_at: string | null = null) => ({
+    id: `s${position}`,
+    position,
+    created_at: '2026-12-01T10:00:00Z',
+    done,
+    done_at,
+  });
+  const today = '2026-12-20';
+  const steps = [
+    at(5, false),
+    at(1, true, '2026-12-10T12:00:00'),
+    at(2, true, '2026-12-20T09:00:00'),
+    at(3, true, null),
+    at(4, false),
+    at(6, false),
+    at(7, false),
+  ];
+  const view = plannerSubsteps(steps, today);
+  assert.deepEqual(
+    view.shown.map((step) => step.id),
+    ['s4', 's5', 's6', 's7', 's2'],
+  );
+  assert.equal(view.hiddenOpen, 0);
+  assert.equal(view.done, 3);
+  assert.equal(view.total, 7);
+  assert.equal(view.allDone, false);
+
+  const long = plannerSubsteps([1, 2, 3, 4, 5, 6].map((n) => at(n, false)).concat(at(7, true, null)), today);
+  assert.deepEqual(
+    long.shown.map((step) => step.id),
+    ['s1', 's2', 's3', 's4', 's5'],
+  );
+  assert.equal(long.hiddenOpen, 1);
+
+  const finished = plannerSubsteps([at(1, true, '2026-12-01T09:00:00')], today);
+  assert.deepEqual(finished.shown, []);
+  assert.equal(finished.allDone, true);
+  assert.equal(plannerSubsteps([], today).allDone, false);
 });

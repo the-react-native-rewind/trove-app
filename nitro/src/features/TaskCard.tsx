@@ -3,10 +3,16 @@
 // Changed for NitroUI:
 // - Long-press delays are the kit's fixed 0.45 s, not 400 / 180 / 300 ms.
 // - The two reorder carets share one bordered box with a divider between
-//   them, because a border cannot be drawn on some sides only.
+//   them, because a border cannot be drawn on some sides only. They sit
+//   beside Done, not the title, so the title always has the card's width.
+// - Two rows under the text: what you act on (the day chip, who, reorder,
+//   Done) and then the facts (project, due date, steps, repeats, age).
 // - Holds on the controls inside the card are claimed here (see `claimHold`).
 // - Accessibility labels are dropped: NitroUI 0.2.1 has none.
 // - Sub-step progress ("2/5 steps") shows on the card when the action has any.
+// - An open action shows how long it has gone without progress. Once it is
+//   stuck (lib/stale.ts) the card warms day by day and asks for a next step,
+//   or, when it already has open steps, to be put on a day.
 
 import { View } from 'nitro-ui-renderer'
 
@@ -17,8 +23,9 @@ import { fullBleedMediaCorners, TaskMediaStrip } from '@/features/TaskMediaStrip
 import { dueBand, isDuePressing } from '@/lib/board'
 import { formatDueDate, isOverdue } from '@/lib/format'
 import { visibleHandoffNote } from '@/lib/handoff'
-import { plainTextFromMarkdown } from '@/lib/markdown'
+import { cachedPlainText } from '@/lib/markdown'
 import { describeRepeat, repeatRuleFromTask } from '@/lib/recurrence'
+import { daysOpen, isStuck, mixStops, openForLabel, stuckWarmth } from '@/lib/stale'
 import type { TaskWithRefs } from '@/lib/types'
 import { useSelection } from '@/providers/SelectionProvider'
 import { radii, spacing } from '@/theme/tokens'
@@ -59,6 +66,13 @@ type TaskCardProps = {
   onMoveUp?: () => void
   /** Nudge the action one place down its list. Omitted when it is already bottom. */
   onMoveDown?: () => void
+  /** Shown once the action is stuck: opens the sheet that adds its next step. */
+  onAddNextStep?: () => void
+  /**
+   * Shown in place of "Add a next step" once a stuck action already has open
+   * steps and is on no day: it needs a when, not another what.
+   */
+  onPlanStuck?: () => void
 }
 
 // A hold, like a tap, reaches every pressable under the finger: NitroUI's
@@ -82,6 +96,8 @@ function unlessClaimed(run: () => void) {
 
 const PROGRESS_TAG_HEIGHT = 9
 const CARET_RADIUS = 8
+const CARET_WIDTH = 30
+const CARET_HEIGHT = 26
 
 export function TaskCard({
   task,
@@ -98,6 +114,8 @@ export function TaskCard({
   onScheduleToday,
   onMoveUp,
   onMoveDown,
+  onAddNextStep,
+  onPlanStuck,
 }: TaskCardProps) {
   const colors = useColors()
   const selection = useSelection()
@@ -112,7 +130,7 @@ export function TaskCard({
   const showTag = Boolean(showSpaceTag && task.space)
   const showProgress = showProgressTag && inProgress
   const repeats = describeRepeat(repeatRuleFromTask(task))
-  const notes = plainTextFromMarkdown(task.description ?? '')
+  const notes = cachedPlainText(task.description ?? '')
   const handoffNote = visibleHandoffNote(task)
   const handoffName = task.latest_handoff?.from_name ?? 'Former member'
   const selecting = selection.active
@@ -120,6 +138,18 @@ export function TaskCard({
   const showDone = Boolean(onComplete) && !done && !selecting
   const showCarets = Boolean(onMoveUp || onMoveDown)
   const showTodayChip = Boolean(onToggleToday) && !done
+  const openFor = openForLabel(daysOpen(task))
+  const stuck = isStuck(task)
+  const warmth = stuckWarmth(task)
+  const ageInk = stuck ? mixStops([colors.inkFaint, colors.dueSoonInk, colors.priorityHigh], warmth) : colors.inkFaint
+  const hasOpenSteps = (task.substep_count ?? 0) > (task.substep_done_count ?? 0)
+  const showPlanDay = stuck && hasOpenSteps && !onToday && Boolean(onPlanStuck) && !selecting
+  const showNextStep = stuck && !hasOpenSteps && Boolean(onAddNextStep) && !selecting
+  const stuckPrompt = showPlanDay
+    ? { onPress: onPlanStuck, icon: 'calendar-outline' as const, label: 'Put it on a day' }
+    : showNextStep
+      ? { onPress: onAddNextStep, icon: 'footsteps-outline' as const, label: 'Add a next step' }
+      : null
 
   function handlePress() {
     if (selecting) {
@@ -149,24 +179,29 @@ export function TaskCard({
       ? colors.overdueSurface
       : comingUp
         ? colors.dueSoonSurface
-        : colors.surface
+        : warmth > 0
+          ? mixStops([colors.surface, colors.stuckWarmSurface, colors.stuckHotSurface], warmth)
+          : colors.surface
   const border = selected
     ? colors.brand
     : overdue
       ? colors.overdueBorder
       : comingUp
         ? colors.dueSoonBorder
-        : colors.hairline
+        : warmth > 0
+          ? mixStops([colors.hairline, colors.stuckWarmBorder, colors.stuckHotBorder], warmth)
+          : colors.hairline
 
-  const hasMeta =
+  // The age moves into the next-step strip once that shows.
+  const showAgeFact = Boolean(openFor) && stuckPrompt === null
+  const hasActionRow = showTodayChip || task.assignees.length > 0 || showCarets || showDone
+  const hasFacts =
+    showAgeFact ||
     Boolean(due) ||
-    task.assignees.length > 0 ||
     Boolean(repeats) ||
     (task.substep_count ?? 0) > 0 ||
     showProgress ||
-    Boolean(task.project) ||
-    showTodayChip ||
-    showDone
+    Boolean(task.project)
 
   return (
     <CompletePulse
@@ -212,32 +247,6 @@ export function TaskCard({
           >
             {task.title}
           </Text>
-          {showCarets ? (
-            <View
-              layout={{ alignSelf: 'center', width: 34, borderWidth: 1 }}
-              style={{ borderColor: colors.hairline, cornerRadius: CARET_RADIUS }}
-            >
-              <Pressable
-                onPress={onMoveUp}
-                onLongPress={claimHold}
-                disabled={!onMoveUp}
-                layout={{ height: 21, alignItems: 'center', justifyContent: 'center' }}
-                style={{ opacity: onMoveUp ? 1 : 0.4 }}
-              >
-                <Icon name="chevron-up" size={15} color={onMoveUp ? colors.inkSoft : colors.inkFaint} />
-              </Pressable>
-              <Divider />
-              <Pressable
-                onPress={onMoveDown}
-                onLongPress={claimHold}
-                disabled={!onMoveDown}
-                layout={{ height: 21, alignItems: 'center', justifyContent: 'center' }}
-                style={{ opacity: onMoveDown ? 1 : 0.4 }}
-              >
-                <Icon name="chevron-down" size={15} color={onMoveDown ? colors.inkSoft : colors.inkFaint} />
-              </Pressable>
-            </View>
-          ) : null}
         </View>
 
         {showTag && task.space ? (
@@ -267,12 +276,9 @@ export function TaskCard({
           />
         ) : null}
 
-        {hasMeta ? (
+        {hasActionRow ? (
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs }}>
-            {/* Chips wrap onto a second line rather than push the Done button off the card. */}
-            <View
-              layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}
-            >
+            <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
               {showTodayChip ? (
                 <Pressable
                   onPress={onToggleToday}
@@ -295,43 +301,33 @@ export function TaskCard({
               {task.assignees.length > 0 ? (
                 <AvatarStack people={task.assignees} size={26} ringColor={surface} />
               ) : null}
-              {task.project ? (
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 4,
-                    flexShrink: 1,
-                    paddingHorizontal: spacing.sm,
-                    paddingVertical: 2,
-                  }}
-                  style={{ cornerRadius: radii.pill, background: colors.surfaceAlt }}
-                >
-                  <Icon name="folder-outline" size={12} color={colors.inkSoft} />
-                  <Text variant="meta" color={colors.inkSoft} numberOfLines={1} layout={{ flexShrink: 1 }}>
-                    {task.project.name}
-                  </Text>
-                </View>
-              ) : null}
-              {showProgress ? <InProgressTag reserveHeight={PROGRESS_TAG_HEIGHT} /> : null}
-              <SubstepProgress task={task} />
-              {repeats ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Icon name="repeat" size={13} color={colors.inkFaint} />
-                  <Text variant="meta" color={colors.inkFaint}>
-                    Repeats
-                  </Text>
-                </View>
-              ) : null}
-              {due ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Icon name={comingUp ? 'alarm-outline' : 'calendar-outline'} size={13} color={dueInk} />
-                  <Text variant="meta" color={dueInk}>
-                    {due}
-                  </Text>
-                </View>
-              ) : null}
             </View>
+            {showCarets ? (
+              <View
+                layout={{ flexDirection: 'row', borderWidth: 1 }}
+                style={{ borderColor: colors.hairline, cornerRadius: CARET_RADIUS }}
+              >
+                <Pressable
+                  onPress={onMoveUp}
+                  onLongPress={claimHold}
+                  disabled={!onMoveUp}
+                  layout={{ width: CARET_WIDTH, height: CARET_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ opacity: onMoveUp ? 1 : 0.4 }}
+                >
+                  <Icon name="chevron-up" size={15} color={onMoveUp ? colors.inkSoft : colors.inkFaint} />
+                </Pressable>
+                <Divider vertical />
+                <Pressable
+                  onPress={onMoveDown}
+                  onLongPress={claimHold}
+                  disabled={!onMoveDown}
+                  layout={{ width: CARET_WIDTH, height: CARET_HEIGHT, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ opacity: onMoveDown ? 1 : 0.4 }}
+                >
+                  <Icon name="chevron-down" size={15} color={onMoveDown ? colors.inkSoft : colors.inkFaint} />
+                </Pressable>
+              </View>
+            ) : null}
             {showDone ? (
               <Pressable
                 onPress={onComplete}
@@ -352,6 +348,72 @@ export function TaskCard({
               </Pressable>
             ) : null}
           </View>
+        ) : null}
+
+        {hasFacts ? (
+          <View layout={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.md, rowGap: 4 }}>
+            {showProgress ? <InProgressTag reserveHeight={PROGRESS_TAG_HEIGHT} /> : null}
+            {task.project ? (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+                <Icon name="folder-outline" size={13} color={colors.inkFaint} />
+                <Text variant="meta" color={colors.inkFaint} numberOfLines={1} layout={{ flexShrink: 1 }}>
+                  {task.project.name}
+                </Text>
+              </View>
+            ) : null}
+            {due ? (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Icon name={comingUp ? 'alarm-outline' : 'calendar-outline'} size={13} color={dueInk} />
+                <Text variant="meta" color={dueInk}>
+                  {due}
+                </Text>
+              </View>
+            ) : null}
+            <SubstepProgress task={task} />
+            {repeats ? (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Icon name="repeat" size={13} color={colors.inkFaint} />
+                <Text variant="meta" color={colors.inkFaint}>
+                  Repeats
+                </Text>
+              </View>
+            ) : null}
+            {showAgeFact ? (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Icon name="hourglass-outline" size={13} color={ageInk} />
+                <Text variant="meta" color={ageInk}>
+                  {openFor}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {stuckPrompt ? (
+          <Pressable
+            onPress={stuckPrompt.onPress}
+            onLongPress={claimHold}
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.sm,
+              marginTop: spacing.xs,
+            }}
+            style={{ background: colors.surface, cornerRadius: radii.button }}
+          >
+            <Icon name={stuckPrompt.icon} size={16} color={ageInk} />
+            <Text variant="bodyMedium" color={colors.ink} layout={{ flex: 1 }}>
+              {stuckPrompt.label}
+            </Text>
+            {openFor ? (
+              <Text variant="meta" color={ageInk}>
+                {openFor}
+              </Text>
+            ) : null}
+            <Icon name="chevron-forward" size={16} color={colors.inkFaint} />
+          </Pressable>
         ) : null}
       </Pressable>
     </CompletePulse>

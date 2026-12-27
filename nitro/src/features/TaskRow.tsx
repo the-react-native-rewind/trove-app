@@ -8,7 +8,8 @@
 // The same moves are now on the hold: holding a row you can change opens a
 // small sheet with the buttons the swipe revealed, calling the same `onMove`.
 // Holding used to start selection straight away; selection is now the sheet's
-// last button, "Select". While selection is active a hold still toggles the
+// last button, "Select". Where the list can be reordered it also has Move up
+// and Move down, the same as the arrows on the card. While selection is active a hold still toggles the
 // row, as before.
 //
 // `canSelect` is new. Screens with no SelectionProvider (the completed lists,
@@ -18,6 +19,7 @@ import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
 import type { Attachment } from '@/data/attachments'
+import { NextStepSheet } from '@/features/NextStepSheet'
 import { TaskCard } from '@/features/TaskCard'
 import { hapticLight } from '@/lib/haptics'
 import type { TaskStatus, TaskWithRefs } from '@/lib/types'
@@ -53,6 +55,7 @@ export function TaskRow({
   todayLabel,
   onToggleToday,
   onScheduleToday,
+  onPlanStuck,
   onMoveUp,
   onMoveDown,
   canSelect = true,
@@ -69,6 +72,8 @@ export function TaskRow({
   todayLabel?: string
   onToggleToday?: () => void
   onScheduleToday?: () => void
+  /** Opens the day picker with why a stuck action needs a day. */
+  onPlanStuck?: () => void
   onMoveUp?: () => void
   onMoveDown?: () => void
   /** Offer Select in the hold sheet. Pass false where no SelectionProvider is mounted. */
@@ -82,6 +87,14 @@ export function TaskRow({
   const [menuFor, setMenuFor] = useState<string | null>(null)
   if (menuFor !== null && menuFor !== task.id) setMenuFor(null)
   const menuOpen = menuFor === task.id && canWrite && !selection.active
+  // Binding a row runs on the UI thread, so the sheets are built on first open
+  // and kept after, so they can slide away when closed.
+  const [menuMountedFor, setMenuMountedFor] = useState<string | null>(null)
+  if (menuOpen && menuMountedFor !== task.id) setMenuMountedFor(task.id)
+  const [nextStepFor, setNextStepFor] = useState<string | null>(null)
+  if (nextStepFor !== null && nextStepFor !== task.id) setNextStepFor(null)
+  const [nextStepMountedFor, setNextStepMountedFor] = useState<string | null>(null)
+  if (nextStepFor === task.id && nextStepMountedFor !== task.id) setNextStepMountedFor(task.id)
 
   function closeMenu() {
     setMenuFor(null)
@@ -111,43 +124,83 @@ export function TaskRow({
         todayLabel={todayLabel}
         onToggleToday={onToggleToday}
         onScheduleToday={onScheduleToday}
+        onPlanStuck={canWrite ? onPlanStuck : undefined}
         onMoveUp={onMoveUp}
         onMoveDown={onMoveDown}
+        onAddNextStep={
+          canWrite
+            ? () => {
+                hapticLight()
+                setNextStepFor(task.id)
+              }
+            : undefined
+        }
       />
-      <FadeSheet visible={menuOpen} onClose={closeMenu}>
-        <SheetBottom
-          layout={{ padding: spacing.lg, gap: spacing.md }}
-          style={{ background: colors.surface, cornerRadius: radii.lg, maskedCorners: ['topLeft', 'topRight'] }}
-        >
-          <Text variant="sectionHeading" numberOfLines={2}>
-            {task.title}
-          </Text>
-          {actions.map((action) => (
-            <Button
-              key={action.status + action.label}
-              label={action.label}
-              variant={action.done ? 'primary' : 'secondary'}
-              size="md"
-              haptic="none"
-              onPress={() => {
-                closeMenu()
-                onMove(action.status)
-              }}
-            />
-          ))}
-          {canSelect ? (
-            <Button
-              label="Select"
-              variant="ghost"
-              size="md"
-              onPress={() => {
-                closeMenu()
-                selection.enter(task.id)
-              }}
-            />
+      {canWrite && nextStepMountedFor === task.id ? (
+        <NextStepSheet task={task} visible={nextStepFor === task.id} onClose={() => setNextStepFor(null)} />
+      ) : null}
+      {menuMountedFor === task.id ? (
+        <FadeSheet visible={menuOpen} onClose={closeMenu}>
+          <SheetBottom
+            layout={{ padding: spacing.lg, gap: spacing.md }}
+            style={{ background: colors.surface, cornerRadius: radii.lg, maskedCorners: ['topLeft', 'topRight'] }}
+          >
+            <Text variant="sectionHeading" numberOfLines={2}>
+              {task.title}
+            </Text>
+            {actions.map((action) => (
+              <Button
+                key={action.status + action.label}
+                label={action.label}
+                variant={action.done ? 'primary' : 'secondary'}
+                size="md"
+                haptic="none"
+                onPress={() => {
+                  closeMenu()
+                  onMove(action.status)
+                }}
+              />
+            ))}
+            {onMoveUp || onMoveDown ? (
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button
+                  label="Move up"
+                  variant="secondary"
+                  size="md"
+                  disabled={!onMoveUp}
+                  layout={{ flex: 1 }}
+                  onPress={() => {
+                    closeMenu()
+                    onMoveUp?.()
+                  }}
+                />
+                <Button
+                  label="Move down"
+                  variant="secondary"
+                  size="md"
+                  disabled={!onMoveDown}
+                  layout={{ flex: 1 }}
+                  onPress={() => {
+                    closeMenu()
+                    onMoveDown?.()
+                  }}
+                />
+              </View>
+            ) : null}
+            {canSelect ? (
+              <Button
+                label="Select"
+                variant="ghost"
+                size="md"
+                onPress={() => {
+                  closeMenu()
+                  selection.enter(task.id)
+                }}
+              />
           ) : null}
         </SheetBottom>
       </FadeSheet>
+      ) : null}
     </View>
   )
 }

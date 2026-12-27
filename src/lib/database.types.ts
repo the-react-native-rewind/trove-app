@@ -402,6 +402,7 @@ export type Database = {
           next_occurrence_at: string | null
           position: number
           priority: string | null
+          progress_at: string | null
           rank: string
           recurrence_series_id: string | null
           recurrence_source_id: string | null
@@ -426,6 +427,7 @@ export type Database = {
           next_occurrence_at?: string | null
           position?: number
           priority?: string | null
+          progress_at?: string | null
           rank?: string
           recurrence_series_id?: string | null
           recurrence_source_id?: string | null
@@ -450,6 +452,7 @@ export type Database = {
           next_occurrence_at?: string | null
           position?: number
           priority?: string | null
+          progress_at?: string | null
           rank?: string
           recurrence_series_id?: string | null
           recurrence_source_id?: string | null

@@ -7,7 +7,6 @@ import type { PlannerSection, TodayLine } from './today';
  *   Morning routine   (always at the top; folds to "Morning · 4 of 6" once real work starts)
  *     … routine lines …
  *   The day           (every other line, ticked first, then drag order)
- *     soft guardrail   (only when the day is over-full)
  *   Evening routine   (always at the bottom; folded until the evening)
  *
  * Any linked action on the day can be focused directly. There is no picking
@@ -31,14 +30,11 @@ export type PlannerRow =
       folded: boolean;
     }
   | { kind: 'ghost'; key: 'ghost:morning'; zone: 'morning' }
-  | { kind: 'guardrail'; key: 'guardrail'; zone: 'day'; text: string }
   | { kind: 'line'; key: string; zone: PlannerZone; line: TodayLine };
 
 export type PlannerRowsInput = {
   lines: readonly TodayLine[];
   folded: { morning: boolean; evening: boolean };
-  /** Text for the guardrail row, or null when the day is not over-full. */
-  guardrail?: string | null;
   /** Show "Add something to your morning" when there are no morning routines. */
   morningGhost?: boolean;
 };
@@ -120,7 +116,6 @@ export function buildPlannerRows(input: PlannerRowsInput): PlannerRow[] {
   }
 
   for (const line of dayOrder(day)) rows.push({ kind: 'line', key: line.id, zone: 'day', line });
-  if (input.guardrail) rows.push({ kind: 'guardrail', key: 'guardrail', zone: 'day', text: input.guardrail });
 
   const count = sectionCount(input.lines, 'evening');
   rows.push({
@@ -255,54 +250,6 @@ export function suggestSection(tickTimesIso: readonly string[], timeZone: string
 /** Repeat sheet default: Morning before 15:00, Evening after. */
 export function defaultRepeatSection(now: Date): PlannerSection {
   return now.getHours() >= EVENING_FROM_HOUR ? 'evening' : 'morning';
-}
-
-// ---------------------------------------------------------------------------
-// Soft guardrail
-
-export type FinishStats = {
-  sampleDays: number;
-  p25: number | null;
-  median: number | null;
-  p75: number | null;
-};
-
-export const GUARDRAIL_MIN_SAMPLE_DAYS = 7;
-export const GUARDRAIL_DEFAULT_THRESHOLD = 5;
-
-export type Guardrail = {
-  show: boolean;
-  text: string;
-  threshold: number;
-  personalised: boolean;
-};
-
-/**
- * A quiet line when more is planned than the person usually finishes.
- * With at least seven comparable days, the threshold is their 75th percentile
- * of ticked lines; otherwise 5. It never blocks adding.
- */
-export function guardrail(planned: number, stats: FinishStats | null | undefined): Guardrail {
-  const personal =
-    stats && stats.sampleDays >= GUARDRAIL_MIN_SAMPLE_DAYS && stats.p75 !== null && stats.median !== null;
-  if (!personal) {
-    return {
-      show: planned > GUARDRAIL_DEFAULT_THRESHOLD,
-      text: `${planned} planned — a focused day is usually 3 to 5`,
-      threshold: GUARDRAIL_DEFAULT_THRESHOLD,
-      personalised: false,
-    };
-  }
-  const threshold = Math.max(1, Math.ceil(stats.p75 as number));
-  const low = Math.round(stats.p25 ?? (stats.median as number));
-  const high = Math.round(stats.p75 as number);
-  const usual = low === high ? `${Math.round(stats.median as number)}` : `${low}–${high}`;
-  return {
-    show: planned > threshold,
-    text: `${planned} planned — you usually finish about ${usual}`,
-    threshold,
-    personalised: true,
-  };
 }
 
 // ---------------------------------------------------------------------------

@@ -3,8 +3,11 @@
 // Changed:
 // - The Expo screen drew its own bottom sheet (FadeSheet with a grabber). This
 //   route is presented as a native sheet, so it is built on the kit's `Sheet`:
-//   a title row holding the step dots and a close button, and Back / Next at
-//   the bottom of the sheet, above the keyboard.
+//   a header with a back arrow, the step dots in the middle and a close
+//   button, and Next at the bottom of the sheet. Next stays there when the
+//   keyboard opens, so it is hidden while typing; return closes the keyboard.
+// - The first step leads with how to write an action, and the field sits
+//   under it, two lines tall, without opening the keyboard on its own.
 // - Each step's question is its only heading. The pickers' own labels
 //   ("Importance", "Circle", "Assignees") repeated it and are hidden here.
 // - The capture field has a fixed height and the keyboard's default text
@@ -22,13 +25,14 @@ import { useAcceptInboxItem } from '@/data/inbox'
 import { useSpaces } from '@/data/spaces'
 import { useCreateTask, useTasks } from '@/data/tasks'
 import { AssigneePicker, SpacePicker } from '@/features/form'
+import { noteOutcomeGuideUse, OutcomeGuide } from '@/features/OutcomeGuide'
 import { PrioritySlider } from '@/features/PrioritySlider'
 import { useDictation } from '@/hooks/useDictation'
 import { fallbackTitle, inferDueDate } from '@/lib/capture'
 import { enrichCapture } from '@/lib/enrich'
 import { formatDueDate } from '@/lib/format'
 import { hapticLight, hapticMedium } from '@/lib/haptics'
-import { DEFAULT_IMPORTANCE, ranksForPlacement } from '@/lib/importance'
+import { DEFAULT_IMPORTANCE, peersForPlacement, ranksForPlacement } from '@/lib/importance'
 import { rankForImportance } from '@/lib/rank'
 import { supabase } from '@/lib/supabase'
 import { localToday, parseDay } from '@/lib/today'
@@ -40,7 +44,7 @@ import { radii, spacing, type Palette } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
 import { Button } from '@/ui/Button'
 import { Icon } from '@/ui/Icon'
-import { Input } from '@/ui/Input'
+import { Input, type InputHandle } from '@/ui/Input'
 import { Pressable } from '@/ui/Pressable'
 import { RemoteImage } from '@/ui/RemoteImage'
 import { Sheet } from '@/ui/Sheet'
@@ -52,7 +56,8 @@ type ViewProps = ComponentProps<typeof View>
 /**
  * New action: a guided multi-step sheet. One thing per step so adding an
  * action feels like being walked through it, not filling in a wall of fields.
- *   1. What needs doing (text + mic; title, description and due date inferred)
+ *   1. What will be done (text + mic; title, description and due date
+ *      inferred), with a short guide to writing it as an outcome
  *   2. Importance (where it sits among the circle's actions)
  *   3. Circle
  *   4. Who it's for
@@ -116,6 +121,11 @@ export function TaskNew() {
     () => ranksForPlacement(circleTasks.data ?? [], placementProjectId),
     [circleTasks.data, placementProjectId],
   )
+  const peers = useMemo(
+    () => peersForPlacement(circleTasks.data ?? [], placementProjectId),
+    [circleTasks.data, placementProjectId],
+  )
+  const whatInput = useRef<InputHandle | null>(null)
 
   const isLast = stepIndex === STEP_MEDIA
 
@@ -163,7 +173,7 @@ export function TaskNew() {
   function goTo(target: number) {
     if (target > STEP_WHAT && !text.trim()) {
       setStepIndex(STEP_WHAT)
-      setError('Write what needs doing first.')
+      setError('Write what will be done first.')
       return
     }
     setError(null)
@@ -176,7 +186,7 @@ export function TaskNew() {
     const rawText = text.trim()
     if (!rawText) {
       setStepIndex(STEP_WHAT)
-      setError('Write what needs doing, in your own words.')
+      setError('Write what will be done, in your own words.')
       return
     }
     if (!spaceId) {
@@ -208,6 +218,7 @@ export function TaskNew() {
         // Until then the database still appends it, which matches the default.
         rank: circleTasks.isSuccess ? rankForImportance(peerRanks, importance) : undefined,
       })
+      void noteOutcomeGuideUse()
       for (const m of media) {
         try {
           await uploadTaskMedia({
@@ -275,36 +286,34 @@ export function TaskNew() {
 
   return (
     <Sheet
-      title="New action"
       onClose={close}
+      headerLeft={
+        stepIndex > STEP_WHAT ? (
+          <Pressable
+            onPress={() => goTo(stepIndex - 1)}
+            layout={{ width: 36, height: 36, alignItems: 'flex-start', justifyContent: 'center' }}
+          >
+            {/* The chevron's stroke sits further inside its glyph than the close cross does. */}
+            <Icon name="chevron-back" size={26} color={colors.inkSoft} layout={{ marginLeft: 3 }} />
+          </Pressable>
+        ) : null
+      }
       headerCenter={<Stepper index={stepIndex} onJump={goTo} />}
+      scrollToEndOnKeyboard
       footer={
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          {stepIndex > STEP_WHAT ? (
-            <Button
-              label="Back"
-              variant="secondary"
-              size="md"
-              fullWidth={false}
-              onPress={() => goTo(stepIndex - 1)}
-              layout={{ flex: 1 }}
-            />
-          ) : null}
-          <Button
-            label={isLast ? (saving ? 'Polishing…' : 'Add action') : 'Next'}
-            size="md"
-            onPress={() => (isLast ? void onCreate() : goTo(stepIndex + 1))}
-            loading={isLast && saving}
-            fullWidth={false}
-            haptic={isLast ? 'none' : 'light'}
-            layout={{ flex: 2 }}
-          />
-        </View>
+        <Button
+          label={isLast ? (saving ? 'Polishing…' : 'Add action') : 'Next'}
+          size="md"
+          onPress={() => (isLast ? void onCreate() : goTo(stepIndex + 1))}
+          loading={isLast && saving}
+          haptic={isLast ? 'none' : 'light'}
+        />
       }
     >
       <View layout={{ gap: spacing.md }}>
         {stepIndex === STEP_WHAT ? (
           <View layout={step}>
+            <OutcomeGuide />
             <View
               layout={{
                 alignSelf: 'stretch',
@@ -316,12 +325,14 @@ export function TaskNew() {
               style={{ background: colors.paper, borderColor: colors.hairline, cornerRadius: radii.card }}
             >
               <Input
+                ref={whatInput}
                 value={text}
                 onChangeText={setText}
-                placeholder="What needs doing?"
+                onSubmitEditing={() => goTo(STEP_WHAT + 1)}
+                placeholder="What will be done?"
                 multiline
-                autoFocus
-                layout={{ alignSelf: 'stretch', height: 96 }}
+                returnKeyType="done"
+                layout={{ alignSelf: 'stretch', height: 52 }}
               />
               <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
                 {dictation.listening ? (
@@ -399,7 +410,7 @@ export function TaskNew() {
             <Text variant="meta" color={colors.inkFaint}>
               Sets where it sits among the circle’s actions. You can nudge it later.
             </Text>
-            <PrioritySlider value={importance} onChange={setImportance} peerRanks={peerRanks} showLabel={false} />
+            <PrioritySlider value={importance} onChange={setImportance} peers={peers} showLabel={false} title={text} />
           </View>
         ) : null}
 

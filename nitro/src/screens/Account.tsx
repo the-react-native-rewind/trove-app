@@ -8,19 +8,22 @@
 import { View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 
+import { useDayEndsHour } from '@/data/dayEnd'
 import { billingAvailable, openManageSubscriptions, PRO_TRIAL_DAYS, usePro } from '@/data/pro'
 import { pickAvatarImage, useProfile, useUpdateProfile, useUploadAvatar } from '@/data/profile'
 import { EveningStartStepper, Stepper } from '@/features/planner/Stepper'
-import { usePlannerCalendar } from '@/hooks/usePlannerCalendar'
+import { useGoogleCalendar } from '@/hooks/useGoogleCalendar'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import { cleanFocusMinutes, FOCUS_MINUTES_MAX, FOCUS_MINUTES_MIN, FOCUS_MINUTES_STEP } from '@/lib/focus'
 import { supabase } from '@/lib/supabase'
+import { DAY_ENDS_MAX, dayEndsLabel } from '@/lib/today'
 import { useNav } from '@/nav/navigation'
 import { useAuth } from '@/providers/AuthProvider'
 import { radii, spacing } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
+import { Icon } from '@/ui/Icon'
 import { Pressable } from '@/ui/Pressable'
 import { Sheet } from '@/ui/Sheet'
 import { Spinner } from '@/ui/Spinner'
@@ -34,10 +37,11 @@ export function Account() {
   const { session, signOut, userId } = useAuth()
   const { data: profile } = useProfile()
   const focusMinutes = cleanFocusMinutes(profile?.focus_minutes)
+  const [dayEndsHour, setDayEndsHour] = useDayEndsHour()
   const updateProfile = useUpdateProfile()
   const uploadAvatar = useUploadAvatar()
   const { isPro } = usePro()
-  const calendar = usePlannerCalendar(userId, '', [])
+  const googleCalendar = useGoogleCalendar()
 
   const profileName = profile?.display_name ?? ''
   const [name, setName] = useState(profileName)
@@ -192,6 +196,21 @@ export function Account() {
         </View>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <View layout={{ flex: 1, gap: 2 }}>
+            <Text variant="bodyMedium">Day ends at</Text>
+            <Text variant="meta" color={colors.inkFaint}>
+              Working past midnight? Until this time, Planner still shows the day before.
+            </Text>
+          </View>
+          <Stepper
+            label={dayEndsLabel(dayEndsHour)}
+            canLess={dayEndsHour > 0}
+            canMore={dayEndsHour < DAY_ENDS_MAX}
+            onLess={() => setDayEndsHour(dayEndsHour - 1)}
+            onMore={() => setDayEndsHour(dayEndsHour + 1)}
+          />
+        </View>
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View layout={{ flex: 1, gap: 2 }}>
             <Text variant="bodyMedium">Focus session length</Text>
             <Text variant="meta" color={colors.inkFaint}>
               One circle is one finished session. A session already running keeps its length.
@@ -205,25 +224,20 @@ export function Account() {
             onMore={() => updateProfile.mutate({ focus_minutes: focusMinutes + FOCUS_MINUTES_STEP })}
           />
         </View>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <Pressable
+          onPress={() => nav.push('Calendars')}
+          layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
+        >
           <View layout={{ flex: 1, gap: 2 }}>
-            <Text variant="bodyMedium">Show calendar meetings</Text>
+            <Text variant="bodyMedium">Calendars</Text>
             <Text variant="meta" color={colors.inkFaint}>
-              {calendar.access === 'unavailable'
-                ? 'Meetings from this iPhone’s calendars appear in Planner. Available in the iPhone app.'
-                : calendar.access === 'denied'
-                  ? 'Calendar access is off. Turn it on in iOS Settings to show meetings in Planner.'
-                  : 'Meetings from calendars on this iPhone sit in Planner as quiet time markers.'}
+              {googleCalendar.accounts.length > 0
+                ? `Google Calendar · ${googleCalendar.accounts.map((account) => account.email).join(', ')}`
+                : 'Show meetings from Google Calendar in Planner.'}
             </Text>
           </View>
-          <Switch
-            value={calendar.enabled && calendar.access === 'authorized'}
-            disabled={calendar.access === 'unavailable'}
-            onValueChange={(next) => {
-              void calendar.setCalendarEnabled(next)
-            }}
-          />
-        </View>
+          <Icon name="chevron-forward" size={18} color={colors.inkFaint} />
+        </Pressable>
       </View>
 
       <View layout={{ marginTop: spacing.xl, gap: spacing.md }}>

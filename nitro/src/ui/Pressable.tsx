@@ -92,47 +92,51 @@ export function Pressable({
       claimTap(depth, () => latest.current.onPress?.())
     }
 
-    // A zero-length long press reports finger down and finger up.
-    const touch = new LongPressGestureRecognizer()
-    touch.minimumPressDuration = 0
-    let settle: ReturnType<typeof setTimeout> | undefined
-    touch.onLongPress = (recognizer, view) => {
-      const { disabled: isDisabled, feedback: currentFeedback, resting: restingOpacity } = latest.current
-      if (isDisabled || currentFeedback === 'none') return
-      // The fade back is lost when the tap navigates away: the view leaves the
-      // window mid-animation and stays dimmed. Setting the value outright once
-      // the fade should be over puts it right. The same timer covers a finger
-      // up that is never reported.
-      const settleAfter = (ms: number) => {
-        if (settle !== undefined) clearTimeout(settle)
-        settle = setTimeout(() => {
-          settle = undefined
-          try {
-            view.opacity = latest.current.resting
-          } catch {
-            // The view was unmounted in the meantime.
-          }
-        }, ms)
+    // A zero-length long press reports finger down and finger up. iOS never
+    // attaches it, and each recognizer is a native object made as the row binds.
+    function pressedFeedback() {
+      const touch = new LongPressGestureRecognizer()
+      touch.minimumPressDuration = 0
+      let settle: ReturnType<typeof setTimeout> | undefined
+      touch.onLongPress = (recognizer, view) => {
+        const { disabled: isDisabled, feedback: currentFeedback, resting: restingOpacity } = latest.current
+        if (isDisabled || currentFeedback === 'none') return
+        // The fade back is lost when the tap navigates away: the view leaves the
+        // window mid-animation and stays dimmed. Setting the value outright once
+        // the fade should be over puts it right. The same timer covers a finger
+        // up that is never reported.
+        const settleAfter = (ms: number) => {
+          if (settle !== undefined) clearTimeout(settle)
+          settle = setTimeout(() => {
+            settle = undefined
+            try {
+              view.opacity = latest.current.resting
+            } catch {
+              // The view was unmounted in the meantime.
+            }
+          }, ms)
+        }
+        if (recognizer.state === GestureRecognizerState.Began) {
+          heldLong = false
+          view.animate(0.08, AnimationCurve.EaseOut, () => {
+            view.opacity = restingOpacity * PRESSED_OPACITY
+          }).startAnimation()
+          settleAfter(1500)
+        } else if (
+          recognizer.state === GestureRecognizerState.Ended ||
+          recognizer.state === GestureRecognizerState.Cancelled ||
+          recognizer.state === GestureRecognizerState.Failed
+        ) {
+          view.animate(0.18, AnimationCurve.EaseOut, () => {
+            view.opacity = restingOpacity
+          }).startAnimation()
+          settleAfter(400)
+        }
       }
-      if (recognizer.state === GestureRecognizerState.Began) {
-        heldLong = false
-        view.animate(0.08, AnimationCurve.EaseOut, () => {
-          view.opacity = restingOpacity * PRESSED_OPACITY
-        }).startAnimation()
-        settleAfter(1500)
-      } else if (
-        recognizer.state === GestureRecognizerState.Ended ||
-        recognizer.state === GestureRecognizerState.Cancelled ||
-        recognizer.state === GestureRecognizerState.Failed
-      ) {
-        view.animate(0.18, AnimationCurve.EaseOut, () => {
-          view.opacity = restingOpacity
-        }).startAnimation()
-        settleAfter(400)
-      }
+      return touch
     }
 
-    const base = PRESS_WHILE_DOWN ? [tap, touch] : [tap]
+    const base = PRESS_WHILE_DOWN ? [tap, pressedFeedback()] : [tap]
     if (!hasLongPress) return base
 
     const hold = new LongPressGestureRecognizer()

@@ -35,6 +35,8 @@ export function Icon({ name, size: baseSize = 20, color: colorProp, layout }: Ic
       lineHeight={size}
       color={color}
       textAlign="center"
+      numberOfLines={1}
+      iosRenderer="core-text"
       layout={{ width: size + 1, height: size, flexShrink: 0, ...layout }}
     >
       {String.fromCodePoint(glyphs[name])}

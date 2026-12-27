@@ -9,7 +9,6 @@ import {
   foldState,
   foldStorageKey,
   foldedLabel,
-  guardrail,
   lineZone,
   linesTowardCap,
   minutesOfDay,
@@ -151,16 +150,6 @@ test('the evening header stays even with no evening routines', () => {
   assert.equal(keys(rows).at(-1), 'header:evening');
 });
 
-test('the guardrail row sits at the end of the day, above the evening', () => {
-  const rows = buildPlannerRows({
-    ...base,
-    guardrail: '8 planned',
-    lines: [line('cash'), routine('plan', 'evening', 'a1')],
-  });
-  const order = keys(rows);
-  assert.equal(order.indexOf('guardrail'), order.indexOf('header:evening') - 1);
-});
-
 test('tomorrow previews sit in their sections like stored rows', () => {
   const rows = buildPlannerRows({
     ...base,
@@ -279,19 +268,6 @@ test('suggestSection: median local tick hour, at least three ticks, DST-safe', (
 test('repeat sheet default section follows the time of day', () => {
   assert.equal(defaultRepeatSection(new Date(2026, 11, 14, 14, 59)), 'morning');
   assert.equal(defaultRepeatSection(new Date(2026, 11, 14, 15, 0)), 'evening');
-});
-
-test('guardrail: default 5 without history, personal p75 with seven days', () => {
-  assert.equal(guardrail(5, null).show, false);
-  const over = guardrail(8, { sampleDays: 3, p25: 1, median: 2, p75: 3 });
-  assert.equal(over.show, true);
-  assert.equal(over.text, '8 planned — a focused day is usually 3 to 5');
-  assert.equal(over.personalised, false);
-  const personal = guardrail(8, { sampleDays: 12, p25: 4, median: 4, p75: 5 });
-  assert.equal(personal.threshold, 5);
-  assert.equal(personal.text, '8 planned — you usually finish about 4–5');
-  assert.equal(guardrail(5, { sampleDays: 12, p25: 4, median: 4, p75: 5 }).show, false);
-  assert.equal(guardrail(6, { sampleDays: 12, p25: 4, median: 4, p75: 4.25 }).text, '6 planned — you usually finish about 4');
 });
 
 test('the free cap counts only non-routine lines', () => {
