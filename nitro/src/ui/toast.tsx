@@ -1,5 +1,12 @@
-import { AnimationCurve, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import {
+  AnimationCurve,
+  GestureRecognizerState,
+  PanGestureRecognizer,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 
 import { radii, spacing, type Palette } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
@@ -42,9 +49,24 @@ export const Toast = {
   },
   hide() {
     if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
     set(undefined)
   },
 }
+
+/** Holds the toast up while a finger is on it. */
+function pauseTimer() {
+  if (timer !== undefined) clearTimeout(timer)
+  timer = undefined
+}
+
+function resumeTimer() {
+  if (current !== undefined && timer === undefined) timer = setTimeout(() => set(undefined), 2000)
+}
+
+/** Upward travel or speed that counts as flicking the toast away. */
+const DISMISS_DISTANCE = 24
+const DISMISS_SPEED = 500
 
 export function showUndoToast(text1: string, onUndo: () => void) {
   Toast.show({ type: 'undo', text1, visibilityTime: 4500, onUndo })
@@ -70,6 +92,41 @@ export function ToastHost() {
   )
   const card = useRef<ViewRef | null>(null)
 
+  // Swipe up to dismiss. The card follows the finger upwards and resists
+  // being pulled down; a short or slow drag springs back.
+  const pan = useMemo(() => {
+    const recognizer = new PanGestureRecognizer()
+    recognizer.onPan = (gesture, target) => {
+      const view = card.current
+      if (view === null) return
+      const moved = gesture.translation(target).y
+      const follow = moved < 0 ? moved : moved / 4
+      if (gesture.state === GestureRecognizerState.Began) pauseTimer()
+      if (gesture.state === GestureRecognizerState.Began || gesture.state === GestureRecognizerState.Changed) {
+        view.setTranslation(0, follow, 0)
+        return
+      }
+      if (gesture.state !== GestureRecognizerState.Ended && gesture.state !== GestureRecognizerState.Cancelled) return
+      const flicked =
+        gesture.state === GestureRecognizerState.Ended &&
+        (moved < -DISMISS_DISTANCE || gesture.velocity(target).y < -DISMISS_SPEED)
+      if (flicked) {
+        view.animate(0.18, AnimationCurve.EaseIn, () => {
+          view.opacity = 0
+          view.setTranslation(0, -120, 0)
+        }).startAnimation()
+        const id = current?.id
+        setTimeout(() => {
+          if (current?.id === id) Toast.hide()
+        }, 180)
+        return
+      }
+      view.animate(0.2, AnimationCurve.EaseOut, () => view.setTranslation(0, 0, 0)).startAnimation()
+      resumeTimer()
+    }
+    return [recognizer]
+  }, [])
+
   useEffect(() => {
     const view = card.current
     if (view === null || toast === undefined) return
@@ -85,14 +142,12 @@ export function ToastHost() {
   const type = toast.type ?? 'info'
 
   return (
-    <View
-      isUserInteractionEnabled={type === 'undo'}
-      layout={{ position: 'absolute', top: insets.top + spacing.md, left: 0, right: 0, alignItems: 'center' }}
-    >
+    <View layout={{ position: 'absolute', top: insets.top + spacing.md, left: '6%', right: '6%', alignItems: 'center' }}>
       <View
         key={toast.id}
         ref={card}
-        layout={{ flexDirection: 'row', alignItems: 'stretch', width: '88%', maxWidth: 420, borderWidth: 1, overflow: 'hidden' }}
+        gestureRecognizers={pan}
+        layout={{ flexDirection: 'row', alignItems: 'stretch', width: '100%', maxWidth: 420, borderWidth: 1, overflow: 'hidden' }}
         style={{ background: colors.surface, borderColor: colors.hairline, cornerRadius: radii.card, boxShadow: floatingShadow }}
       >
         <View layout={{ width: 4 }} style={{ background: accentsFor(colors)[type] }} />

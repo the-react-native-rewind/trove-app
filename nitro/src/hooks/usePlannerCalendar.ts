@@ -11,11 +11,12 @@ import {
   type MeetingPlacement,
 } from '@/lib/calendar'
 import { calendarAccess, eventsForDay, requestCalendarAccess } from '@/lib/deviceCalendar'
+import { googleMeetingsForDay, readGoogleAccounts } from '@/lib/googleCalendar'
 import { onAppStateChange } from '@/platform/appState'
 import { storage as AsyncStorage } from '@/platform/storage'
 
 /**
- * Device calendar meetings for one Planner day, plus the person's local
+ * Calendar meetings (Google, plus this iPhone's if switched on) for one Planner day, plus the person's local
  * placement of actions around those meetings.
  */
 export function usePlannerCalendar(userId: string | null, day: string, actionIds: readonly string[]) {
@@ -25,18 +26,18 @@ export function usePlannerCalendar(userId: string | null, day: string, actionIds
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [placement, setPlacement] = useState<MeetingPlacement>({})
   const [now, setNow] = useState(() => new Date())
+  const [googleConnected, setGoogleConnected] = useState(true)
 
   const refreshAccess = useCallback(() => {
     setAccess(calendarAccess())
   }, [])
 
   const loadEvents = useCallback(async () => {
-    if (!enabled || calendarAccess() !== 'authorized') {
-      setMeetings([])
-      return
-    }
-    const events = await eventsForDay(day)
-    setMeetings(timedMeetings(events))
+    const deviceEvents =
+      enabled && calendarAccess() === 'authorized' ? await eventsForDay(day) : []
+    const [googleEvents, accounts] = await Promise.all([googleMeetingsForDay(day), readGoogleAccounts()])
+    setGoogleConnected(accounts.length > 0)
+    setMeetings(timedMeetings([...deviceEvents, ...googleEvents]))
   }, [day, enabled])
 
   useEffect(() => {
@@ -116,8 +117,10 @@ export function usePlannerCalendar(userId: string | null, day: string, actionIds
       setEnabled(allowed)
       void AsyncStorage.setItem(calendarEnabledKey(userId), allowed ? '1' : '0').catch(() => undefined)
       if (allowed) {
-        const events = await eventsForDay(day)
-        setMeetings(timedMeetings(events))
+        const [events, googleEvents] = await Promise.all([eventsForDay(day), googleMeetingsForDay(day)])
+        setMeetings(timedMeetings([...events, ...googleEvents]))
+      } else {
+        setMeetings(timedMeetings(await googleMeetingsForDay(day)))
       }
       return status
     },
@@ -129,16 +132,13 @@ export function usePlannerCalendar(userId: string | null, day: string, actionIds
     if (userId) void AsyncStorage.setItem(calendarPromptKey(userId), '1').catch(() => undefined)
   }, [userId])
 
-  const showPrompt =
-    Boolean(userId) &&
-    !promptHidden &&
-    !enabled &&
-    (access === 'notDetermined' || access === 'denied')
+  /** Until any calendar is connected, Planner offers a way to Settings. */
+  const showPrompt = Boolean(userId) && !promptHidden && !enabled && !googleConnected
 
   return {
     enabled,
     access,
-    meetings: enabled && access === 'authorized' ? meetings : [],
+    meetings,
     placement,
     now,
     showPrompt,

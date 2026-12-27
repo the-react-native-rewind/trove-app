@@ -107,9 +107,17 @@ export function circleLines(count: number): number[] {
   return rows;
 }
 
-/** Who shows a circle row: any linked action on the day. Quick notes and routines do not. */
-export function showsCircles(line: TodayLine, _state?: Pick<FocusState, 'todayCount' | 'runningId'> | null): boolean {
-  return canFocus(line);
+/**
+ * Who shows a circle row: a linked action that has been focused on, or is
+ * now. Focus starts from the hold menu, so an action never focused on stays a
+ * plain line. Quick notes and routines never show one.
+ */
+export function showsCircles(
+  line: TodayLine,
+  state: Pick<FocusState, 'todayCount' | 'totalCount' | 'runningId'> | null,
+): boolean {
+  if (!canFocus(line) || !state) return false;
+  return state.todayCount > 0 || state.totalCount > 0 || state.runningId !== null;
 }
 
 /** Actions can hold focus time. Quick items and routines cannot. */

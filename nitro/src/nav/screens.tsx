@@ -3,6 +3,7 @@
 import type { ComponentType } from 'react'
 
 import { Account } from '@/screens/Account'
+import { Calendars } from '@/screens/Calendars'
 import { Connect } from '@/screens/Connect'
 import { Goal } from '@/screens/Goal'
 import { GoalNew } from '@/screens/GoalNew'
@@ -67,6 +68,7 @@ export const screens: Record<RouteName, ComponentType> = {
   Project,
   Account,
   Connect,
+  Calendars,
   Paywall,
   ProSheet,
   OAuthConsent,

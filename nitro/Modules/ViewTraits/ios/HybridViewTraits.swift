@@ -254,6 +254,15 @@ final class HybridViewTraits: HybridViewTraitsSpec {
     #endif
   }
 
+  func scrollToEnd(scroll: any HybridViewSpec, animated: Bool) throws {
+    let native: UIView = scroll.view
+    guard let scrollView = native as? UIScrollView else { return }
+    scrollView.layoutIfNeeded()
+    let inset = scrollView.adjustedContentInset
+    let end = scrollView.contentSize.height - scrollView.bounds.height + inset.bottom
+    scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: max(-inset.top, end)), animated: animated)
+  }
+
   private func returnKeyDelegate(for field: UITextField) -> ReturnKeyDelegate {
     if let existing = objc_getAssociatedObject(field, &returnKeyDelegateKey) as? ReturnKeyDelegate {
       return existing

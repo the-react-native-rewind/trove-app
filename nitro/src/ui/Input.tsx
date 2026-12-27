@@ -44,8 +44,12 @@ export type InputProps = {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
   /** Defaults to true, or false for email, URL and secure fields. */
   autoCorrect?: boolean
+  /**
+   * Anything but `default` on a multiline field makes return submit instead
+   * of starting a new line.
+   */
   returnKeyType?: 'default' | 'done' | 'go' | 'next' | 'search' | 'send'
-  /** The return key was pressed. Single-line fields only. */
+  /** The return key was pressed. */
   onSubmitEditing?: () => void
   /** Whether the return key also puts the keyboard away. Defaults to true. */
   blurOnSubmit?: boolean
@@ -55,6 +59,14 @@ export type InputProps = {
 }
 
 const BULLET = '•'
+
+/** Whether `next` is `before` with a single line break typed into it. */
+function isReturn(before: string, next: string): boolean {
+  if (next.length !== before.length + 1) return false
+  let at = 0
+  while (at < before.length && before[at] === next[at]) at += 1
+  return next[at] === '\n' && next.slice(at + 1) === before.slice(at)
+}
 
 // iOS hides a secure field's text itself, which is also what lets password
 // managers fill it. Android still shows bullets drawn here.
@@ -123,8 +135,9 @@ export function Input({
   // field; a trailing value must not be written back over newer typing.
   const unacknowledged = useRef<string[]>([])
   const bullets = secure && !NATIVE_SECURE
-  const latest = useRef({ onChangeText, maxLength, editable, secure: bullets, onSubmitEditing })
-  latest.current = { onChangeText, maxLength, editable, secure: bullets, onSubmitEditing }
+  const submitsOnReturn = multiline && returnKeyType !== 'default'
+  const latest = useRef({ onChangeText, maxLength, editable, secure: bullets, onSubmitEditing, submitsOnReturn, blurOnSubmit })
+  latest.current = { onChangeText, maxLength, editable, secure: bullets, onSubmitEditing, submitsOnReturn, blurOnSubmit }
 
   const shown = (text: string) => (bullets ? BULLET.repeat(text.length) : text)
 
@@ -240,6 +253,15 @@ export function Input({
         if (!options.editable) return edit.text
 
         let next = edit.proposedText
+        if (options.submitsOnReturn && isReturn(edit.text, next)) {
+          // Not from inside this callback: the field is still mid-edit, and
+          // giving up focus now re-enters it.
+          requestAnimationFrame(() => {
+            if (latest.current.blurOnSubmit) native.current?.blur()
+            latest.current.onSubmitEditing?.()
+          })
+          return edit.text
+        }
         if (options.secure) {
           // The field holds bullets, so work out what was typed or removed
           // from where the old and new strings stop matching.

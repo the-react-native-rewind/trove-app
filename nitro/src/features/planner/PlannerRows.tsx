@@ -85,12 +85,12 @@ export function MeetingAnchorRow({ label, passed }: { label: string; passed: boo
   )
 }
 
-/** A quiet prompt to show meetings in the Planner. Dismiss hides it on this device. */
+/** A quiet prompt to connect a calendar in Settings. Dismiss hides it on this device. */
 export function CalendarPromptRow({
-  onEnable,
+  onConnect,
   onDismiss,
 }: {
-  onEnable: () => void
+  onConnect: () => void
   onDismiss: () => void
 }) {
   const colors = useColors()
@@ -106,29 +106,42 @@ export function CalendarPromptRow({
     >
       <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
         <Text variant="body" layout={{ flex: 1 }}>
-          Show meetings from your calendar beside the day’s actions.
+          Show meetings from your Google Calendar beside the day’s actions.
         </Text>
         <Pressable onPress={onDismiss} layout={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" size={16} color={colors.inkSoft} />
         </Pressable>
       </View>
-      <Text variant="meta" color={colors.brand} onPress={onEnable}>
-        Allow calendar access
+      <Text variant="meta" color={colors.brand} onPress={onConnect}>
+        Connect a calendar
       </Text>
     </View>
   )
 }
 
-/** A quiet note when the day holds more than usually gets done. Never blocks. */
-export function GuardrailRow({ text }: { text: string }) {
+/** The empty day's way in: sits between Morning and Evening until an action is on the day. */
+export function EmptyDayAddRow({ onPress }: { onPress: () => void }) {
   const colors = useColors()
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm }}>
-      <Icon name="information-circle-outline" size={16} color={colors.inkFaint} />
-      <Text variant="meta" color={colors.inkSoft} layout={{ flex: 1 }}>
-        {text}
+    <Pressable
+      onPress={onPress}
+      layout={{
+        marginHorizontal: spacing.lg,
+        marginVertical: spacing.lg,
+        minHeight: 88,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.xs,
+        padding: spacing.md,
+      }}
+      style={{ background: colors.surfaceAlt, cornerRadius: radii.card }}
+    >
+      <Icon name="add" size={22} color={colors.brand} />
+      <Text variant="bodyMedium">Add an action</Text>
+      <Text variant="meta" color={colors.inkFaint} center>
+        Pick from My Actions, in the same order.
       </Text>
-    </View>
+    </Pressable>
   )
 }
 

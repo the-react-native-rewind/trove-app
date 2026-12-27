@@ -24,7 +24,8 @@ function line(id: string) {
   return { id };
 }
 
-const NOW = new Date(2026, 11, 14, 12, 0);
+// Before every meeting below, so ordering tests see them all still ahead.
+const NOW = new Date(2026, 11, 14, 8, 0);
 
 test('timed meetings drop all-day events and sort by start', () => {
   const events = timedMeetings([
@@ -133,6 +134,39 @@ test('passed meetings dim from their end time', () => {
   const items = interleaveOpenDay([line('deck')], [vet], {}, new Date(2026, 11, 14, 11, 5));
   const row = items.find((item) => item.kind === 'meeting');
   assert.ok(row && row.kind === 'meeting' && row.passed);
+});
+
+test('ended meetings move above every open action', () => {
+  const items = interleaveOpenDay(
+    [line('deck'), line('cash'), line('after-call')],
+    [
+      meeting('vet', '2026-12-14T10:30:00', '2026-12-14T11:00:00'),
+      meeting('standup', '2026-12-14T09:00:00', '2026-12-14T09:15:00'),
+      meeting('call', '2026-12-14T14:00:00', '2026-12-14T15:00:00'),
+    ],
+    { 'after-call': 'call' },
+    new Date(2026, 11, 14, 12, 0),
+  );
+  assert.deepEqual(
+    items.map((item) => item.key),
+    ['meeting:standup', 'meeting:vet', 'deck', 'cash', 'meeting:call', 'after-call'],
+  );
+});
+
+test('a line placed after a meeting that has ended joins the open actions above the next one', () => {
+  const items = interleaveOpenDay(
+    [line('deck'), line('after-vet')],
+    [
+      meeting('vet', '2026-12-14T10:30:00', '2026-12-14T11:00:00'),
+      meeting('call', '2026-12-14T14:00:00', '2026-12-14T15:00:00'),
+    ],
+    { 'after-vet': 'vet' },
+    new Date(2026, 11, 14, 12, 0),
+  );
+  assert.deepEqual(
+    items.map((item) => item.key),
+    ['meeting:vet', 'deck', 'after-vet', 'meeting:call'],
+  );
 });
 
 test('meeting labels are quiet time stamps', () => {

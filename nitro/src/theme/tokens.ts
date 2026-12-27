@@ -39,6 +39,13 @@ export const lightColors = {
   dueSoonBorder: '#E7C892',
   dueSoonInk: '#9A6B1E',
 
+  // Stuck (no progress for a week or more). A card warms from `surface`
+  // through the warm stop to the hot one as the weeks pass.
+  stuckWarmSurface: '#F7E4C6',
+  stuckWarmBorder: '#E5C690',
+  stuckHotSurface: '#EDB9AC',
+  stuckHotBorder: '#D48A79',
+
   // A code block in notes: dark in both schemes.
   codeSurface: '#2B2620',
   codeBorder: '#3A342C',
@@ -96,6 +103,12 @@ export const darkColors: Palette = {
   dueSoonSurface: '#352B1B',
   dueSoonBorder: '#6B5426',
   dueSoonInk: '#E6BC6C',
+
+  // Stuck
+  stuckWarmSurface: '#362B1A',
+  stuckWarmBorder: '#6B5426',
+  stuckHotSurface: '#4A231D',
+  stuckHotBorder: '#80392D',
 
   codeSurface: '#110F0C',
   codeBorder: '#3A332A',

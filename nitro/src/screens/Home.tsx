@@ -285,7 +285,8 @@ type RowActions = {
   open: (task: TaskWithRefs) => void
   move: (task: TaskWithRefs, status: TaskStatus) => void
   toggleToday: (task: TaskWithRefs) => void
-  schedule: (task: TaskWithRefs) => void
+  /** `stuck` opens the picker from a stuck action, with why a day helps. */
+  schedule: (task: TaskWithRefs, stuck?: boolean) => void
   setRank: (task: TaskWithRefs, rank: string) => void
 }
 
@@ -304,6 +305,7 @@ function BoardTaskRow({ data, actions }: { data: TaskRowData; actions: RefObject
       todayLabel={planDay ? planDayLabel(planDay) : undefined}
       onToggleToday={() => actions.current.toggleToday(task)}
       onScheduleToday={() => actions.current.schedule(task)}
+      onPlanStuck={() => actions.current.schedule(task, true)}
       onMoveUp={upRank ? () => actions.current.setRank(task, upRank) : undefined}
       onMoveDown={downRank ? () => actions.current.setRank(task, downRank) : undefined}
     />
@@ -386,6 +388,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
   const unschedule = useUnscheduleTask()
   // The action whose Today chip was held, while its day sheet is open.
   const [scheduling, setScheduling] = useState<TaskWithRefs | null>(null)
+  const [schedulingStuck, setSchedulingStuck] = useState(false)
 
   const [boardTab, setBoardTab] = useState<'actions' | 'projects' | 'notes'>('actions')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -525,8 +528,9 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
     move: (task, status) => moveStatus.mutate({ id: task.id, status }),
     toggleToday: (task) =>
       planFor(task.id) ? removePlan(task) : toggleToday.mutate({ task, itemId: undefined }),
-    schedule: (task) => {
+    schedule: (task, stuck = false) => {
       hapticLight()
+      setSchedulingStuck(stuck)
       setScheduling(task)
     },
     setRank: (task, rank) => updateRank.mutate({ id: task.id, rank }),
@@ -890,6 +894,7 @@ function SpaceBoard({ onOpenDrawer }: { onOpenDrawer: () => void }) {
       <ScheduleDaySheet
         title={scheduling?.title ?? null}
         currentDay={scheduling ? (planFor(scheduling.id)?.day ?? null) : null}
+        stuckTaskId={scheduling && schedulingStuck ? scheduling.id : null}
         onPick={pickDay}
         onRemove={() => {
           const task = scheduling

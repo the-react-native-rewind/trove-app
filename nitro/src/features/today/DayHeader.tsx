@@ -53,6 +53,8 @@ export function DayHeader({
   onToday,
   onMenu,
   onInsights,
+  onRefresh,
+  refreshing = false,
   showMenu = true,
   wide = false,
 }: {
@@ -65,6 +67,9 @@ export function DayHeader({
   onToday: () => void
   onMenu: () => void
   onInsights: () => void
+  /** Wide windows: a refresh button, as a Mac has no pull to refresh. */
+  onRefresh?: () => void
+  refreshing?: boolean
   /** False on wide windows, where the circles sidebar is always open. */
   showMenu?: boolean
   /** Wide windows: roomier padding. */
@@ -99,7 +104,12 @@ export function DayHeader({
         </Pressable>
         <DayChevron icon="chevron-forward" enabled={canForward} onPress={onForward} />
       </View>
-      <View layout={{ minWidth: 40, alignItems: 'flex-end', justifyContent: 'center' }}>
+      <View layout={{ minWidth: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.xs }}>
+        {onRefresh ? (
+          <Pressable onPress={onRefresh} disabled={refreshing} layout={{ padding: spacing.xs }}>
+            <Icon name="refresh" size={22} color={refreshing ? colors.inkFaint : colors.ink} />
+          </Pressable>
+        ) : null}
         <Pressable onPress={onInsights} layout={{ padding: spacing.xs }}>
           <Icon name="stats-chart-outline" size={22} color={colors.ink} />
         </Pressable>

@@ -56,6 +56,13 @@ export declare class ViewTraits extends HybridObject {
   endRefreshing(scroll: View): void
 
   /**
+   * Scrolls a ScrollView to the end of its content. NitroUI 0.6.0 has no way
+   * to scroll from JavaScript; a sheet uses this to bring a field at its
+   * bottom above the keyboard.
+   */
+  scrollToEnd(scroll: View, animated: boolean): void
+
+  /**
    * The system text size setting as a multiplier of the default size: 1 at
    * the default, more when the user picks larger text.
    */

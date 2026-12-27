@@ -1,10 +1,11 @@
 /**
  * Calendar meetings as quiet time anchors in the Planner.
  *
- * Meetings stay in chronological order. Actions keep their own rank, and a
- * stored placement says which meeting an action sits after (`null` = before
- * the first meeting). Unplaced actions sit before the first meeting so a new
- * line still reads with the day's work.
+ * Meetings still ahead stay in chronological order; ended ones move to the
+ * top. Actions keep their own rank, and a stored placement says which meeting
+ * an action sits after (`null` = before the first meeting still ahead).
+ * Unplaced actions sit there too, so a new line still reads with the day's
+ * work.
  */
 
 export type Meeting = {
@@ -73,15 +74,12 @@ export function meetingRowLabel(meeting: Meeting): string {
   return time ? `${time} · ${title}` : title;
 }
 
-function bucketIndex(after: string | null | undefined, meetings: readonly Meeting[]): number {
-  if (after === null || after === undefined) return 0;
-  const index = meetings.findIndex((meeting) => meeting.id === after);
-  return index < 0 ? 0 : index + 1;
-}
-
 /**
- * Open day lines and meetings in one run. Meetings stay chronological.
- * Lines keep the order they arrived in inside each slot.
+ * Open day lines and meetings in one run. Meetings that have ended move to the
+ * top, above every open line: they are done, so they should not sit under
+ * work still to do. Meetings still ahead stay chronological. Lines keep the
+ * order they arrived in inside each slot; a line placed after a meeting that
+ * has since ended joins the slot above the next meeting.
  */
 export function interleaveOpenDay<TLine extends { id: string }>(
   openLines: readonly TLine[],
@@ -93,23 +91,25 @@ export function interleaveOpenDay<TLine extends { id: string }>(
   if (timed.length === 0) {
     return openLines.map((line) => ({ kind: 'line', key: line.id, line }));
   }
-  const buckets: TLine[][] = Array.from({ length: timed.length + 1 }, () => []);
+  const passed = timed.filter((meeting) => eventPassed(meeting, now));
+  const ahead = timed.filter((meeting) => !eventPassed(meeting, now));
+  const buckets: TLine[][] = Array.from({ length: ahead.length + 1 }, () => []);
   for (const line of openLines) {
     const after = Object.prototype.hasOwnProperty.call(placement, line.id) ? placement[line.id] : null;
-    buckets[bucketIndex(after, timed)]?.push(line);
+    const index = after === null || after === undefined ? -1 : ahead.findIndex((meeting) => meeting.id === after);
+    buckets[index + 1]?.push(line);
   }
-  const items: DayAnchorItem<TLine>[] = [];
+  const items: DayAnchorItem<TLine>[] = passed.map((meeting) => ({
+    kind: 'meeting',
+    key: meetingKey(meeting.id),
+    meeting,
+    passed: true,
+  }));
   for (const line of buckets[0] ?? []) items.push({ kind: 'line', key: line.id, line });
-  for (let index = 0; index < timed.length; index += 1) {
-    const meeting = timed[index] as Meeting;
-    items.push({
-      kind: 'meeting',
-      key: meetingKey(meeting.id),
-      meeting,
-      passed: eventPassed(meeting, now),
-    });
+  ahead.forEach((meeting, index) => {
+    items.push({ kind: 'meeting', key: meetingKey(meeting.id), meeting, passed: false });
     for (const line of buckets[index + 1] ?? []) items.push({ kind: 'line', key: line.id, line });
-  }
+  });
   return items;
 }
 

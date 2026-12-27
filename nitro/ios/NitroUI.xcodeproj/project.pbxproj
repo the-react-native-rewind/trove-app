@@ -180,6 +180,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				APP_URL_SCHEME = "trove-nitro";
+				GOOGLE_CALENDAR_URL_SCHEME = "com.googleusercontent.apps.912087220634-obna6n5bbgt26scpng21e7fleqila8jl";
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.trovenitro;
 				MARKETING_VERSION = 1.0.0;
 				CURRENT_PROJECT_VERSION = 1;
@@ -213,6 +214,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				APP_URL_SCHEME = "trove-nitro";
+				GOOGLE_CALENDAR_URL_SCHEME = "com.googleusercontent.apps.912087220634-obna6n5bbgt26scpng21e7fleqila8jl";
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.trovenitro;
 				MARKETING_VERSION = 1.0.0;
 				CURRENT_PROJECT_VERSION = 1;
@@ -246,6 +248,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				APP_URL_SCHEME = trove;
+				GOOGLE_CALENDAR_URL_SCHEME = "com.googleusercontent.apps.912087220634-7m8fmtbj6c6kt4t9k6bt880oii0luev5";
 				PRODUCT_BUNDLE_IDENTIFIER = com.rewind.trove;
 				MARKETING_VERSION = 1.0.2;
 				CURRENT_PROJECT_VERSION = 1;

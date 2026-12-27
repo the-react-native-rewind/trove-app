@@ -1409,7 +1409,7 @@ export function useConvertTodayItem() {
 }
 
 // ---------------------------------------------------------------------------
-// Planner: focus picks, routine sections, guardrail stats
+// Planner: focus picks, routine sections
 
 export type DayState = { pickedAt: string | null };
 
@@ -1632,33 +1632,3 @@ export async function fetchRoutineTickTimes(): Promise<Map<string, string[]>> {
   return byRoutine;
 }
 
-export type FinishStatsRow = {
-  sampleDays: number;
-  p25: number | null;
-  median: number | null;
-  p75: number | null;
-};
-
-/** The guardrail's personal baseline for this kind of day. Fetched at most hourly. */
-export function usePlannerFinishStats(day: string, enabled: boolean) {
-  const { userId } = useAuth();
-  return useQuery({
-    queryKey: ['planner-finish-stats', userId ?? '', day],
-    enabled: !!userId && !!day && enabled,
-    staleTime: 60 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    queryFn: async (): Promise<FinishStatsRow> => {
-      const { data, error } = await supabase.rpc('planner_finish_stats', { p_day: day });
-      if (error) throw error;
-      const row = (data ?? [])[0];
-      const num = (value: number | string | null | undefined) =>
-        value === null || value === undefined ? null : Number(value);
-      return {
-        sampleDays: row?.sample_days ?? 0,
-        p25: num(row?.p25_done),
-        median: num(row?.median_done),
-        p75: num(row?.p75_done),
-      };
-    },
-  });
-}

@@ -19,6 +19,8 @@ import { Text } from '@/ui/Text'
 
 import { CircleBadge, rowLayout, slotLayout } from './parts'
 
+const SLOT = slotLayout.width
+
 // Lines that have a row on screen, counted by key. Two things mount a row
 // again for a line that is already in view: ticking it, which moves it between
 // the done run and the drag list, and saving a line just written, which swaps
@@ -102,8 +104,7 @@ export function TodayLineRow({
           </Pressable>
           {/* Holding the line opens its menu, which is also where everything the
               Expo app put behind a swipe lives. */}
-          <View layout={{ flex: 1, paddingVertical: below ? spacing.xs : 0 }}>
-          <Pressable onPress={onOpen} onLongPress={onOpenMenu} layout={{ paddingVertical: spacing.sm, gap: 2 }}>
+          <Pressable onPress={onOpen} onLongPress={onOpenMenu} layout={{ flex: 1, paddingVertical: spacing.sm, gap: 2 }}>
             <Text variant="body" color={checked ? colors.inkFaint : colors.ink} strikethrough={checked} numberOfLines={2}>
               {title}
             </Text>
@@ -114,8 +115,6 @@ export function TodayLineRow({
               </View>
             ) : null}
           </Pressable>
-          {below}
-          </View>
           {canMakeTodayAction(line) ? (
             <Pressable
               onPress={onMakeAction}
@@ -143,6 +142,10 @@ export function TodayLineRow({
             <View layout={slotLayout} />
           )}
         </View>
+        {/* Under the title, clear of the checkbox and handle columns, so those stay centred on the title. */}
+        {below ? (
+          <View layout={{ paddingLeft: spacing.sm + SLOT, paddingRight: SLOT, paddingBottom: spacing.xs }}>{below}</View>
+        ) : null}
         <Divider />
       </CompletePulse>
     </FadeIn>

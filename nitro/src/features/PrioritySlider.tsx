@@ -8,18 +8,21 @@
 //
 // Dropped: keyboard stepping and the adjustable accessibility actions.
 //
-// NitroUI has no onLayout either. The thumb and the label are placed by
-// measuring the track after each render and moving the two views directly.
+// Dropped: the "4th of 20" label over the thumb. The neighbouring actions
+// under the slider say where it lands.
+//
+// NitroUI has no onLayout either. The thumb is placed by measuring the track
+// after each render and moving the view directly.
 
 import { GestureRecognizerState, PanGestureRecognizer, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { hapticSelection } from '@/lib/haptics'
-import { importanceLabel } from '@/lib/importance'
+import { importancePlace, type PlacementPeer } from '@/lib/importance'
 import { clampImportance } from '@/lib/rank'
 import { importanceColor, radii, spacing } from '@/theme/tokens'
 import { useColors, useScheme } from '@/theme/useColors'
-import { cardShadow, floatingShadow } from '@/ui/shadows'
+import { floatingShadow } from '@/ui/shadows'
 import { Text } from '@/ui/Text'
 
 import { FieldLabel } from './form'
@@ -35,46 +38,47 @@ const SEGMENT_COLORS = {
 type Props = {
   value: number
   onChange: (importance: number) => void
-  /** Open ranks this action will be placed among. Drives the live label. */
-  peerRanks: readonly string[]
+  /** Open actions this one will be placed among. Drives the position and the neighbours shown. */
+  peers: readonly PlacementPeer[]
   /** Set false where a heading above already names the field. */
   showLabel?: boolean
+  /** What the action says, shown between its neighbours. */
+  title?: string
+}
+
+function position(importance: number, peers: readonly PlacementPeer[]): number {
+  return importancePlace(importance, peers).position
 }
 
 /**
  * Calm-to-urgent slider for where a new action sits in the list.
  * The track uses the same heat ramp as the urgency dots: warm neutral,
  * then honey, then terracotta. Drag anywhere along the track to move the thumb.
+ * Under it, the actions either side of where it would land, so the choice is
+ * made against real actions: less important than this one, more than that.
  */
-export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }: Props) {
+export function PrioritySlider({ value, onChange, peers, showLabel = true, title }: Props) {
   const colors = useColors()
   const scheme = useScheme()
-  const label = importanceLabel(value, peerRanks)
+  const spot = importancePlace(value, peers)
   const thumbColor = importanceColor(value, scheme)
   const track = useRef<ViewRef | null>(null)
   const thumb = useRef<ViewRef | null>(null)
-  const tip = useRef<ViewRef | null>(null)
-  const labelRef = useRef(label)
+  const positionRef = useRef(spot.position)
   const valueRef = useRef(value)
-  const latest = useRef({ onChange, peerRanks })
-  latest.current = { onChange, peerRanks }
+  const latest = useRef({ onChange, peers })
+  latest.current = { onChange, peers }
 
-  /** Puts the thumb at `importance` along the track, and the label above it, kept inside the track. */
+  /** Puts the thumb at `importance` along the track. */
   function place(importance: number) {
     const trackWidth = track.current?.getFrame().width ?? 0
-    const tipWidth = tip.current?.getFrame().width ?? 0
     thumb.current?.setTranslation(trackWidth > 0 ? importance * trackWidth - THUMB / 2 : 0, 0, 0)
-    const tipShift =
-      trackWidth <= 0 || tipWidth <= 0
-        ? 0
-        : Math.min(Math.max(0, importance * trackWidth - tipWidth / 2), Math.max(0, trackWidth - tipWidth))
-    tip.current?.setTranslation(tipShift, 0, 0)
   }
 
   // Layout is solved before layout effects run, so the frames read here are
-  // the ones just committed, including the label's new width.
+  // the ones just committed.
   useLayoutEffect(() => {
-    labelRef.current = label
+    positionRef.current = spot.position
     valueRef.current = value
     place(value)
   })
@@ -92,14 +96,14 @@ export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }:
 
     function publish(next: number) {
       const clamped = clampImportance(next)
-      const nextLabel = importanceLabel(clamped, latest.current.peerRanks)
-      if (nextLabel !== labelRef.current) {
-        labelRef.current = nextLabel
+      const nextPosition = position(clamped, latest.current.peers)
+      if (nextPosition !== positionRef.current) {
+        positionRef.current = nextPosition
         hapticSelection()
       }
       if (clamped === valueRef.current) return
       valueRef.current = clamped
-      // Move the thumb now; the render that follows settles the label.
+      // Move the thumb now; the render that follows updates the neighbours.
       place(clamped)
       latest.current.onChange(clamped)
     }
@@ -129,31 +133,6 @@ export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }:
   return (
     <View layout={{ gap: spacing.sm }}>
       {showLabel ? <FieldLabel>Importance</FieldLabel> : null}
-      <View isUserInteractionEnabled={false} layout={{ height: 36, justifyContent: 'flex-end' }}>
-        <View
-          ref={tip}
-          layout={{
-            alignSelf: 'flex-start',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.xs + 2,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.xs + 1,
-            borderWidth: 1,
-          }}
-          style={{
-            background: colors.surface,
-            borderColor: colors.hairline,
-            cornerRadius: radii.pill,
-            boxShadow: cardShadow,
-          }}
-        >
-          <View layout={{ width: 8, height: 8 }} style={{ background: thumbColor, cornerRadius: 4 }} />
-          <Text variant="meta" color={colors.ink}>
-            {label}
-          </Text>
-        </View>
-      </View>
       <View ref={track} gestureRecognizers={recognizers} layout={{ height: HIT, justifyContent: 'center' }}>
         <View
           isUserInteractionEnabled={false}
@@ -192,6 +171,42 @@ export function PrioritySlider({ value, onChange, peerRanks, showLabel = true }:
         </Text>
         <Text variant="meta" color={colors.inkFaint}>
           Most important
+        </Text>
+      </View>
+      {spot.length > 1 ? (
+        <View layout={{ gap: spacing.xs, marginTop: spacing.sm }}>
+          <Neighbour caption="Not as important as" title={spot.above} fallback="Top of the list" />
+          <View
+            layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderWidth: 1 }}
+            style={{ background: colors.surface, borderColor: thumbColor, cornerRadius: radii.button }}
+          >
+            <View layout={{ width: 8, height: 8 }} style={{ background: thumbColor, cornerRadius: 4 }} />
+            <Text variant="bodyMedium" numberOfLines={2} layout={{ flex: 1 }}>
+              {title?.trim() || 'This action'}
+            </Text>
+          </View>
+          <Neighbour caption="More important than" title={spot.below} fallback="Bottom of the list" />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function Neighbour({ caption, title, fallback }: { caption: string; title: string | null; fallback: string }) {
+  const colors = useColors()
+  return (
+    <View layout={{ gap: 2 }}>
+      {title ? (
+        <Text variant="meta" color={colors.inkFaint} layout={{ paddingHorizontal: spacing.sm }}>
+          {caption}
+        </Text>
+      ) : null}
+      <View
+        layout={{ padding: spacing.sm, borderWidth: 1 }}
+        style={{ background: colors.surface, borderColor: colors.hairline, cornerRadius: radii.button, opacity: 0.6 }}
+      >
+        <Text variant="body" color={title ? colors.inkSoft : colors.inkFaint} numberOfLines={1}>
+          {title ?? fallback}
         </Text>
       </View>
     </View>

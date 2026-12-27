@@ -119,6 +119,10 @@ export function Text({
       color={color}
       textAlign={align ?? (center ? 'center' : undefined)}
       numberOfLines={numberOfLines}
+      // Keep the default label renderer. Core Text is faster for one line, but
+      // strikethrough is applied to the UILabel, and development builds warn
+      // once for every Text that has not chosen a renderer.
+      iosRenderer="label"
       ellipsizeMode={numberOfLines === undefined ? undefined : 'tail'}
       gestureRecognizers={recognizers}
       layout={layout}

@@ -42,6 +42,7 @@ export type Routes = {
   Project: { id: string; projectId: string }
   Account: undefined
   Connect: undefined
+  Calendars: undefined
   Paywall: undefined
   ProSheet: { title?: string; body?: string } | undefined
   OAuthConsent: { authorization_id?: string } | undefined
@@ -60,6 +61,7 @@ export const sheetRoutes: ReadonlySet<RouteName> = new Set([
   'SpaceSettings',
   'Account',
   'Connect',
+  'Calendars',
   'Paywall',
   'ProSheet',
   'Invite',
@@ -94,6 +96,7 @@ const hrefPatterns: [pattern: string, route: RouteName][] = [
   ['/space/:id/project/:projectId', 'Project'],
   ['/account', 'Account'],
   ['/connect', 'Connect'],
+  ['/calendars', 'Calendars'],
   ['/paywall', 'Paywall'],
   ['/pro-sheet', 'ProSheet'],
   ['/oauth/consent', 'OAuthConsent'],

@@ -18,6 +18,14 @@
 				<string>$(APP_URL_SCHEME)</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>google-calendar</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(GOOGLE_CALENDAR_URL_SCHEME)</string>
+			</array>
+		</dict>
 	</array>
 	<!-- Explicit so EAS can write the store build's version and build number here. -->
 	<key>CFBundleShortVersionString</key>
