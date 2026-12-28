@@ -1,9 +1,10 @@
 // A friendly Trove blob. It breathes, blinks, and cheers with a hop when a badge is earned.
-puppet Nub 360
+// The canvas is tight so the blob still reads at menu size.
+puppet Nub 280
 colors body=#4C6444 belly=#FBF6EC ink=#2B2620 blush=#E8A090
 
-shadow ellipse 150x20 at=0,128 fill=radial(#00000033,#00000000)
-me group at=0,8 pivot=0,90 look=3,0,.6 tap=cheer
+shadow ellipse 150x18 at=0,118 fill=radial(#00000033,#00000000)
+me group at=0,4 pivot=0,80 look=3,0,.6 tap=cheer
   body blob 220 seed=3 wobble=.1 fill=soft(body,.7)
     belly ellipse 124x90 at=0,32 fill=belly mask=^ look=3,2
   face group at=0,-10 look=8,5

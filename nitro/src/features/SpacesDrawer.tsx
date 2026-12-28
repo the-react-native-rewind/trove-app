@@ -119,13 +119,13 @@ export function SpacesDrawer({ onClose }: { onClose: () => void }) {
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.sm,
-          paddingLeft: 18,
+          paddingLeft: 12,
           marginBottom: spacing.md,
           // Room for the rail toggle above the logo.
           marginTop: isWide ? 40 : 0,
         }}
       >
-        <BloobyMark look="menu" size={32} fallback="logo" />
+        <BloobyMark look="menu" size={40} fallback="logo" />
         <RailFade hidden={hidden}>
           <Text font="Fraunces_700Bold" size={26} lineHeight={32} color={colors.brandDeep} numberOfLines={1}>
             Trove
