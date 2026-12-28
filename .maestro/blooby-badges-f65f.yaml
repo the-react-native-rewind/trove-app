@@ -1,0 +1,91 @@
+appId: com.rewind.trove
+---
+# NOT VALIDATED PAST SIGN-IN: the backend rejected the test account ("That email
+# and password do not match"), so every step after login was written from the
+# source and has never run on a device.
+#
+# Behaviour: finishing the Morning section opens the full-screen Morning badge,
+# even though the day is not cleared yet. Before this change it did not.
+# The Blooby character is a native view, so it is not asserted here.
+#
+# An open Evening routine keeps the day uncleared (otherwise the day badge would
+# be shown instead). Preconditions: the test account has no other unticked
+# Morning routines today. Both routines are deleted at the end of a passing run.
+- launchApp:
+    clearState: true
+
+# Log in
+- extendedWaitUntil:
+    visible: "I already have an account"
+    timeout: 60000
+- tapOn: "I already have an account"
+- tapOn: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Morning.*"
+    timeout: 20000
+
+- evalScript: ${output.run = String(Date.now() % 1000000)}
+
+# Add an Evening routine and leave it open. The + buttons have no label, so they
+# are matched by the Ionicons "add" glyph (U+F103); the last one is Evening's.
+- scrollUntilVisible:
+    element: "Evening.*"
+- tapOn:
+    text: "\uF103"
+    index: -1
+- assertVisible: "Add to your evening"
+- inputText: "Maestro pm ${output.run}"
+- pressKey: Enter
+# Enter on the empty box closes the add row
+- pressKey: Enter
+- hideKeyboard
+
+# Add a Morning routine (the first + is Morning's)
+- scrollUntilVisible:
+    element: "Morning.*"
+    direction: UP
+- tapOn:
+    text: "\uF103"
+    index: 0
+- assertVisible: "Add to your morning"
+- inputText: "Maestro am ${output.run}"
+- pressKey: Enter
+- pressKey: Enter
+- hideKeyboard
+- assertVisible: "Maestro am ${output.run}"
+
+# Tick the Morning routine. The checkbox has no label, so select it by position.
+- tapOn:
+    leftOf: "Maestro am ${output.run}"
+
+# The Morning badge opens, not the day badge
+- extendedWaitUntil:
+    visible: "Morning done"
+    timeout: 10000
+- assertVisible: "Your morning routine is finished."
+- assertNotVisible: "Done for today"
+- takeScreenshot: morning-badge
+- tapOn: "Continue"
+- assertNotVisible: "Morning done"
+
+# Clean up: delete both routines
+- longPressOn: "Maestro am ${output.run}"
+- tapOn: "Delete routine"
+- assertVisible: "Delete this routine?"
+- tapOn: "Delete routine"
+- assertNotVisible: "Maestro am ${output.run}"
+- scrollUntilVisible:
+    element: "Maestro pm ${output.run}"
+- longPressOn: "Maestro pm ${output.run}"
+- tapOn: "Delete routine"
+- assertVisible: "Delete this routine?"
+- tapOn: "Delete routine"
+- assertNotVisible: "Maestro pm ${output.run}"
