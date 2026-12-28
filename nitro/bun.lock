@@ -20,6 +20,7 @@
         "app-media": "workspace:*",
         "app-share": "workspace:*",
         "app-viewtraits": "workspace:*",
+        "blooby-native": "0.1.0",
         "chrono-node": "^2.10.1",
         "fractional-indexing": "^3.2.0",
         "nitro-links": "0.6.0",
@@ -316,6 +317,8 @@
     "app-viewtraits": ["app-viewtraits@workspace:Modules/ViewTraits"],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
+
+    "blooby-native": ["blooby-native@0.1.0", "", { "peerDependencies": { "nitro-core": "*", "nitro-ui-renderer": ">=0.7", "react": ">=19", "react-native": ">=0.82" }, "optionalPeers": ["nitro-core", "nitro-ui-renderer", "react-native"] }, "sha512-lG1S3RJXeNgSqRQzfJ87/36lUsW8YPmcle9KwYzdpnMftQvzZ/Se17Gz8XV0eNa1mErp8RZpAdwjhRm7vVoJiw=="],
 
     "brace-expansion": ["brace-expansion@5.1.2", "", { "dependencies": { "balanced-match": "^4.0.2" } }, "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw=="],
 

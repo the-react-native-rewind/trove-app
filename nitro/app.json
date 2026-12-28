@@ -3,6 +3,9 @@
   "modules": [
     "Modules/*"
   ],
+  "bundler": {
+    "plugins": ["blooby-native/nitro-ui-bundler"]
+  },
   "expo": {
     "name": "Trove",
     "slug": "trove",

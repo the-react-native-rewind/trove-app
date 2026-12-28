@@ -15,6 +15,7 @@
 import { AnimationCurve, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
+import { BloobyMark } from '@/features/BloobyMark'
 import { useGoals } from '@/data/goals'
 import { useProfile } from '@/data/profile'
 import { useSpaces } from '@/data/spaces'
@@ -27,7 +28,7 @@ import { hapticLight } from '@/lib/haptics'
 import { localToday, TODAY_VIEW_ID } from '@/lib/today'
 import { useNav } from '@/nav/navigation'
 import { useSelectedSpace } from '@/providers/SpaceProvider'
-import { radii, spacing, spaceAccents } from '@/theme/tokens'
+import { radii, spacing } from '@/theme/tokens'
 import { useColors } from '@/theme/useColors'
 import { afterAnimation } from '@/ui/animation'
 import { Avatar } from '@/ui/Avatar'
@@ -118,13 +119,13 @@ export function SpacesDrawer({ onClose }: { onClose: () => void }) {
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.sm,
-          paddingLeft: 18,
+          paddingLeft: 12,
           marginBottom: spacing.md,
           // Room for the rail toggle above the logo.
           marginTop: isWide ? 40 : 0,
         }}
       >
-        <LogoMark />
+        <BloobyMark look="menu" size={40} fallback="logo" />
         <RailFade hidden={hidden}>
           <Text font="Fraunces_700Bold" size={26} lineHeight={32} color={colors.brandDeep} numberOfLines={1}>
             Trove
@@ -239,28 +240,6 @@ export function SpacesDrawer({ onClose }: { onClose: () => void }) {
           </Pressable>
         </View>
       ) : null}
-    </View>
-  )
-}
-
-const LOGO_DOTS = [
-  { color: spaceAccents.sage, left: 1, top: 3 },
-  { color: spaceAccents.honey, left: 11, top: 3 },
-  { color: spaceAccents.terracotta, left: 6, top: 11 },
-]
-
-/** The overlap mark drawn in code (three overlapping circles), so the
- * sidebar has no dependency on generated image assets. */
-function LogoMark() {
-  return (
-    <View layout={{ width: 28, height: 28 }}>
-      {LOGO_DOTS.map((dot) => (
-        <View
-          key={dot.color}
-          layout={{ position: 'absolute', width: 16, height: 16, left: dot.left, top: dot.top }}
-          style={{ background: dot.color, cornerRadius: 8, opacity: 0.82 }}
-        />
-      ))}
     </View>
   )
 }
