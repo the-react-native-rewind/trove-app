@@ -83,12 +83,15 @@ export function planBadgeCelebration(
   const newlyEvening = current.evening && !previous.evening && !celebrated.evening
   if (!newlyDay && !newlyMorning && !newlyEvening) return null
 
-  const medals = earnedMedals(lines, current.day).filter((medal) => {
+  const earned = earnedMedals(lines, current.day)
+  const newly = earned.filter((medal) => {
     if (medal.kind === 'day') return newlyDay
     if (medal.kind === 'morning') return newlyMorning
     return newlyEvening
   })
-  const featured = featuredMedal(medals)
+  const featured = featuredMedal(newly)
   if (featured === null) return null
+  // A cleared day lists every medal earned that day, including ones celebrated earlier.
+  const medals = featured.kind === 'day' ? earned : newly
   return { medals, featured }
 }

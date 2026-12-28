@@ -30,7 +30,6 @@ function MedalCenterpiece({ medals, featured }: { medals: readonly Medal[]; feat
           look={medalLook(featured)}
           size={220}
           cheer
-          badge
           fallbackMedal={featured}
         />
       </View>

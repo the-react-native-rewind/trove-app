@@ -1,4 +1,4 @@
-// Nub on a scalloped badge, for the full-screen celebration. Colors can change per badge.
+// Template for Nub on a scalloped badge. Each look bakes its own colors into a copy of this file.
 puppet NubBadge 480
 colors body=#4C6444 belly=#FBF6EC ink=#2B2620 blush=#E8A090 badge=#D29A40 thread=#F8EAD2 glow=#F6E7C4
 

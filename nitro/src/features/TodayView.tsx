@@ -376,9 +376,9 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
     )
     if (celebration === null) return
 
-    if (celebration.medals.some((medal) => medal.kind === 'day')) markDayCelebrated(today)
-    if (morning) markRoutineMedal(today, 'morning')
-    if (evening) markRoutineMedal(today, 'evening')
+    if (celebration.featured.kind === 'day') markDayCelebrated(today)
+    if (morning && !hasRoutineMedal(today, 'morning')) markRoutineMedal(today, 'morning')
+    if (evening && !hasRoutineMedal(today, 'evening')) markRoutineMedal(today, 'evening')
     playConfetti()
     hapticSuccess()
     setBadgeCelebration(celebration)

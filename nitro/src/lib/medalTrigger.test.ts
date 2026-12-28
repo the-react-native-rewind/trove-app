@@ -82,6 +82,36 @@ test('one tick that earns Morning and the day shows one screen', () => {
   assert.deepEqual(plan?.featured, { kind: 'day', tier: 'bronze' })
 })
 
+test('clearing the day lists medals earned earlier that day', () => {
+  const lines = [
+    line('m1', { routineId: 'r1', section: 'morning', checkedAt: '2026-12-25T08:10:00.000Z' }),
+    line('work', { taskId: 't1', checkedAt: '2026-12-25T12:00:00.000Z' }),
+  ]
+  const plan = planBadgeCelebration(
+    watch({ morning: true }),
+    watch({ morning: true, cleared: true }),
+    { ...noneCelebrated, morning: true },
+    lines,
+  )
+  assert.deepEqual(plan?.medals, [{ kind: 'day', tier: 'bronze' }, { kind: 'morning' }])
+  assert.deepEqual(plan?.featured, { kind: 'day', tier: 'bronze' })
+})
+
+test('finishing Evening after Morning still shows only the Evening badge', () => {
+  const lines = [
+    line('m1', { routineId: 'r1', section: 'morning', checkedAt: '2026-12-25T08:10:00.000Z' }),
+    line('e1', { routineId: 'r2', section: 'evening', checkedAt: '2026-12-25T20:00:00.000Z' }),
+    line('work', { taskId: 't1' }),
+  ]
+  const plan = planBadgeCelebration(
+    watch({ morning: true }),
+    watch({ morning: true, evening: true }),
+    { ...noneCelebrated, morning: true },
+    lines,
+  )
+  assert.deepEqual(plan, { medals: [{ kind: 'evening' }], featured: { kind: 'evening' } })
+})
+
 test('a badge already celebrated today does not open again', () => {
   const lines = [
     line('m1', { routineId: 'r1', section: 'morning', checkedAt: '2026-12-25T08:10:00.000Z' }),
