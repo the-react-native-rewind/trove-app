@@ -1,0 +1,32 @@
+// Nub on a scalloped badge, for the full-screen celebration. Colors can change per badge.
+puppet NubBadge 480
+colors body=#4C6444 belly=#FBF6EC ink=#2B2620 blush=#E8A090 badge=#D29A40 thread=#F8EAD2 glow=#F6E7C4
+
+badge flower 392 n=16 depth=.07 fill=badge sticker=13,#FBF6EC,#2B26202e tap=cheer
+  stitch flower 344 n=16 depth=.07 line=thread,6 dash=17,13 lift=3
+  glow ellipse 300 fill=radial(glow,#00000000) at=0,-4 lift=4 o=.55
+  shadow ellipse 168x22 at=0,142 fill=radial(#00000033,#00000000)
+  me group at=0,10 pivot=0,120 look=3,0,.6 lift=18
+    body blob 248 seed=3 wobble=.1 fill=soft(body,.7)
+      belly ellipse 138x100 at=0,36 fill=belly mask=^ look=3,2
+    face group at=0,-10 look=8,5
+      use beads y=0 gap=80 size=28 ink=ink
+      use cheeks y=28 gap=124 size=30 color=blush
+      use smile y=36 w=54 h=16 width=6 ink=ink
+
+input cheer trigger
+blink every=2.2..5
+
+pose joy eye*.shape=happy glint*.o=0 smile.shape=big cheek*.o=1
+clip breathe 2600 loop
+  body.q=1@0,1.03@1300,1@2600
+  face.y=0@0,-3@1300,0@2600
+clip cheer 1400
+  me.y=0@0,8@90/out,-26@330/out,0@560/in,0@700,-14@860/out,0@1040/in,0@1400
+  me.q=1@0,.86@90,1.08@240,1@400,.86@600/out,1@740,1.05@860,.94@1080,1@1240
+  badge.s=1@0,.96@90,1.03@330/back,1@700
+  shadow.s=1@0,1@140,.78@370/out,1@570/in,1@650,.84@850/out,1@1040/in
+
+state idle play=breathe
+state cheers pose=joy play=cheer then=idle mix=110
+on cheer -> cheers

@@ -90,7 +90,7 @@ import { usePlannerCalendar } from '@/hooks/usePlannerCalendar'
 import { useFoldOverrides } from '@/hooks/usePlannerDeviceState'
 import { track } from '@/lib/analytics'
 import { celebrate } from '@/lib/celebrate'
-import { playActionSpark, playConfetti } from '@/lib/celebration'
+import { playConfetti } from '@/lib/celebration'
 import { alertDialog, confirmDialog } from '@/lib/dialog'
 import {
   dayIsCleared,
@@ -104,6 +104,7 @@ import {
   markDayCelebrated,
   markRoutineMedal,
 } from '@/lib/medalStore'
+import { planBadgeCelebration, type BadgeCelebration } from '@/lib/medalTrigger'
 import { formatDayLabel } from '@/lib/format'
 import { hapticLight, hapticMedium, hapticSuccess } from '@/lib/haptics'
 import { breakBannerText, breakSuggestion, canFocus, circleRow, cleanFocusMinutes, showsCircles } from '@/lib/focus'
@@ -255,7 +256,7 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
   const [repeatChoice, setRepeatChoice] = useState<RepeatChoice>('every')
   const [customDays, setCustomDays] = useState<number[]>([1, 2, 3, 4, 5])
   const [tickLine, setTickLine] = useState<TodayLine | null>(null)
-  const [dayCompleteOpen, setDayCompleteOpen] = useState(false)
+  const [badgeCelebration, setBadgeCelebration] = useState<BadgeCelebration | null>(null)
   const medalWatch = useRef<{
     day: string
     cleared: boolean
@@ -362,30 +363,25 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
       medalWatch.current = { day: today, cleared, morning, evening }
       return
     }
-    const justCleared = cleared && !previous.cleared
-    const justMorning = morning && !previous.morning
-    const justEvening = evening && !previous.evening
     medalWatch.current = { day: today, cleared, morning, evening }
+    const celebration = planBadgeCelebration(
+      previous,
+      { day: today, cleared, morning, evening },
+      {
+        day: hasCelebratedDay(today),
+        morning: hasRoutineMedal(today, 'morning'),
+        evening: hasRoutineMedal(today, 'evening'),
+      },
+      lines,
+    )
+    if (celebration === null) return
 
-    if (justCleared && !hasCelebratedDay(today)) {
-      markDayCelebrated(today)
-      if (morning) markRoutineMedal(today, 'morning')
-      if (evening) markRoutineMedal(today, 'evening')
-      playConfetti()
-      hapticSuccess()
-      setDayCompleteOpen(true)
-      return
-    }
-    if (justMorning && !hasRoutineMedal(today, 'morning')) {
-      markRoutineMedal(today, 'morning')
-      playActionSpark()
-      hapticSuccess()
-    }
-    if (justEvening && !hasRoutineMedal(today, 'evening')) {
-      markRoutineMedal(today, 'evening')
-      playActionSpark()
-      hapticSuccess()
-    }
+    if (celebration.medals.some((medal) => medal.kind === 'day')) markDayCelebrated(today)
+    if (morning) markRoutineMedal(today, 'morning')
+    if (evening) markRoutineMedal(today, 'evening')
+    playConfetti()
+    hapticSuccess()
+    setBadgeCelebration(celebration)
   }, [lines, viewingToday, today, activeQuery.data])
   // The day's own run, top to bottom: ticked lines lead in the order they were
   // ticked, then everything still open. Routines sit in their sections.
@@ -1198,16 +1194,16 @@ export function TodayView({ onOpenDrawer }: { onOpenDrawer?: () => void }) {
         </View>
       </CollapsingScreenHeader>
 
-      {dayCompleteOpen ? (
+      {badgeCelebration ? (
         <DayCompleteCelebration
-          medals={earnedMedals(lines, today)}
+          celebration={badgeCelebration}
           actionsCompleted={daySummary(lines, today).actionsCompleted}
           routinesChecked={daySummary(lines, today).routinesChecked}
           focusMinutes={
             [...focus.byTask.values()].reduce((sum, state) => sum + state.todayCount, 0) *
             cleanFocusMinutes(profile?.focus_minutes)
           }
-          onDone={() => setDayCompleteOpen(false)}
+          onDone={() => setBadgeCelebration(null)}
         />
       ) : null}
 
