@@ -61,7 +61,8 @@
     "eslint-config-expo": "~56.0.4",
     "pngjs": "^7.0.0",
     "react-grab": "^0.1.48",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "wrangler": "^4.177.0"
   },
   "scripts": {
     "start": "expo start",
@@ -71,7 +72,12 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "node --experimental-strip-types --import ./scripts/register-hooks.mjs --test src/lib/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:web": "npx expo export -p web",
+    "build:workers": "npm run build:web && node ./scripts/check-workers-assets.mjs",
+    "dev:workers": "npm run build:workers && wrangler dev",
+    "deploy:workers": "npm run build:workers && wrangler deploy",
+    "preview:workers": "npm run build:workers && wrangler preview"
   },
   "private": true,
   "license": "AGPL-3.0-only"
