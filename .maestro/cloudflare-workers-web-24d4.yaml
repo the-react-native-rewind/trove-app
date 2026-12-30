@@ -1,0 +1,30 @@
+appId: com.rewind.trove
+---
+# SMOKE TEST ONLY: this PR adds Cloudflare Workers hosting for the web export
+# and changes no Android UI, so this flow does not test the Workers routing.
+# It checks that a user can sign in and reach the first authenticated screen.
+#
+# NOT YET VALIDATED past sign-in: while authoring, the backend rejected the
+# test account ("That email and password do not match").
+- launchApp:
+    clearState: true
+
+# Log in
+- extendedWaitUntil:
+    visible: "I already have an account"
+    timeout: 30000
+- tapOn: "I already have an account"
+- tapOn: "you@example.com"
+- inputText: ${MAESTRO_TEST_EMAIL}
+- tapOn: "Your password"
+- inputText: ${MAESTRO_TEST_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Sign in"
+    timeout: 20000
+
+# The header button only exists on the signed-in screens
+- extendedWaitUntil:
+    visible: "Open circles"
+    timeout: 20000
