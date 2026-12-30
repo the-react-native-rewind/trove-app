@@ -59,5 +59,9 @@ public/canvaskit.wasm
 # supabase cli local state
 supabase/.temp/
 
+# Cloudflare Wrangler local state
+.wrangler/
+.dev.vars*
+
 # agent session notepad
 BACKLOG.md

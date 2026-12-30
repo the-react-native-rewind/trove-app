@@ -135,6 +135,8 @@ npx expo run:ios         # iOS simulator (dev build; Expo Go won't cover the nat
 npx expo run:android     # optional, local Android
 ```
 
+The production web export can also be served locally on Cloudflare Workers. See [`docs/cloudflare-workers.md`](docs/cloudflare-workers.md) for the build, `wrangler dev`, deploy, and preview commands. That path needs Node 24 and the same `EXPO_PUBLIC_SUPABASE_*` build variables.
+
 Connecting an AI assistant is documented in [`docs/MCP.md`](docs/MCP.md). Store listing copy, a Mac distribution note, and a privacy policy draft live in [`store/`](store/).
 
 ## Contributing
